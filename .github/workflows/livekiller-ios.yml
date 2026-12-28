@@ -38,7 +38,7 @@ jobs:
   xcode:
     needs: key
     if: ${{ !cancelled() && (needs.key.result == 'success' || needs.key.result == 'skipped') }}
-    runs-on: macos-15      # Apple silicon: the export carries the tools for both kinds of Mac
+    runs-on: macos-15-intel      # macos-15 (Apple silicon) compiles three times faster, but GitHub often has none free; the export fits both
     timeout-minutes: 120
     permissions:
       contents: write      # a draft release is visible only with this right; nothing is written

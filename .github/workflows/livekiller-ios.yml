@@ -18,7 +18,26 @@ defaults:
   run:
     working-directory: games/livekiller
 jobs:
+  key:      # a wrong secret is found in seconds, not after the whole build
+    if: contains(github.ref_name, '-upload-') || contains(github.ref_name, '-testflight-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Check the Apple key
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          export ASC_KEY_PATH="$RUNNER_TEMP/asc.p8"; trap 'rm -f "$ASC_KEY_PATH"' EXIT
+          (umask 077; printf '%s\n' "$P8" > "$ASC_KEY_PATH")
+          node scripts/release.cjs check-key
   xcode:
+    needs: key
+    if: ${{ !cancelled() && (needs.key.result == 'success' || needs.key.result == 'skipped') }}
     runs-on: macos-15-intel
     timeout-minutes: 120
     permissions:

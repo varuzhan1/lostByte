@@ -60,3 +60,12 @@ test('public texts match the product',()=>{
     for(const text of [JSON.stringify(m),policy,html])assert.doesNotMatch(text,/TestFlight|beta|бета|тестов|0\.1\.0/i);
   }
 });
+test('a wrong Apple secret is named and never printed',()=>{
+  const {keyProblems}=require('./release.cjs'),crypto=require('node:crypto');
+  const p8=crypto.generateKeyPairSync('ec',{namedCurve:'P-256'}).privateKey.export({type:'pkcs8',format:'pem'});
+  const good={ASC_KEY_ID:'ABCDE12345',APPLE_TEAM_ID:'ABCDE12345',ASC_ISSUER_ID:'00000000-aaaa-bbbb-cccc-000000000000'};
+  assert.deepEqual(keyProblems(good,p8),[]);
+  const bad=keyProblems({...good,ASC_ISSUER_ID:'pasted by mistake'},'broken');
+  assert.equal(bad.length,2);assert.match(bad[0],/^ASC_ISSUER_ID/);assert.match(bad[1],/^ASC_KEY_P8/);
+  assert.ok(!bad.join().includes('pasted'));
+});

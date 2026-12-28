@@ -145,6 +145,22 @@ function client(jwt=token(),send=fetch){
     return body.data;
   };
 }
+// Says which secret is wrong without printing any of them.
+function keyProblems({ASC_KEY_ID:kid='',ASC_ISSUER_ID:iss='',APPLE_TEAM_ID:team=''},p8=''){
+  const no=[],need=(ok,text)=>{if(!ok)no.push(text);};
+  need(/^[A-Z0-9]{10}$/.test(kid),'ASC_KEY_ID: expected 10 letters and digits, got '+kid.length+' characters');
+  need(/^[A-Z0-9]{10}$/.test(team),'APPLE_TEAM_ID: expected 10 letters and digits, got '+team.length+' characters');
+  need(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(iss),'ASC_ISSUER_ID: expected 36 characters like xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx, got '+iss.length);
+  try{need(crypto.createPrivateKey(p8).asymmetricKeyType==='ec','ASC_KEY_P8: not an App Store Connect key');}catch{no.push('ASC_KEY_P8: the text of the .p8 file is damaged or incomplete');}
+  return no;
+}
+async function checkKey(c){
+  const file=process.env.ASC_KEY_PATH,no=keyProblems(process.env,file&&exists(file)?fs.readFileSync(file,'utf8'):'');
+  stop(!no.length,'Wrong secrets:\n - '+no.join('\n - '));
+  const s=await status(client(),c);
+  stop(s.app,'The key works, but there is no app record for '+c.bundleId);
+  console.log('Apple accepts the key, the app record is found: '+s.app.attributes.name);
+}
 async function status(api,c){
   const app=(await api('GET','apps?filter[bundleId]='+encodeURIComponent(c.bundleId))).find(a=>a.attributes.bundleId===c.bundleId);
   if(!app)return {app:null};
@@ -192,6 +208,7 @@ const commands={
   },
   async 'build-backend'(){const r=await backend();stop(r.ok,r.text);console.log('backend/target/arena-0.1.0.jar');},
   'run-tests':runTests,
+  'check-key':()=>checkKey(json(path.join(rel,'config.json'))),
   'export-ios':()=>ios.main(['export-unity-ios']),
   'archive-ios':()=>ios.main(['archive-ios']),
   'export-ipa':()=>ios.main(['export-ipa']),
@@ -224,5 +241,5 @@ async function main([name,flag,...rest]){
   stop(!rest.length&&(!flag||['upload-appstore','submit-for-review'].includes(name)),'Unsupported options');
   return commands[name](flag);
 }
-module.exports={blockers,testflightBlockers,client,status,submit,main,commands};
+module.exports={keyProblems,blockers,testflightBlockers,client,status,submit,main,commands};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e instanceof Stop?e.message:e.message||e);process.exitCode=1;});

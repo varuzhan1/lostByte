@@ -18,7 +18,7 @@ function apple(over={}){
   };
   return s;
 }
-test('twelve release commands exist',()=>assert.equal(Object.keys(commands).length,12));
+test('thirteen release commands exist',()=>assert.equal(Object.keys(commands).length,13));
 test('a second submission changes nothing',async()=>{
   const s=apple();
   assert.equal(await submit(s.api,c,7),'WAITING_FOR_REVIEW');assert.equal(s.changes.length,3);

@@ -155,6 +155,7 @@ def glove_materials():
 REST, PIV, PALM = {}, {}, {}      # PALM: where the support hand meets the magazine
 def gloves(tex=None):
     """Rest mesh of both gloves in metres, one shared atlas."""
+    kit.Q = 0      # one glove mesh for every weapon: they share one texture
     obs = []
     for side in 'RL': REST[side] = rest_hand(side); obs += hands.glove(REST[side])
     g = hands.join(obs, 'LK_Hands'); g.data.transform(Matrix.Scale(kit.S, 4)); triangulate(g); unwrap(g, .003); return g

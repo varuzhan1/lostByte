@@ -21,32 +21,38 @@ final class Room {
                  boolean duel, Stage stage, long serverMs, int roundNumber, int wins, int enemyWins,
                  int roundWinner, int maxHp, int targetWins, boolean overtime, String history, int elapsedMs,
                  String name, String enemyName, boolean calibrated, boolean enemyCalibrated,
-                 int weapon, int enemyWeapon, long enemyShotId, int reloadMs) {}
-    record Weapon(int damage, int cost, int cooldown) {}
+                 int weapon, int enemyWeapon, long enemyShotId, int reloadMs, int[] ammo) {}
+    record Weapon(int damage, int cost, int cooldown, int magazine) {      // cost: energy, or cartridges of one press in a duel
+        Weapon(int damage, int cost, int cooldown) { this(damage, cost, cooldown, 0); }
+    }
     static final Weapon[] WEAPONS = {new Weapon(20,12,300), new Weapon(45,35,900), new Weapon(27,22,650)};
 
     // Index and balance match Emitter.Defaults. Convert from 120 Hz ticks, rounding up.
-    private static Weapon emitter(int cost, int damage, int ticks) {
-        return new Weapon(damage, cost, (ticks*1000+119)/120);
+    private static Weapon emitter(int magazine, int damage, int ticks, int rounds) {
+        return new Weapon(damage, rounds, (ticks*1000+119)/120, magazine);
     }
-    static final int RELOAD_MS = 1170;     // 140 ticks of the client, as in Match
+    static final int RELOAD_MS = 1600;     // reloadSeconds of the client, see Balance.json
     static final Weapon[] DUEL = {
-        emitter(12,20,36), emitter(22,40,78), emitter(6,9,17), emitter(5,8,15),
-        emitter(9,15,28), emitter(15,24,46), emitter(14,24,44), emitter(17,27,52),
-        emitter(26,45,90), emitter(35,70,108)
+        emitter(17,20,36,1), emitter(6,40,78,1), emitter(30,9,17,1), emitter(50,8,15,1),
+        emitter(30,15,28,1), emitter(30,24,46,3), emitter(20,24,44,1), emitter(30,27,52,3),
+        emitter(7,45,90,1), emitter(8,70,72,1)
     };
 
     static final class Seat {
         UUID guest;
         boolean online, ready, calibrated;
-        int seq, score, hits, shots, hp = 100, energy = 100000, wins, weapon;
+        int seq, score, hits, shots, hp = 100, energy = 100000, wins, weapon, reloading;
+        final int[] ammo = new int[DUEL.length];
         long nextShot, disconnected, charging = -1, reloadAt = -1, shotId;
         String name = "";
         Seat(UUID guest, long now) {
             this.guest = guest;
             disconnected = now;
+            load();
         }
+        void load() { for (int i = 0; i < ammo.length; i++) ammo[i] = DUEL[i].magazine; }
         void reset(int health) {
+            load();
             nextShot = 0;
             charging = reloadAt = -1;
             hp = health;
@@ -104,7 +110,7 @@ final class Room {
                 rules == null ? 1 : rules.target(), overtime, history, elapsed,
                 p.name.isEmpty() ? "Player "+(slot+1) : p.name, other.name.isEmpty() ? "Player "+(2-slot) : other.name,
                 p.calibrated, other.calibrated, p.weapon, other.weapon, other.shotId,
-                p.reloadAt < 0 ? 0 : (int)Math.max(0, p.reloadAt-clock));
+                p.reloadAt < 0 ? 0 : (int)Math.max(0, p.reloadAt-clock), rules == null ? null : p.ammo.clone());
     }
 
     private void prepare(long now, boolean newMatch) {
@@ -214,9 +220,9 @@ final class Room {
         }
         if (phase == Phase.PLAY) {
             for (Seat p : seats) {
-                p.energy = (int)Math.min(100000, p.energy + 12 * (now-last));
+                if (rules == null) p.energy = (int)Math.min(100000, p.energy + 12 * (now-last));
                 if (p.reloadAt >= 0 && now >= p.reloadAt) {
-                    p.energy = 100000;
+                    p.ammo[p.reloading] = DUEL[p.reloading].magazine;
                     p.reloadAt = -1;
                 }
             }
@@ -252,8 +258,10 @@ final class Room {
         Weapon[] guns = rules == null ? WEAPONS : DUEL;
         // A reload is accepted right after a shot too: the phone already shows it.
         if ("reload".equals(cmd.action)) {
-            if (rules != null && phase == Phase.PLAY && other.online && resolveAt < 0 && p.reloadAt < 0 && p.energy < 100000) {
+            if (rules != null && phase == Phase.PLAY && other.online && resolveAt < 0 && p.reloadAt < 0
+                    && cmd.weapon >= 0 && cmd.weapon < DUEL.length && p.ammo[cmd.weapon] < DUEL[cmd.weapon].magazine) {
                 p.charging = -1;
+                p.reloading = cmd.weapon;
                 p.nextShot = p.reloadAt = now + RELOAD_MS;
             }
             return;
@@ -268,10 +276,11 @@ final class Room {
         if (!"fire".equals(cmd.action)) return;
         Weapon weapon = guns[cmd.weapon];
         if (cmd.weapon == hold && (p.charging < 0 || now-p.charging < 600 || now-p.charging > 4000)) return;
-        if (p.energy < weapon.cost * 1000) return;
+        if (rules == null ? p.energy < weapon.cost * 1000 : p.ammo[cmd.weapon] <= 0) return;
         p.charging = -1;
         p.nextShot = now + weapon.cooldown;
-        p.energy -= weapon.cost * 1000;
+        if (rules == null) p.energy -= weapon.cost * 1000;
+        else p.ammo[cmd.weapon] = Math.max(0, p.ammo[cmd.weapon] - weapon.cost);
         p.shots++;
         p.weapon = cmd.weapon;
         p.shotId = cmd.seq;

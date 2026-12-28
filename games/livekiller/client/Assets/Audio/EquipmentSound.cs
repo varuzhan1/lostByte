@@ -4,6 +4,7 @@ using System;
 // Catalog indices match Emitter.Defaults and LK-W01..10. All times in seconds.
 public static class EquipmentSound {
     public const int Rate=24000, Count=10, Variants=3;
+    public const float ReloadTime=1.6f;      // the same as reloadSeconds in Balance.json
     public enum Cue { Fire, Reload, Complete, Empty, Equip, Unequip, Switch, Inspect, Mechanical, Material }
     struct Voice {
         public readonly double duration,weight,bite,tail,metal,cycle,scatter;
@@ -25,7 +26,7 @@ public static class EquipmentSound {
         new Voice(.94, 80,.99,.75,2190,.332,2,.019)  // W10 sharp attack, long trail
     };
     const double Step=2*Math.PI/Rate;
-    static readonly double[] length={0,1.10,.18,.11,.25,.20,.30,.52,.17,.21};
+    static readonly double[] length={0,1.50,.18,.11,.25,.20,.30,.52,.17,.21};
     // A struck part rings in several unrelated tones that die at different speeds; cloth and sliding parts are filtered noise.
     static readonly double[] modes={1,1.47,2.09,2.76,3.91}, share={.30,.24,.18,.13,.09};
     static void Strike(float[] data,Random random,double time,double hz,double strength,double decay,double fabric=0){
@@ -70,17 +71,18 @@ public static class EquipmentSound {
         double hz=v.metal,offset=Math.Min(.07,v.cycle);
         int strikes=v.impacts;
         switch(cue){
-            case Cue.Reload:      // the times follow the ResourceRestore clip, 1.15 s long
-                Strike(data,rng,.02,hz,.5,.05,.97);
+            case Cue.Reload:      // the times are parts of the ResourceRestore clip: frame / 60
+                const double T=ReloadTime;
+                Strike(data,rng,.02,hz,.5,.06,.97);
                 if(v.impacts==3&&v.metal>1800||v.impacts==5){      // rounds go in one after another
-                    for(int j=0;j<4;j++){Strike(data,rng,.36+.185*j,hz*.8,.35,.03,.9);Strike(data,rng,.40+.185*j,hz*(.62+.05*j),.55,.014);}
+                    for(int j=0;j<4;j++){Strike(data,rng,(.31+.16*j)*T,hz*.8,.35,.03,.9);Strike(data,rng,(.345+.16*j)*T,hz*(.62+.05*j),.55,.014);}
                     break;
                 }
-                Strike(data,rng,.24,hz*1.2,.5,.010);
-                Strike(data,rng,.30+offset*.4,hz,.55,.05,.93);
-                Strike(data,rng,.74,hz,.45,.04,.93);
-                Strike(data,rng,.83,hz*.55,.95,.022);
-                Strike(data,rng,.85+offset*.3,hz*.9,.4,.011);break;
+                Strike(data,rng,.235*T,hz*1.2,.5,.010);      // the latch
+                Strike(data,rng,.27*T+offset*.4,hz,.55,.06,.93);      // the magazine slides out
+                Strike(data,rng,.63*T,hz,.45,.05,.93);
+                Strike(data,rng,.70*T,hz*.55,.95,.022);      // the new one is in
+                Strike(data,rng,.75*T+offset*.3,hz*.9,.4,.011);break;
             case Cue.Complete:
                 Strike(data,rng,0,hz*.56,.72,.016);
                 Strike(data,rng,.025+offset,hz,.53,.01);break;

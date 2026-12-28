@@ -50,9 +50,9 @@ test('TestFlight needs an approved name and a record, not the device check',()=>
   }finally{fs.rmSync(dir,{recursive:true});}
 });
 test('public texts match the product',()=>{
-  const base=path.resolve(__dirname,'..'),match=fs.readFileSync(path.join(base,'client/Assets/Core/Match.cs'),'utf8');
-  assert.match(match,/Waves=8/);
-  for(const [l,k,word] of [['en-US','EN','eight waves'],['ru','RU','восемь волн']]){
+  const base=path.resolve(__dirname,'..'),balance=fs.readFileSync(path.join(base,'client/Assets/Resources/Balance.json'),'utf8');
+  assert.equal(JSON.parse(balance).levels.length,10);
+  for(const [l,k,word] of [['en-US','EN','ten levels'],['ru','RU','десять уровней']]){
     const m=JSON.parse(fs.readFileSync(path.join(base,'release/ios/metadata',l,'app.json'),'utf8'));
     assert.ok(m.promotionalText.includes(word));
     const policy=fs.readFileSync(path.join(base,'client/Assets/Resources/Policy'+k+'.txt'),'utf8'),html=fs.readFileSync(path.join(base,'release/ios/privacy',l,'privacy.html'),'utf8');

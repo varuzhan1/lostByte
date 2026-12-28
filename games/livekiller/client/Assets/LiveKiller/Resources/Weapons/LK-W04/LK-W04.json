@@ -2,7 +2,7 @@
  "id": "LK-W04",
  "publicName": "Prism",
  "triangles": 38083,
- "hands": 27408,
+ "hands": 27808,
  "bones": 45,
  "clips": {
   "Idle": 60,
@@ -17,7 +17,7 @@
   "Switch": 28
  },
  "overlapMm": [
-  0,
-  0
+  0.2,
+  0.2
  ]
 }

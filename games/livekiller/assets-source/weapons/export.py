@@ -5,7 +5,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import bpy, bmesh, numpy as np, kit, mats, build, hands, glove
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
-SIZE = 2048; FPS = 30; VIEWS = ()      # VIEWS: only the first person and the hands
+KEEP = False; SIZE = 2048; FPS = 30; VIEWS = ()      # VIEWS: only the first person and the hands
 CAT = {w['id'][3:]: w for w in json.load(open(os.path.join(HERE, 'catalog.json'), encoding='utf-8'))['weapons']}
 R90 = Matrix.Rotation(math.pi/2, 4, 'Z')
 def space(trig):
@@ -61,25 +61,37 @@ class Poser:
         s.last = {}
     def basis(s, n, m, parent): 
         p = s.par[n]; loc = s.rest[p].inverted() @ s.rest[n] if p else s.rest[n]; return loc.inverted() @ (parent.inverted() if parent else Matrix.Identity(4)) @ m
-    def key(s, f, weapon=(0, 0, 0, 0, 0, 0), move={}, left=(0, 0, 0), curl=0):
-        """weapon: x, y, z in metres and pitch, yaw, roll in degrees; move: bone -> (dx, dy, dz, turn about X, turn about Y); left: shift of the support arm."""
+    def key(s, f, weapon=(0, 0, 0, 0, 0, 0), move={}, left=(0, 0, 0), curl=0, free=0):
+        """weapon: x, y, z in metres and pitch, yaw, roll in degrees; move: bone -> (dx, dy, dz, turn about X, turn about Y); left: shift of the support arm; free: how far its fingers open.
+        The elbows stay near the body: the forearm turns about the wrist towards them (inverse kinematics), so the wrist bends by itself."""
         x, y, z, p, yw, r = weapon; W = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(yw), 4, 'Z') @ Matrix.Rotation(math.radians(p), 4, 'X') @ Matrix.Rotation(math.radians(r), 4, 'Y')
         b = {'weapon': W}
         for n, (dx, dy, dz, tx, ty) in move.items(): b[n] = Matrix.Translation((dx, dy, dz)) @ Matrix.Rotation(math.radians(tx), 4, 'X') @ Matrix.Rotation(math.radians(ty), 4, 'Y')
         for n in ('mag', 'slide', 'trigger', 'cylinder', 'hammer'): b.setdefault(n, Matrix.Identity(4))
+        done = {}
         for n, m in s.world.items():
-            sh = Matrix.Translation(left) if n.endswith('_L') else Matrix.Identity(4); p = s.par[n]; pm = (sh @ s.world[p]) if p in s.world else s.rest['weapon']
-            q = sh @ m; b[n] = (s.rest[p].inverted() @ s.rest[n]).inverted() @ pm.inverted() @ q
+            sh = Matrix.Translation(left) if n.endswith('_L') else Matrix.Identity(4); p = s.par[n]; pm = done.get(p, s.rest['weapon'])
+            q = sh @ m
+            if n.startswith('forearm'): q = s.arm(q, W.inverted() @ s.home @ m.translation)
+            done[n] = q; b[n] = (s.rest[p].inverted() @ s.rest[n]).inverted() @ pm.inverted() @ q
+            if free and n.endswith('_L') and n[-3].isdigit():
+                g, i = n[:-4], int(n[-3])-1; b[n] = b[n] @ Matrix.Rotation(math.radians(free*(14, 6, 0)[i] if g == 'thumb' else -free*min((22, 34, 20)[i], max(0, s.ang[g][i]*.8))), 4, 'X')
             if curl and n in ('index_2_R', 'index_3_R'): b[n] = b[n] @ Matrix.Rotation(math.radians(CURL*curl), 4, 'X')
         for n, m in b.items():
             pb = s.ob.pose.bones[n]; l, q, _ = m.decompose()
             if n in s.last and s.last[n].dot(q) < 0: q.negate()
             s.last[n] = q; pb.location = l; pb.rotation_quaternion = q; pb.keyframe_insert('location', frame=f, group=n); pb.keyframe_insert('rotation_quaternion', frame=f, group=n)
+    def arm(s, q, elbow):
+        """The forearm keeps its wrist and points to an elbow that follows the weapon only partly."""
+        w = q @ Vector((0, .24, 0)); d0 = (w-q.translation).normalized(); d = (w-q.translation.lerp(elbow, .72)).normalized(); a = d0.angle(d)
+        if a > math.radians(24): d = d0.slerp(d, math.radians(24)/a)
+        return frame(w-d*.24, w, q.to_3x3() @ Vector((0, 0, 1)))
 CURL = 5
 def clips(ps, w, M, moving):
     h = w['hold']; sight = M @ Vector((h['sight'][0], 0, h['sight'][1])); hip = Vector((-.09, -.40, -.15)); pistol = h['left'][0] == 'cup'
     if pistol: hip = Vector((-.055, -.46, -.12))
     aim = Vector((0, -.22 if not pistol else -.42, 0))-sight; aim.x = 0; H0 = (*hip, 0, 0, 0); A = (*aim, 0, 0, 0); low = (hip.x-.04, hip.y+.08, hip.z-.34, -48, 14, 0)
+    ps.home = Matrix.Translation(hip)
     def off(b, *d): return tuple(p+q for p, q in zip(b, d+(0,)*(6-len(d))))
     pump = 'Pump' in moving.values(); back = .085 if pump else .034; made = []
     def clip(name, keys):
@@ -98,10 +110,10 @@ def clips(ps, w, M, moving):
     else: act = [(0, dict(weapon=H0)), (1, dict(weapon=kick, move={**tr, 'slide': (0, back, 0, 0, 0)}, curl=1)), (3, dict(weapon=off(H0, 0, .008, .002, 1.4), move=tr, curl=1)), (6, dict(weapon=off(H0, 0, -.002, 0, -.3))), (9, dict(weapon=H0))]
     clip('GameAction', act)
     clip('Empty', [(0, dict(weapon=H0)), (2, dict(weapon=off(H0, 0, 0, -.003, -.8, 0, .4), move=tr, curl=1)), (5, dict(weapon=off(H0, 0, 0, -.002, -.4, 0, .2), move=tr, curl=1)), (10, dict(weapon=H0))])
-    tilt = off(H0, .03, .02, .03, 8, 6, -18)
+    tilt = off(H0, .02, -.03, .095, 7, 27, -16) if not pistol else off(H0, .035, .0, .055, 12, 24, -14)      # the barrel goes to the left: the magazine and the hand that changes it are in view
     if 'mag' in moving and w['id'] != 'LK-W04':
-        to = PALM['mag']-PALM['hand']; d = Vector((0, .03, -.24)); t2 = tuple(to+d)
-        rs = [(0, dict(weapon=H0)), (8, dict(weapon=tilt, left=tuple(to*.6))), (13, dict(weapon=tilt, left=tuple(to))), (22, dict(weapon=off(tilt, 0, 0, .004), move={'mag': (*d, -14, 0)}, left=t2)), (32, dict(weapon=tilt, move={'mag': (*d, -14, 0)}, left=t2)), (43, dict(weapon=tilt, left=tuple(to))), (46, dict(weapon=off(tilt, 0, 0, .008, 1.5), left=tuple(to))), (52, dict(weapon=off(H0, .01, .006, .01, 3, 2, -6), left=tuple(to*.4))), (60, dict(weapon=H0))]
+        to = PALM['mag']-PALM['hand']; d = Vector((0, .03, -.17)); t2 = tuple(to+d)
+        rs = [(0, dict(weapon=H0)), (4, dict(weapon=off(H0, .008, .004, .004, 2, 1, -5), free=.7)), (9, dict(weapon=tilt, left=tuple(to*.65), free=1)), (14, dict(weapon=tilt, left=tuple(to), free=.15)), (22, dict(weapon=off(tilt, 0, 0, .004), move={'mag': (*d, -14, 0)}, left=t2, free=.15)), (32, dict(weapon=tilt, move={'mag': (*d, -14, 0)}, left=t2, free=.15)), (42, dict(weapon=off(tilt, 0, 0, .002), left=tuple(to), free=.15)), (45, dict(weapon=off(tilt, 0, 0, .010, 1.8), left=tuple(to), free=.3)), (51, dict(weapon=off(tilt, -.012, -.01, -.012, -3, -2, 9), left=tuple(to*.45), free=1)), (56, dict(weapon=off(H0, .003, .002, .002, .8, .5, -2), free=.5)), (60, dict(weapon=H0))]
     elif 'mag' in moving:
         up = (0, .02, .11, 10, 0); t = tuple(Vector((.02, .16, .20)))
         rs = [(0, dict(weapon=H0)), (12, dict(weapon=tilt, left=t)), (22, dict(weapon=tilt, move={'mag': up}, left=tuple(Vector(t)+Vector((0, .02, .1))))), (32, dict(weapon=tilt, move={'mag': up}, left=tuple(Vector(t)+Vector((0, .02, .1))))), (44, dict(weapon=tilt, left=t)), (60, dict(weapon=H0))]
@@ -142,6 +154,11 @@ def bake(ob, out, name, size, high=None):
         if kind != 'Mask': a = a.copy(); a[..., 3] = 1
         i.alpha_mode = 'CHANNEL_PACKED'; i.pixels.foreach_set(a.astype(np.float32).ravel()); i.filepath_raw = os.path.join(out, f'{name}_{kind}.png'); i.file_format = 'PNG'; i.save(); return i
     mask = np.stack([metal[..., 0], ao[..., 0], det[..., 0], 1-rough[..., 0]], -1); return save(col, 'BaseColor', True), save(nrm, 'Normal', False), save(mask, 'Mask', False)
+def made(folder, name):
+    """Pictures baked earlier."""
+    r = [bpy.data.images.load(os.path.join(folder, f'{name}_{k}.png')) for k in ('BaseColor', 'Normal', 'Mask')]; r[2].alpha_mode = 'CHANNEL_PACKED'
+    for i in r[1:]: i.colorspace_settings.name = 'Non-Color'
+    return r
 def baked(name, imgs):
     m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; b = t.nodes['Principled BSDF']; L = t.links; tx = []
     for i in imgs: n = t.nodes.new('ShaderNodeTexImage'); n.image = i; tx.append(n)
@@ -164,13 +181,12 @@ def gloves(folder):
     for side in 'RL': REST[side] = rest_hand(side)
     low, high = glove.make(REST['R'], kit.S); have = os.path.join(folder, 'LK_Hands_Mask.png'); triangulate(low); unwrap(low, .003)
     if os.path.exists(have):
-        ims = [bpy.data.images.load(os.path.join(folder, f'LK_Hands_{k}.png')) for k in ('BaseColor', 'Normal', 'Mask')]; ims[2].alpha_mode = 'CHANNEL_PACKED'
-        for i in ims[1:]: i.colorspace_settings.name = 'Non-Color'
+        ims = made(folder, 'LK_Hands')
     else: os.makedirs(folder, exist_ok=True); ims = bake(low, folder, 'LK_Hands', 2048, high)
     bpy.data.objects.remove(high); low.data.materials.clear(); low.data.materials.append(baked('LK_Hands', ims))
     for p in low.data.polygons: p.material_index = 0
-    for n in ('q', 'own'): low.data.attributes.remove(low.data.attributes[n])
-    g = hands.join([low, glove.mirrored(low)], 'LK_Hands'); g.data.transform(Matrix.Scale(.001/kit.S, 4)); return g
+    for n in ('q', 'own', 'slv', 'bare'): low.data.attributes.remove(low.data.attributes[n])
+    g = hands.join([low, glove.mirrored(low, kit.S)], 'LK_Hands'); g.data.transform(Matrix.Scale(.001/kit.S, 4)); return g
 def one(code, out, shots):
     t0 = time.time(); w = CAT[code]; wid = w['id']; d = os.path.join(out, wid); os.makedirs(d, exist_ok=True); obs, lo, hi = build.gun(code); sc = bpy.context.scene; build.gpu(sc, 16); sc.render.fps = FPS
     M = space(w['hold']['trigger']); r, l, bvh = grasp(w['hold'], obs); deep = [round(hands.depth(x, bvh), 1) for x in (r, l)]; moving = w['moving']
@@ -181,20 +197,21 @@ def one(code, out, shots):
     back = {v: k for k, v in moving.items()}; back['Trigger'] = 'trigger'; all_obs = []
     for g, lst in kit.parts.items():
         for o in lst: o.vertex_groups.new(name=back.get(g, 'weapon')).add(range(len(o.data.vertices)), 1, 'REPLACE'); all_obs.append(o)
-    body = hands.join(all_obs, wid+'_Mesh'); triangulate_kept(body); unwrap(body); imgs = bake(body, d, wid, SIZE); body.data.transform(to)     # baked in the scale the materials are made for
+    body = hands.join(all_obs, wid+'_Mesh'); triangulate_kept(body); unwrap(body); imgs = made(d, wid) if KEEP else bake(body, d, wid, SIZE); body.data.transform(to)     # baked in the scale the materials are made for
     if 'src' in body.data.uv_layers: body.data.uv_layers.remove(body.data.uv_layers['src'])
     body.data.materials.clear(); mat = baked(wid, imgs); body.data.materials.append(mat)
     for p in body.data.polygons: p.material_index = 0
     g = gloves(os.path.join(out, 'Hands'))
     arm, pose = rig(w, (r, l), M); skins = [body, g]
     for o in skins: o.parent = arm; m = o.modifiers.new('rig', 'ARMATURE'); m.object = arm
-    ps = Poser(arm, pose, M); acts, H0 = clips(ps, w, M, moving); arm.animation_data.action = acts[0]; sc.frame_set(0)
+    ps = Poser(arm, pose, M); ps.ang = l.ang; acts, H0 = clips(ps, w, M, moving); arm.animation_data.action = acts[0]; sc.frame_set(0)
     bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in [arm, *skins]]
     bpy.ops.export_scene.fbx(filepath=os.path.join(d, wid+'.fbx'), use_selection=True, object_types={'ARMATURE', 'MESH'}, apply_scale_options='FBX_SCALE_ALL', axis_forward='-Z', axis_up='Y', add_leaf_bones=False, use_armature_deform_only=False, mesh_smooth_type='FACE', use_tspace=True, bake_anim=True, bake_anim_use_all_actions=True, bake_anim_use_nla_strips=False, bake_anim_use_all_bones=True, bake_anim_simplify_factor=.2, path_mode='STRIP')
     info = {'id': wid, 'publicName': w['publicName'], 'triangles': tris(body), 'hands': tris(g), 'bones': len(arm.data.bones), 'clips': {a.name: a['frames'] for a in acts}, 'overlapMm': deep}
     json.dump(info, open(os.path.join(d, wid+'.json'), 'w', newline='\n'), indent=1)
     if shots: control(code, shots, body, arm, g, acts)
     print('ASSET', json.dumps(info), f'{time.time()-t0:.0f}s', flush=True)
+def r_hand(arm, side): return arm.matrix_world @ arm.pose.bones['middle_1_'+side].head
 def control(code, out, body, arm, g, acts):
     """Pictures of the finished game asset (baked textures), not of the source model."""
     sc = bpy.context.scene; sc.cycles.samples = 28; sc.render.resolution_x, sc.render.resolution_y = 960, 540
@@ -205,9 +222,20 @@ def control(code, out, body, arm, g, acts):
         build.area(at+Vector((.5*r, -.9*r, 1.2*r)), at, r*.7, 46*r*r*e, c); build.area(at+Vector((-.9*r, .5*r, .7*r)), at, r*.5, (90 if k == 'back' else 26)*r*r*(1 if k == 'back' else e), c, r); build.world((.6, .63, .68) if k != 'warm' else (.75, .6, .45), f)
     def shot(name): sc.render.filepath = os.path.join(out, f'{code}-{name}.png'); bpy.ops.render.render(write_still=True)
     # first person: the camera is the root of the rig
-    arm.animation_data.action = acts[0]; sc.frame_set(0); lights('neutral', Vector((0, -.4, -.1)), 1.2); cd = bpy.data.cameras.new('c'); cd.angle = math.radians(62); cd.clip_start = .01; c = bpy.data.objects.new('c', cd); sc.collection.objects.link(c); c.rotation_euler = (math.pi/2, 0, math.pi); sc.camera = c; shot('fp')
+    arm.animation_data.action = acts[0]; sc.frame_set(0); lights('neutral', Vector((0, -.4, -.1)), 1.2); cd = bpy.data.cameras.new('c'); cd.angle = math.radians(62); cd.clip_start = .01; c = bpy.data.objects.new('c', cd); sc.collection.objects.link(c); c.rotation_euler = (math.pi/2, 0, math.pi); sc.camera = c
+    if VIEWS == ('none',): return
+    shot('fp')
+    if VIEWS == ('reload',):
+        sc.cycles.samples = 8; sc.render.resolution_percentage = 60; arm.animation_data.action = acts[8]
+        for f in (11, 14, 22, 44): sc.frame_set(f); shot(f'r{f}')
+        return
+    if VIEWS:      # a quick look: the grasp of both hands and one moment of the reload
+        sc.cycles.samples = 12; build.camera(Vector((-.09, -.42, -.18)), (-1, -.25, .15), 60, .75, 0, 1); shot('right'); build.camera(r_hand(arm, 'L'), (.8, .3, .7), 60, .30, 0, 1); shot('hand2'); arm.animation_data.action = acts[8]; sc.frame_set(22); sc.camera = c; shot('reload22'); return
     build.camera(Vector((-.09, -.42, -.18)), (1, -.25, .15), 60, .75, 0, 1); shot('left'); build.camera(Vector((-.09, -.42, -.18)), (-1, -.25, .15), 60, .75, 0, 1); shot('right')
-    if VIEWS: return
+    for n, at, d, s in (('hand', r_hand(arm, 'R'), (-.75, .55, .55), .22), ('tips', r_hand(arm, 'R'), (1, -.3, .1), .20), ('hand2', r_hand(arm, 'L'), (.8, .5, .7), .24), ('tips2', r_hand(arm, 'L'), (-1, -.5, .25), .22)): build.camera(at, d, 60, s, 0, 1); shot(n)
+    arm.animation_data.action = acts[8]
+    for f in (9, 22, 45): sc.frame_set(f); sc.camera = c; shot(f'reload{f}')
+    arm.animation_data.action = acts[0]; sc.frame_set(0)
     arm.data.pose_position = 'REST'; g.hide_render = True; vs = [v.co for v in body.data.vertices]; lo = Vector([min(v[i] for v in vs) for i in range(3)]); hi = Vector([max(v[i] for v in vs) for i in range(3)]); at = (lo+hi)/2; r = (hi-lo).length
     need = max(hi.y-lo.y, (hi.z-lo.z)*16/9)
     for k in ('neutral', 'warm', 'cold', 'dim', 'back'): lights(k, at, r); build.camera(at, (1, -.62, .42), 70, need, 0, 1.0); shot('q-'+k)
@@ -215,6 +243,11 @@ def control(code, out, body, arm, g, acts):
     arm.data.pose_position = 'POSE'; g.hide_render = False
 if __name__ == '__main__':
     a = sys.argv[sys.argv.index('--')+1:]
+    if a[0] == '--keep': KEEP = True; a = a[1:]      # new hands or clips only: the pictures of the weapon stay
     if a[0] == '--quick': SIZE = 512; a = a[1:]
+    if a[0] == '--noshots': VIEWS = ('none',); a = a[1:]
+    if a[0] == '--reload': VIEWS = ('reload',); a = a[1:]
     if a[0] == '--fp': VIEWS = ('fp', 'left'); a = a[1:]
-    for c in a[2:]: one(c, a[0], a[1])
+    if a[0] == 'hands': sc = bpy.context.scene; build.gpu(sc, 16); gloves(a[1]); print('HANDS', a[1])      # only the shared pictures of the gloves; the map does not change, so the models stay as they are
+    else:
+        for c in a[2:]: one(c, a[0], a[1])

@@ -16,6 +16,7 @@ namespace Rift {
     public bool duel,calibrated,enemyCalibrated,overtime;
     public int me,players,hp,enemyHp,energy,score,enemyScore,winner,ms,round,seq,shots,hits;
     public bool ready,enemyReady,enemyOnline;
+    public int[] ammo;      // cartridges in every weapon of this player
 }
 [Serializable] public class Guest { public string token; }
 [Serializable] public class EventData { public string action,name; public int round,seq,weapon,marker; }

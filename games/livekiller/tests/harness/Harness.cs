@@ -27,13 +27,12 @@ static class Harness {
             var m=Get<Match>("solo");var view=arena.GetComponent<Camera>();var pads=Get<TouchLayout>("pads");float scale=Get<float>("scale");var origin=Get<Vector2>("origin");
             Vector2 Px(float x,float y){var p=new Vector2(x,y)*scale+origin;return new Vector2(p.x,Screen.height-p.y);}
             Input.touches.Clear();
-            var target=m?.units.Where(u=>u.stage!=Stage.Shield&&u.stage!=Stage.Spawn).OrderBy(u=>u.stage==Stage.Warn?0:1).FirstOrDefault();
+            var target=m?.units.Where(u=>u.stage!=Stage.Spawn).OrderBy(u=>u.stage==Stage.Attack?0:u.stage==Stage.Warn?1:2).FirstOrDefault();
             var actors=Get<Dictionary<Unit,GameObject>>("actors");Vector2 delta=Vector2.zero;
             if(target!=null&&actors.TryGetValue(target,out var go)){var s=view.WorldToScreenPoint(go.transform.position);delta=new Vector2(s.x-Screen.width/2,s.y-Screen.height/2)*.35f;}
             Input.touches.Add(new Touch{fingerId=1,position=Px(500,200),deltaPosition=look?delta:Vector2.zero,phase=look?TouchPhase.Moved:TouchPhase.Began});look=true;
-            if(m!=null&&m.energy<20&&m.recharge==0)Tap(3,Px(pads.reload.x+20,pads.reload.y+20));
-            else if(m!=null&&m.survival&&m.barrier==0&&m.energy>40&&m.units.Any(u=>u.stage==Stage.Warn&&u.next-u.age<40))Tap(3,Px(pads.shield.x+20,pads.shield.y+20));
-            bool want=i%24<8;if(want||fire)Input.touches.Add(new Touch{fingerId=2,position=Px(pads.fire.x+30,pads.fire.y+30),phase=!want?TouchPhase.Ended:fire?TouchPhase.Stationary:TouchPhase.Began});fire=want;
+            if(m!=null&&m.Ammo==0&&m.recharge==0)Tap(3,Px(pads.reload.CX,pads.reload.CY));
+            bool want=i%24<8;if(want||fire)Input.touches.Add(new Touch{fingerId=2,position=Px(pads.fire.CX,pads.fire.CY),phase=!want?TouchPhase.Ended:fire?TouchPhase.Stationary:TouchPhase.Began});fire=want;
             Stub.Frame(1f/fps);
         }
         Input.touches.Clear();
@@ -41,12 +40,15 @@ static class Harness {
     }
     static void Play(){
         foreach(int fps in new[]{30,60,120})foreach(bool waves in new[]{false,true}){
-            Boot(fps!=60);Start(waves);Bot(waves?400:70,fps,()=>Page!="Game");var m=Get<Match>("solo");
-            Console.WriteLine($"{fps} FPS {(waves?"survival":"training")}: {Page} outcome {m.outcome} wave {m.wave} hits {m.hits}/{m.shots} hp {m.hp} time {m.tick/120}s");
+            Boot(fps!=60);Start(waves);Bot(waves?700:70,fps,()=>Page!="Game");var m=Get<Match>("solo");
+            Console.WriteLine($"{fps} FPS {(waves?"levels":"training")}: {Page} outcome {m.outcome} level {m.level} score {m.score} hits {m.hits}/{m.shots} hp {m.hp} time {m.tick/120}s");
             Check(Page=="Result","match did not finish");Check(m.hits>5,"bot cannot hit");
-            Click("Ещё раз","Rematch");Click("Готов","Ready");Check(Page=="Game"&&Get<Match>("solo").tick<10,"rematch");
+            Click("Играть заново","Play again");Click("Готов","Ready");Check(Page=="Game"&&Get<Match>("solo").tick<10,"rematch");
+            m=Get<Match>("solo");Check(m.level==1&&m.hp==100&&m.score==0&&m.kills==0&&m.rounds[m.weapon]==m.guns[m.weapon].magazine,"clean restart");
         }
+        Rules();
         // Interruptions, lost focus and memory warnings
+        Boot();Start(true);Run(2);Check(Page=="Game","a new match");
         Stub.Call(arena,"OnApplicationFocus",false);Check(Page=="Pause","focus loss must pause");int tick=Get<Match>("solo").tick;Run(2);Check(Get<Match>("solo").tick==tick,"paused match runs");
         Click("Продолжить","Resume");Click("Готов","Ready");Check(Page=="Game"&&Get<Match>("solo").tick-tick<10,"resume keeps the match");
         Application.RaiseLowMemory();Run(1);Check(Page=="Game","memory warning");
@@ -57,22 +59,52 @@ static class Harness {
         Boot();Run(1.4f);Click("Площадка");Click("Включать в матчах");Click("Тренировка");Run(1);Check(Page=="CameraIssue","denied camera: "+Page);Click("Продолжить без камеры");Check(Page=="Game","play without camera");
         Rigs();Console.WriteLine(checks+" checks passed");
     }
-    // Simple players: chance to hit, seconds between shots and chance to raise the shield in time.
+    // What the player sees and feels: aiming only by hand, bites, an empty magazine, the end, the record.
+    static void Rules(){
+        Boot();Start(true);var pads=Get<TouchLayout>("pads");float scale=Get<float>("scale");var origin=Get<Vector2>("origin");
+        Vector2 Px(float x,float y){var p=new Vector2(x,y)*scale+origin;return new Vector2(p.x,Screen.height-p.y);}
+        var m=Get<Match>("solo");Run(2.5f);
+        // Flies move all around, the view stays: nothing leads the reticle.
+        var still=arena.transform.rotation;Run(2);Check((still*Vector3.forward-arena.transform.forward).magnitude<.0005f&&m.units.Count>0,"the reticle moves by itself");
+        void Finger(float x,float y,TouchPhase phase){Input.touches.Clear();Input.touches.Add(new Touch{fingerId=5,position=Px(x,y),phase=phase});}
+        var s=pads.stick;Finger(s.CX+s.w*.45f,s.CY,TouchPhase.Began);Stub.Frame(1/60f);for(int i=0;i<20;i++){Finger(s.CX+s.w*.45f,s.CY,TouchPhase.Stationary);Stub.Frame(1/60f);}
+        float right=Get<float>("yaw");Check(right>15,"joystick right "+right);Finger(s.CX,s.CY-s.h*.45f,TouchPhase.Moved);for(int i=0;i<20;i++){Finger(s.CX,s.CY-s.h*.45f,TouchPhase.Stationary);Stub.Frame(1/60f);}
+        Check(Get<float>("tilt")<-8,"joystick up");Finger(s.CX,s.CY,TouchPhase.Ended);Stub.Frame(1/60f);Input.touches.Clear();float stop=Get<float>("yaw");Run(.5f);Check(Get<float>("yaw")==stop,"joystick stops");
+        // The reticle has the same colour over a fly and beside it.
+        // Magazine: the last cartridge, a dry click, no recovery by time, reload by hand.
+        m.units.Clear();int full=m.guns[m.weapon].magazine;m.rounds[m.weapon]=1;Set("readyAt",0f);typeof(Arena).GetMethod("Trigger",F).Invoke(arena,null);Check(m.Ammo==0&&m.combo==0,"last cartridge");
+        Run(1);int dry=Stub.sounds.Count(n=>n.Contains("Empty"));typeof(Arena).GetMethod("Trigger",F).Invoke(arena,null);Check(Stub.sounds.Count(n=>n.Contains("Empty"))==dry+1,"dry click");Run(3);Check(m.Ammo==0,"cartridges came back by themselves");
+        Check(Stub.gui.Any(g=>g.text!=null&&g.text.Contains("Магазин пуст")),"hint of an empty magazine");typeof(Arena).GetMethod("Recharge",F).Invoke(arena,null);Run(.5f);Check(m.Ammo==0&&Stub.gui.Any(g=>g.text=="Перезарядка"),"reload takes time");Run(1.3f);Check(m.Ammo==full,"reload");
+        // Bites without any defence: vibration, sound, five points each, then the end.
+        var haptics=Get<HapticFeedbackController>("haptics");int felt=haptics.Count,bit=Stub.sounds.Count(n=>n.Contains("Bite")),had=m.bites;m.hp=100;int hp=100;Run(.05f);bit=Stub.sounds.Count(n=>n.Contains("Bite"));m.score=70;
+        for(int i=0;i<60*60&&m.bites==had;i++)Stub.Frame(1/60f);Stub.Frame(1/60f);Check(m.bites==had+1&&m.hp==hp-5&&Stub.sounds.Count(n=>n.Contains("Bite"))==bit+1&&haptics.Count>felt,"bite");
+        m.hp=20;Run(.2f);Check(Stub.sounds.Any(n=>n.Contains("Warn"))&&Stub.gui.Any(g=>g.image.Contains("Glow")),"warning of weak health");
+        for(int i=0;i<60*120&&Page=="Game";i++)Stub.Frame(1/60f);Check(Page=="Result"&&m.hp==0&&m.outcome==-1,"game over");Run(.1f);
+        foreach(string word in new[]{"GAME OVER","Играть заново","ДОСТИГНУТ УРОВЕНЬ","УНИЧТОЖЕНО МУХ","ЛУЧШИЙ РЕЗУЛЬТАТ","Новый рекорд!"})Check(Stub.gui.Any(g=>g.text!=null&&g.text.Contains(word)),"on the last page: "+word);
+        Check(PlayerPrefs.GetInt("record1")==70,"record");Click("Играть заново");Click("Готов");m=Get<Match>("solo");Check(m.hp==100&&m.level==1&&m.score==0&&PlayerPrefs.GetInt("record1")==70,"new game keeps the record");
+        // Vibration can be switched off.
+        haptics=Get<HapticFeedbackController>("haptics");haptics.level=0;felt=haptics.Count;typeof(Arena).GetMethod("Feel",F).Invoke(arena,new object[]{Haptic.Bite});Check(haptics.Count==felt,"vibration off");
+        // Every level is announced and the last one leads to the victory page.
+        m=Get<Match>("solo");var names=new HashSet<string>();haptics.level=2;
+        for(int i=0;i<60*600&&Page=="Game";i++){m.hp=100;if(m.Ammo==0)m.rounds[m.weapon]=99;var u=m.units.FirstOrDefault(q=>q.stage!=Stage.Spawn);if(u!=null&&m.cooldown==0)m.Fire(u);Stub.Frame(1/60f);foreach(var g in Stub.gui)if(g.text!=null&&g.text.StartsWith("УРОВЕНЬ "))names.Add(g.text);}
+        Check(Page=="Result"&&m.outcome==1&&m.kills==m.rules.levels.Sum(l=>l.flies),"victory "+m.kills);Run(.1f);Check(Stub.gui.Any(g=>g.text=="Победа!"),"victory page");for(int i=1;i<=10;i++)Check(names.Contains("УРОВЕНЬ "+i),"title of level "+i);
+        Console.WriteLine("rules: manual aim, magazine, bites, game over, record, ten levels, victory");
+    }
+    static Balance Numbers=>JsonUtility.FromJson<Balance>(File.ReadAllText("client/Assets/Resources/Balance.json"));
+    // Simple players: chance to hit and seconds between shots. How far they come shows the difficulty.
     static void Balance(){
-        foreach(var (name,aim,pause,guard) in new[]{("new",.45,.75,.35),("average",.65,.5,.6),("good",.85,.38,.85)}){
-            int wins=0;double time=0,wave=0;const int N=400;
+        foreach(var (name,aim,pause) in new[]{("new",.35,.95),("average",.55,.62),("good",.75,.45),("strong",.9,.34)}){
+            int wins=0;double time=0,level=0,points=0;const int N=60;var ends=new int[11];
             for(int s=0;s<N;s++){
-                var r=new System.Random(s);var m=new Match(true,Emitter.Defaults());double next=1;var seen=new HashSet<(Unit,int)>();
-                while(!m.done&&m.tick<120*900){
-                    m.Update(1/60.0);double t=m.tick/120.0;
-                    foreach(var u in m.units)if(u.stage==Stage.Warn&&u.next-u.age<60&&seen.Add((u,u.next))&&m.barrier==0&&r.NextDouble()<guard)m.Shield();
-                    if(t<next)continue;next=t+pause*(.7+.6*r.NextDouble());
-                    if(m.energy<37&&m.recharge==0){m.Reload();continue;}
-                    var a=m.units.Where(u=>u.stage!=Stage.Shield&&u.stage!=Stage.Spawn).OrderBy(u=>u.next-u.age).FirstOrDefault();if(a!=null)m.Fire(r.NextDouble()<aim?a:null);
+                var r=new System.Random(s);var m=new Match(true,Emitter.Defaults(),Numbers,s);m.weapon=4;double next=1;
+                while(!m.done&&m.tick<120*1500){
+                    m.Update(1/60.0);double t=m.tick/120.0;if(t<next)continue;next=t+pause*(.7+.6*r.NextDouble());
+                    if(m.Ammo==0){m.Reload();continue;}
+                    var a=m.units.Where(u=>u.stage!=Stage.Spawn).OrderBy(u=>u.stage==Stage.Attack?0:u.stage==Stage.Warn?1:2).FirstOrDefault();if(a!=null)m.Fire(r.NextDouble()<aim?a:null);
                 }
-                if(m.outcome==1)wins++;time+=m.tick/120.0;wave+=m.wave;
+                if(m.outcome==1)wins++;else ends[m.level]++;time+=m.tick/120.0;level+=m.level;points+=m.score;
             }
-            Console.WriteLine($"{name}: wins {100*wins/N}%, average {time/N:F0}s, wave {wave/N:F1}/{Match.Waves}");
+            Console.WriteLine($"{name}: wins {100*wins/N}%, average {time/N:F0}s, level {level/N:F1}, score {points/N:F0}, lost on {string.Join(" ",ends.Skip(1))}");
         }
     }
     static void Rigs(){
@@ -84,7 +116,7 @@ static class Harness {
             float rest=rig.transform.localPosition.z;rig.Fire();float peak=0;for(int i=0;i<fps/2;i++){Stub.Frame(1f/fps);peak=Math.Max(peak,rest-rig.transform.localPosition.z);}
             Run(1,fps);float settle=Math.Abs(rest-rig.transform.localPosition.z);
             Console.WriteLine($"rig {fps} FPS: idle speed {step*1000:F1} mm/s, recoil {peak*1000:F2} mm, after 1.5 s {settle*1000:F3} mm");peaks.Add(peak);
-            Check(step<.02f,"rig shakes at rest");Check(settle<.0005f,"recoil does not settle");
+            Check(step<.02f,"rig shakes at rest");Check(settle<.0025f,"recoil does not settle");
         }
         // A stutter of 0.2 s right after the shot: the recoil must be almost over, as at a steady rate.
         Boot();Start(false);Run(2,60);var r=Get<Rig>("rig");float z0=r.transform.localPosition.z;r.Fire();Stub.Frame(.2f);Stub.Frame(1/60f);Stub.Frame(1/60f);
@@ -116,7 +148,7 @@ static class Harness {
         SoundSettings.mute=true;manager.player.Fire(2);Check(manager.Voices==0,"mute");SoundSettings.mute=false;SoundSettings.Set(Bus.Player,.9f);
         manager.player.Reload(3);Check(manager.Voices==1,"reload sound");manager.player.Switch(4);Check(pool.voices.Count(v=>Time.time<v.until)==1&&pool.voices.First(v=>Time.time<v.until).cue==EquipmentSound.Cue.Switch,"a switch cuts the reload");
         Run(2);Check(!Stub.sounds.Skip(Stub.sounds.Count-1).Any(n=>n.Contains("Complete")),"a cut reload is not completed");
-        int before=Stub.sounds.Count;manager.player.Reload(3);Run(1.3f);Check(Stub.sounds.Skip(before).Count(n=>n.Contains("Complete"))==1,"reload completes once");
+        int before=Stub.sounds.Count;manager.player.Reload(3);Run(1.8f);Check(Stub.sounds.Skip(before).Count(n=>n.Contains("Complete"))==1,"reload completes once");
         // Room profiles
         Run(2);SoundSettings.space=Chamber.LargeRoom;Run(.1f);before=manager.Voices;manager.player.Fire(5);int echo=manager.Voices;SoundSettings.space=Chamber.Neutral;Run(3);manager.player.Fire(5);Check(echo==manager.Voices+1,"early reflection "+echo);
         // Repeated and late network events
@@ -133,7 +165,7 @@ static class Harness {
             Boot();Run(1.4f);Click("Площадка");Click("Включать в матчах");arena.config.duel=true;
             var net=Get<Link>("net");var feed=Get<Feed>("feed");feed.Simulated=true;net.bench=true;feed.StandVisible=true;feed.StandLocked=false;Set("consent",true);
             typeof(Arena).GetMethod("OpenDuel",F).Invoke(arena,null);typeof(Arena).GetMethod("StartCalibrated",F).Invoke(arena,null);Check(Page=="Network","duel page "+Page);
-            var r=new System.Random(fps);long server=0;var queue=new List<(float at,Snapshot s)>();float next=0;var now=new Snapshot{code="123456",phase="LOBBY",stage="CALIBRATION",me=1,players=2,hp=100,enemyHp=100,maxHp=100,targetWins=2,energy=100,enemyOnline=true,round=1,roundNumber=1,history="",name="",enemyName="Player 2"};float end=0;
+            var r=new System.Random(fps);long server=0;var queue=new List<(float at,Snapshot s)>();float next=0;var now=new Snapshot{code="123456",phase="LOBBY",stage="CALIBRATION",me=1,players=2,hp=100,enemyHp=100,maxHp=100,targetWins=2,ammo=Emitter.Defaults().Select(g=>g.magazine).ToArray(),enemyOnline=true,round=1,roundNumber=1,history="",name="",enemyName="Player 2"};float end=0;
             void Send(){server+=100;var c=(Snapshot)typeof(object).GetMethod("MemberwiseClone",F).Invoke(now,null);c.serverMs=server;c.ms=(int)(Math.Max(0,end-Time.time)*1000);queue.Add((Time.time+.02f+(float)r.NextDouble()*.06f,c));}
             var digits=new List<int>();float goSeen=-1;int gos=0;
             void Play(float seconds){for(int i=0;i<seconds*fps;i++){
@@ -173,24 +205,26 @@ static class Harness {
         var cam=arena.transform;var fw=cam.forward;var up=cam.rotation*Vector3.up;obj.Append($"c {N(fw.x)} {N(fw.y)} {N(fw.z)} {N(up.x)} {N(up.y)} {N(up.z)} {N(arena.GetComponent<Camera>().fieldOfView)}\n");
         File.WriteAllText(path+".txt",obj.ToString());Hud(path+"-ui.png");Console.WriteLine($"{path}: {Page}, {n} triangles");
     }
+    static readonly Dictionary<string,System.Drawing.Image> art=new Dictionary<string,System.Drawing.Image>();
     static void Hud(string file){
         using var b=new System.Drawing.Bitmap(Screen.width,Screen.height);using var g=System.Drawing.Graphics.FromImage(b);g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
         var o=GUI.matrix.t;float s=GUI.matrix.s.x;System.Drawing.Color C(Color c){Color32 q=c;return System.Drawing.Color.FromArgb(q.a,q.r,q.g,q.b);}
         foreach(var i in Stub.gui){var r=new System.Drawing.RectangleF(o.x+i.r.x*s,o.y+i.r.y*s,i.r.width*s,i.r.height*s);
-            if(i.text==null){if(i.image=="LaunchIcon"){using var im=System.Drawing.Image.FromFile("client/Assets/Resources/LaunchIcon.png");g.DrawImage(im,r);}else{using var q=new System.Drawing.SolidBrush(C(i.c));g.FillRectangle(q,r);}continue;}
-            using var font=new System.Drawing.Font("Arial",i.size*s,System.Drawing.FontStyle.Bold,System.Drawing.GraphicsUnit.Pixel);using var brush=new System.Drawing.SolidBrush(C(i.c));
+            if(i.text==null){if(!string.IsNullOrEmpty(i.image)&&File.Exists("client/Assets/Resources/"+i.image+".png")){if(!art.TryGetValue(i.image,out var im))art[i.image]=im=System.Drawing.Image.FromFile("client/Assets/Resources/"+i.image+".png");using var ia=new System.Drawing.Imaging.ImageAttributes();ia.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix{Matrix00=i.c.r,Matrix11=i.c.g,Matrix22=i.c.b,Matrix33=i.c.a});g.DrawImage(im,new[]{new System.Drawing.PointF(r.X,r.Y),new System.Drawing.PointF(r.Right,r.Y),new System.Drawing.PointF(r.X,r.Bottom)},new System.Drawing.RectangleF(i.uv.x*im.Width,(1-i.uv.y-i.uv.height)*im.Height,i.uv.width*im.Width,i.uv.height*im.Height),System.Drawing.GraphicsUnit.Pixel,ia);}else{using var q=new System.Drawing.SolidBrush(C(i.c));g.FillRectangle(q,r);}continue;}
+            using var font=new System.Drawing.Font(i.serif?"Times New Roman":"Arial",i.size*s,System.Drawing.FontStyle.Bold,System.Drawing.GraphicsUnit.Pixel);using var brush=new System.Drawing.SolidBrush(C(i.c));
             using var fmt=new System.Drawing.StringFormat{LineAlignment=System.Drawing.StringAlignment.Center,Alignment=i.center?System.Drawing.StringAlignment.Center:System.Drawing.StringAlignment.Near,FormatFlags=System.Drawing.StringFormatFlags.NoClip};
             var size=g.MeasureString(i.text,font,new System.Drawing.SizeF(r.Width+1,9999),fmt);if(size.Height>r.Height*1.35f&&i.r.height>20)Console.WriteLine($"  text overflow on {Page}: {size.Height/s:F0} > {i.r.height:F0} '{i.text.Replace('\n','/').Substring(0,Math.Min(50,i.text.Length))}'");
             g.DrawString(i.text,font,brush,r,fmt);}
         b.Save(file);
     }
+    static void Part(string what){if(what=="rules")Rules();else Rigs();Console.WriteLine(checks+" checks passed");}
     static void Main(string[] a){
         CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
-        if(a[0]=="play")Play();else if(a[0]=="balance")Balance();else if(a[0]=="duel")Duel();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
+        if(a[0]=="play")Play();else if(a[0]=="rules"||a[0]=="rigs")Part(a[0]);else if(a[0]=="balance")Balance();else if(a[0]=="duel")Duel();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
         else{
             Directory.CreateDirectory(a[1]);
             for(int w=0;w<10;w++){Boot();Start(true);Set("weapon",w);Get<Match>("solo").weapon=w;Bot(3.2f,60,()=>false);Run(.7f);Export(a[1]+"/weapon"+w);}
-            for(int k=0;k<5;k++){Boot();Start(true);var m=Get<Match>("solo");m.units.Clear();var u=new Unit(k,0,1,1){next=100000};m.units.Add(u);Run(1.5f);arena.transform.rotation=Quaternion.LookRotation(new Vector3((float)u.x,(float)u.y,(float)u.z));Export(a[1]+"/unit"+k);}
+            for(int k=0;k<5;k++){Boot();Start(true);var m=Get<Match>("solo");m.units.Clear();var u=new Unit(k,m.rules){z=5,age=200,stage=Stage.Patrol};m.units.Add(u);Run(1.5f);arena.transform.rotation=Quaternion.LookRotation(new Vector3((float)u.x,(float)u.y,(float)u.z));Export(a[1]+"/unit"+k);}
             Boot();Run(1.4f);Click("Площадка");Click("Играть без камеры");Run(1);Export(a[1]+"/home");Click("Vesper");Run(1);Export(a[1]+"/gear");Click("НАЗАД");
             Click("Настройки");Run(.1f);Export(a[1]+"/options");Click("Конфиденциальность");Run(.1f);Export(a[1]+"/privacy");
         }

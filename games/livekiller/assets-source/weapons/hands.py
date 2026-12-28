@@ -5,7 +5,9 @@ from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 FINGERS = {'index': (28.5, 0, (43, 25, 21), 9.2), 'middle': (9.5, 3, (47, 29, 22), 9.4), 'ring': (-9.5, 0, (44, 27, 22), 9.2), 'pinky': (-28, -7, (35, 21, 19), 8.4)}
 THUMB = ((-66, 9, 14), (46, 28, 25), 10.5)
-GAP = .4
+GAP = .3
+BARE = .9      # the fingers are bare from the middle joint: thinner than the gloved part
+def rad(r, i): return r-i*.5-(BARE if i else 0)
 class Hand:
     def __init__(s, side, origin, F, N, elbow):
         s.side = side; s.o = Vector(origin); s.F = Vector(F).normalized(); N = Vector(N); s.N = (N-s.F*N.dot(s.F)).normalized(); s.T = s.F.cross(s.N)*(1 if side == 'R' else -1)
@@ -27,7 +29,7 @@ class Hand:
         c = []; w = s.wrist()
         for f, (t, back, L, r) in FINGERS.items():
             c.append((s.pt(-86, 0, t*.62), s.pt(back-4, 0, t), 14, 12, 'hand')); p, r = s.chain(f)
-            c += [(p[i], p[i+1], r+.6-i*.5, r-i*.5, f'{f}_{i+1}') for i in range(3)]
+            c += [(p[i], p[i+1], rad(r, i)+.6, rad(r, i), f'{f}_{i+1}') for i in range(3)]
         p, r = s.chain('thumb'); c.append((s.pt(-84, 0, 8), p[0], 14, 13, 'hand')); c += [(p[i], p[i+1], r+(2 if i == 0 else .5)-i*.6, r-i*.6, f'thumb_{i+1}') for i in range(3)]
         c.append((w+s.F*14, w+s.elbow*30, 21, 27, 'forearm'))
         return c
@@ -54,7 +56,7 @@ def cost(p, r, bvh, caps, first):
     over = gap = n = 0
     for i in range(first, len(p)-1):
         for k in range(1, 6):
-            d = dist(p[i].lerp(p[i+1], k/5), bvh, caps)-(r-i*.5); over += max(0, GAP-d)
+            d = dist(p[i].lerp(p[i+1], k/5), bvh, caps)-rad(r, i); over += max(0, GAP-d)
             if i > 0: gap += min(25, max(0, d)); n += 1
     return over*8+gap/max(1, n)
 def close(h, bvh, caps, skip=()):
@@ -97,8 +99,9 @@ def frames(h):
     """Bone name -> (head, tail, z axis)."""
     s = '_'+h.side; w = h.wrist(); o = {'forearm'+s: (w+h.elbow*240, w, h.N), 'hand'+s: (w, h.o, h.N)}
     for f in [*FINGERS, 'thumb']:
-        p, _ = h.chain(f)
-        for i in range(3): o[f'{f}_{i+1}{s}'] = (p[i], p[i+1], h.N if f != 'thumb' else h.T)
+        p, _ = h.chain(f); a = 0
+        for i in range(3):      # the axis turns with the bone: a finger closed by more than 90 degrees must not flip
+            a += h.ang[f][i] if f != 'thumb' else 0; o[f'{f}_{i+1}{s}'] = (p[i], p[i+1], h.curl(h.N, a) if f != 'thumb' else h.T)
     return o
 def join(obs, name):
     bpy.ops.object.select_all(action='DESELECT')

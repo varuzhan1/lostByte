@@ -5,7 +5,7 @@ using Cue=EquipmentSound.Cue;
 
 public enum Bus { Master, Player, Opponent, Environment, Interface, Fly, Notice, Victory, Defeat }
 public enum Chamber { Neutral, SmallRoom, LargeRoom, OpenSpace }
-public enum Fx { Click, Tick, Go, Hit, Hurt, Fly, Shield, Heal, RoundWon, RoundLost, Draw, Victory, Defeat, Joined, Bed }
+public enum Fx { Click, Tick, Go, Hit, Hurt, Fly, Bite, Level, Warn, RoundWon, RoundLost, Draw, Victory, Defeat, Joined, Bed }
 
 // Volumes of the categories. The microphone is never used: the room is chosen by the player.
 public static class SoundSettings {
@@ -142,7 +142,7 @@ public sealed class EnvironmentAudioController {
 
 // Order and timing of the sounds of one pair of hands.
 public sealed class WeaponAudioController {
-    public const float ReloadTime=1.15f;
+    public static float ReloadTime=EquipmentSound.ReloadTime;
     readonly GameAudioManager audio;
     readonly bool rival;
     float completeAt=-1;
@@ -207,7 +207,7 @@ public sealed class GameAudioManager:MonoBehaviour {
         if(!rival)Emit(profile.Get(Cue.Mechanical),bus,.16f,1,null,false,1,.03f,Cue.Mechanical,true);
         if(environment.Echo>0)Emit(clip,bus,gain*environment.Echo,1,at,true,pitch*.99f,environment.Delay,cue,true);
     }
-    static Bus Of(Fx fx)=>fx==Fx.Click?Bus.Interface:fx==Fx.Fly?Bus.Fly:fx==Fx.Shield?Bus.Player:fx==Fx.Victory||fx==Fx.RoundWon?Bus.Victory:fx==Fx.Defeat||fx==Fx.RoundLost?Bus.Defeat:Bus.Notice;
+    static Bus Of(Fx fx)=>fx==Fx.Click?Bus.Interface:fx==Fx.Fly||fx==Fx.Bite?Bus.Fly:fx==Fx.Level||fx==Fx.Victory||fx==Fx.RoundWon?Bus.Victory:fx==Fx.Defeat||fx==Fx.RoundLost?Bus.Defeat:Bus.Notice;
     public void Play(Fx fx,Vector3? at=null)=>Emit(effects[(int)fx],Of(fx),.8f,fx==Fx.Fly?1:4,at);
     public void Silence(bool rival)=>pool.Stop(v=>v.gun&&v.cue!=Cue.Fire&&v.cue!=Cue.Mechanical&&v.bus==(rival?Bus.Opponent:Bus.Player));
     public void Bed(bool on){
@@ -229,7 +229,8 @@ public static class EffectSound {
         {Fx.Tick,new[]{new[]{0,740,.11f,.8f}}},
         {Fx.Go,new[]{new[]{0,1110,.34f,.8f},new[]{0,1665,.30f,.35f}}},
         {Fx.Hit,new[]{new[]{0,1850,.06f,.8f},new[]{.03f,2480,.07f,.5f}}},
-        {Fx.Heal,new[]{new[]{0,620,.12f,.6f},new[]{.09f,930,.20f,.7f}}},
+        {Fx.Level,new[]{new[]{0,587,.20f,.6f},new[]{.10f,740,.20f,.65f},new[]{.20f,880,.24f,.7f},new[]{.32f,1175,.70f,.85f},new[]{.32f,1480,.60f,.3f}}},
+        {Fx.Warn,new[]{new[]{0,494,.13f,.8f},new[]{.17f,494,.16f,.7f}}},
         {Fx.Joined,new[]{new[]{0,520,.12f,.6f},new[]{.12f,780,.22f,.6f}}},
         {Fx.RoundWon,new[]{new[]{0,660,.16f,.7f},new[]{.13f,880,.34f,.8f}}},
         {Fx.RoundLost,new[]{new[]{0,440,.18f,.7f},new[]{.15f,330,.38f,.8f}}},
@@ -263,14 +264,26 @@ public static class EffectSound {
                 air+=((random.NextDouble()*2-1)-air)*.3;
                 data[i]=(float)((tone*.4+air*.12)*(.72+.28*Math.Sin(2*Math.PI*27*s))*Math.Min(1,t*9)*Math.Pow(1-t,.8));
             }
-        }else{
-            // A rising shield, a dull hit on the player.
-            float length=fx==Fx.Hurt?.26f:.42f;data=new float[(int)(length*rate)];double phase=0,low=0;
+        }else if(fx==Fx.Bite){
+            // Wings right at the ear, then a short wet snap and a sting.
+            data=new float[(int)(.40f*rate)];double wing=0,low=0,wet=0,sting=0;
             for(int i=0;i<data.Length;i++){
-                float t=(float)i/data.Length;double hz=fx==Fx.Hurt?130*(1-.5*t):240+520*t*t;
-                phase+=2*Math.PI*hz/rate;low+=((random.NextDouble()*2-1)-low)*(fx==Fx.Hurt?.10:.35);
-                double tone=Math.Sin(phase)+.35*Math.Sin(phase*(fx==Fx.Shield?1.5:2.02));
-                data[i]=(float)((tone*(fx==Fx.Hurt?.5:.42)+low*(fx==Fx.Hurt?1.6*Math.Exp(-t*9):.05))*Math.Min(1,i/60.0)*(1-t)*(1-t));
+                double s=(double)i/rate,after=s-.13,n=random.NextDouble()*2-1;
+                wing+=2*Math.PI*(255-190*s)/rate;low+=(n-low)*.42;wet+=(low-wet)*.12;
+                double tone=0;for(int k=1;k<=7;k++)tone+=Math.Sin(k*wing+k*k*.6)/k;
+                double buzz=tone*.40*(.7+.3*Math.Sin(2*Math.PI*33*s))*Math.Min(1,s*40)*(after<0?1:Math.Exp(-after*26));
+                double snap=after<0?0:(low*1.5*Math.Exp(-after*120)+wet*5.5*Math.Exp(-after*34));
+                if(after>=0)sting+=2*Math.PI*(1500-1900*after)/rate;
+                data[i]=(float)(buzz+snap+(after<0?0:.20*Math.Sin(sting)*Math.Exp(-after*22)));
+            }
+        }else{
+            // A dull hit on the player.
+            const float length=.26f;data=new float[(int)(length*rate)];double phase=0,low=0;
+            for(int i=0;i<data.Length;i++){
+                float t=(float)i/data.Length;double hz=130*(1-.5*t);
+                phase+=2*Math.PI*hz/rate;low+=((random.NextDouble()*2-1)-low)*.10;
+                double tone=Math.Sin(phase)+.35*Math.Sin(phase*2.02);
+                data[i]=(float)((tone*.5+low*1.6*Math.Exp(-t*9))*Math.Min(1,i/60.0)*(1-t)*(1-t));
             }
         }
         float peak=.001f;foreach(float v in data)peak=Mathf.Max(peak,Mathf.Abs(v));

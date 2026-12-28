@@ -106,7 +106,7 @@ class SeriesTest {
         assertEquals(1,room.view(1,now).roundWinner());
         next();
         assertEquals(100,room.seats[1].hp);
-        assertEquals(100000,room.seats[0].energy);
+        assertEquals(17,room.view(0,now).ammo()[0]);
     }
     @Test void drawGivesAShortExtraRound() {
         begin();
@@ -213,17 +213,19 @@ class SeriesTest {
         assertEquals(80,room.seats[1].hp);
         assertEquals(1,room.seats[0].score/20);
     }
-    @Test void reloadFillsEnergyAndBlocksShots() {
+    @Test void reloadFillsTheMagazineAndBlocksShots() {
         begin();
         hit(0,4);
+        run(3000);
+        assertEquals(13,room.view(0,now).ammo()[0],"Cartridges never come back by themselves");
         int shots = room.seats[0].shots;
         send(0,"reload",0,0);
         run(500);
         assertTrue(room.view(0,now).reloadMs() > 0);
         send(0,"fire",0,2);
         assertEquals(shots,room.seats[0].shots);
-        run(700);
-        assertEquals(100,room.view(0,now).energy());
+        run(1100);
+        assertEquals(17,room.view(0,now).ammo()[0]);
         send(0,"fire",0,2);
         assertEquals(shots+1,room.seats[0].shots);
     }
@@ -234,9 +236,20 @@ class SeriesTest {
         run(600);
         assertTrue(room.view(0,now).reloadMs() > 0);
         send(0,"reload",0,0);      // a second tap does not start it again
-        run(600);
+        run(1000);
         assertEquals(0,room.view(0,now).reloadMs());
-        assertEquals(100,room.view(0,now).energy());
+        assertEquals(17,room.view(0,now).ammo()[0]);
+    }
+    @Test void anEmptyMagazineDoesNotFire() {
+        begin();
+        for (int i=0; i<6; i++) { send(0,"fire",1,0); run(650); }
+        assertEquals(6,room.seats[0].shots);
+        assertEquals(0,room.view(0,now).ammo()[1]);
+        send(0,"fire",1,2);
+        assertEquals(6,room.seats[0].shots);
+        assertEquals(100,room.seats[1].hp);
+        send(0,"fire",5,0);
+        assertEquals(27,room.view(0,now).ammo()[5],"A burst takes three cartridges");
     }
     @Test void everyModelKeepsItsBalance() {
         for (int gun=0; gun<Room.DUEL.length; gun++) {

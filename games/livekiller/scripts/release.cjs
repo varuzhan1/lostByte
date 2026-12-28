@@ -102,7 +102,7 @@ async function runTests(){
   };
   fs.mkdirSync(path.join(root,'builds'),{recursive:true});
   const first=[run('pipeline',process.execPath,['--test','scripts/ios.test.cjs','scripts/release.test.cjs']),backend()];
-  if(win&&exists(csc))first.push(legacy('core','core.exe',['client/Assets/Core/Match.cs','tests/CoreTest.cs']),legacy('layouts','touch.exe',['client/Assets/TouchLayout.cs','tests/TouchChecks.cs'],432));
+  if(win&&exists(csc))first.push(legacy('core','core.exe',['client/Assets/Core/Balance.cs','client/Assets/Core/Match.cs','tests/CoreTest.cs']),legacy('layouts','touch.exe',['client/Assets/TouchLayout.cs','tests/TouchChecks.cs'],432));
   else skipped.push('core, layouts: Windows csc');
   if(roslyn)first.push(run('client',bash(),['scripts/harness.sh','play']));else skipped.push('client, sound, duel, link: Roslyn package, see scripts/harness.sh');
   results.push(...await Promise.all(first));

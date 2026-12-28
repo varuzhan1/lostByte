@@ -7,5 +7,8 @@ public class GameConfig:ScriptableObject {
     public string endpoint="",environment="test",build="1";
     // Always the values of the code: a saved asset must not bring back old weapons.
     [System.NonSerialized] public Emitter[] weapons=Emitter.Defaults();
-    public string[] palette={"0B1018","101C2E","00E5FF","765CFF","FF7849","F1F6FF"};
+    Balance numbers;
+    // Resources/Balance.json: levels, points, health, reload time.
+    public Balance balance {get{return numbers??(numbers=JsonUtility.FromJson<Balance>(Resources.Load<TextAsset>("Balance").text));}}
+    public string[] palette={"15160D","2A2C1B","E8C573","A9B65C","F26B4B","FAF1D8"};
 }

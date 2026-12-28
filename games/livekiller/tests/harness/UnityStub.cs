@@ -132,7 +132,7 @@ public class Texture:Object {public int width=1,height=1;}public class Texture2D
 public class Material:Object {public Texture mainTexture;public Shader shader;public Material(Shader s){shader=s;}public void SetVector(string a,Vector4 b){}public void SetTexture(string a,Texture b){}public void SetFloat(string a,float b){}}
 public class TextAsset:Object {public string text;}
 public static class Resources {
-    public static T Load<T>(string n) where T:Object{if(typeof(T)==typeof(Shader))return (T)(Object)new Shader{name=n};if(typeof(T)==typeof(TextAsset))return (T)(Object)new TextAsset{text=System.IO.File.ReadAllText("client/Assets/Resources/"+n+".txt")};return typeof(T)==typeof(Texture2D)?(T)(Object)new Texture2D{name=n}:null;}
+    public static T Load<T>(string n) where T:Object{if(typeof(T)==typeof(Shader))return (T)(Object)new Shader{name=n};if(typeof(T)==typeof(TextAsset))return (T)(Object)new TextAsset{text=System.IO.File.ReadAllText("client/Assets/Resources/"+n+(System.IO.File.Exists("client/Assets/Resources/"+n+".json")?".json":".txt"))};return typeof(T)==typeof(Texture2D)?(T)(Object)new Texture2D{name=n}:null;}
     public static void UnloadAsset(Object o){}public static ResourceRequest LoadAsync<T>(string n) where T:Object=>new ResourceRequest();public static object UnloadUnusedAssets()=>null;}
 public static class Time {public static float time,deltaTime=1/60f;public static int frameCount;public static float unscaledTime=>time;public static float realtimeSinceStartup=>time;public static float unscaledDeltaTime=>deltaTime;public static float timeScale=1;}
 public enum ScreenOrientation{LandscapeLeft,LandscapeRight}
@@ -153,17 +153,19 @@ public static class Handheld {public static void Vibrate(){}}public static class
 public static class ColorUtility {public static bool TryParseHtmlString(string s,out Color c){int v=Convert.ToInt32(s.Substring(1),16);c=new Color32((byte)(v>>16),(byte)(v>>8),(byte)v,255);return true;}}
 public struct WebCamDevice {public bool isFrontFacing;public string name;}
 public class WebCamTexture:Texture {public static WebCamDevice[] devices=new WebCamDevice[0];public bool isPlaying,didUpdateThisFrame,videoVerticallyMirrored;public int videoRotationAngle;public WebCamTexture(string n,int w,int h,int f){}public void Play(){}public void Stop(){}public Color32[] GetPixels32(Color32[] p)=>p;}
-public static class JsonUtility {public static T FromJson<T>(string s)=>default;public static string ToJson(object o)=>"";}
+public static class JsonUtility {public static T FromJson<T>(string s)=>System.Text.Json.JsonSerializer.Deserialize<T>(s,new System.Text.Json.JsonSerializerOptions{IncludeFields=true});public static string ToJson(object o)=>"";}
 public enum FontStyle{Normal,Bold}public enum TextAnchor{MiddleCenter,MiddleLeft,UpperLeft}
 public class GUIStyleState {public Color textColor;}public class GUIContent {public string text;public static GUIContent none=new GUIContent("");public GUIContent(string s){text=s;}}
-public class GUIStyle {public static GUIStyle none=new GUIStyle();public FontStyle fontStyle;public bool wordWrap;public int fontSize;public TextAnchor alignment;public GUIStyleState normal=new GUIStyleState();public GUIStyle(){}public GUIStyle(GUIStyle s){}public float CalcHeight(GUIContent c,float w)=>Stub.Measure(c.text,fontSize,w);}
+public class Font:Object {public static Font CreateDynamicFontFromOSFont(string[] n,int s)=>new Font{name=n[0]};}
+public class GUIStyle {public static GUIStyle none=new GUIStyle();public Font font;public FontStyle fontStyle;public bool wordWrap;public int fontSize;public TextAnchor alignment;public GUIStyleState normal=new GUIStyleState();public GUIStyle(){}public GUIStyle(GUIStyle s){}public float CalcHeight(GUIContent c,float w)=>Stub.Measure(c.text,fontSize,w);}
 public class GUISkin {public GUIStyle label=new GUIStyle(),textField=new GUIStyle();}public enum EventType{Layout,Repaint,MouseDown,MouseUp}public class Event {public EventType type=EventType.Repaint;public static Event current=new Event();public Vector2 mousePosition=new Vector2(-1,-1);}
 public static class GUI {public static Color color=Color.white;public static GUISkin skin=new GUISkin();public static Matrix4x4 matrix;
-    public static void DrawTexture(Rect r,Texture t)=>Stub.gui.Add(new Stub.Item{r=r,c=color,image=t.name});public static void Label(Rect r,string s,GUIStyle g)=>Stub.gui.Add(new Stub.Item{r=r,c=g.normal.textColor,text=s,size=g.fontSize,center=g.alignment==TextAnchor.MiddleCenter});
+    public static void DrawTexture(Rect r,Texture t)=>Stub.gui.Add(new Stub.Item{r=r,c=color,image=t.name});public static void Label(Rect r,string s,GUIStyle g)=>Stub.gui.Add(new Stub.Item{r=r,c=g.normal.textColor,text=s,size=g.fontSize,serif=g.font?true:false,center=g.alignment==TextAnchor.MiddleCenter});
+    public static void DrawTextureWithTexCoords(Rect r,Texture t,Rect uv)=>Stub.gui.Add(new Stub.Item{r=r,c=color,image=t.name,uv=uv});
     public static bool Button(Rect r,GUIContent c,GUIStyle s){Stub.buttons.Add(r);if(Stub.click is Vector2 p&&r.Contains(p)){Stub.click=null;return true;}return false;}
     public static string TextField(Rect r,string s,int n,GUIStyle g)=>s;public static float HorizontalSlider(Rect r,float v,float a,float b)=>v;}
 public static class Stub {
-    public class Item {public Rect r;public Color c;public string text,image="";public int size;public bool center;}
+    public class Item {public Rect r;public Color c;public string text,image="";public int size;public bool center,serif;public Rect uv=new Rect(0,0,1,1);}
     public static List<GameObject> objects=new List<GameObject>();public static List<Item> gui=new List<Item>();public static List<Rect> buttons=new List<Rect>();public static List<string> sounds=new List<string>();public static Vector2? click;public static string opened;
     public static Func<string,int,float,float> Measure=(s,z,w)=>s.Split('\n').Sum(l=>MathF.Ceiling(Math.Max(1,l.Length*z*.56f/w)))*z*1.2f;
     static readonly Dictionary<(Type,string),MethodInfo> cache=new Dictionary<(Type,string),MethodInfo>();

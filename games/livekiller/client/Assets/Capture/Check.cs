@@ -35,7 +35,7 @@ public partial class Arena {
             Debug.Log($"CHECK W{i+1:00} background: {wrong} of {open} open pixels differ");
             readyAt=0;Trigger();yield return new WaitForSeconds(.05f);yield return Grab($"W{i+1:00}-2fire");yield return new WaitForSeconds(.9f);
             rig.Dry();yield return new WaitForSeconds(.1f);yield return Grab($"W{i+1:00}-3empty");yield return new WaitForSeconds(.5f);
-            solo.energy=10;Recharge();yield return new WaitForSeconds(.35f);yield return Grab($"W{i+1:00}-4reload");yield return new WaitForSeconds(.35f);yield return Grab($"W{i+1:00}-5reload");yield return new WaitForSeconds(.9f);
+            solo.rounds[i]=0;Recharge();yield return new WaitForSeconds(.35f);yield return Grab($"W{i+1:00}-4reload");yield return new WaitForSeconds(.35f);yield return Grab($"W{i+1:00}-5reload");yield return new WaitForSeconds(.9f);
             rig.Inspect();yield return new WaitForSeconds(1.2f);yield return Grab($"W{i+1:00}-6inspect");
             aim=true;yield return new WaitForSeconds(.6f);yield return Grab($"W{i+1:00}-7aim");aim=false;yield return new WaitForSeconds(.4f);
         }
@@ -50,7 +50,7 @@ public partial class Arena {
                 if(page==Page.Result||page==Page.Pause)StartSolo(true);
                 var target=solo.units.FirstOrDefault(u=>u.stage!=Stage.Down&&u.stage!=Stage.Spawn);
                 if(target!=null){yaw=Mathf.Atan2((float)target.x,(float)target.z)*Mathf.Rad2Deg;tilt=-Mathf.Atan2((float)target.y,new Vector2((float)target.x,(float)target.z).magnitude)*Mathf.Rad2Deg;}
-                if(energy<20)Recharge();else if(Time.realtimeSinceStartup>next){next=Time.realtimeSinceStartup+.12f;Trigger();}
+                if(ammo==0)Recharge();else if(Time.realtimeSinceStartup>next){next=Time.realtimeSinceStartup+.12f;Trigger();}
                 if(Time.realtimeSinceStartup-change>6){change=Time.realtimeSinceStartup;Next();}
             }
             GC.Collect();yield return null;yield return null;times.Sort();

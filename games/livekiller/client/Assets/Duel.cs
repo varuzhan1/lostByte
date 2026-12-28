@@ -16,7 +16,7 @@ public partial class Arena {
     // Both phones count to the same moment of the server.
     bool Fighting=>snap!=null&&net.Online&&!Broken&&(snap.phase=="PLAY"||Counting&&Time.unscaledTime>=startAt);
     bool Reloading=>duel?Time.time<reloadUntil||snap!=null&&snap.reloadMs>150:solo!=null&&solo.recharge>0;
-    float ReloadPart=>duel?1-Mathf.Clamp01((reloadUntil-Time.time)/WeaponAudioController.ReloadTime):1-solo.recharge/140f;
+    float ReloadPart=>duel?1-Mathf.Clamp01((reloadUntil-Time.time)/WeaponAudioController.ReloadTime):1-solo.recharge/(float)solo.ReloadTicks;
     void OpenDuel(){
         nick=PlayerPrefs.GetString("nick","");
         if(!consent&&!feed.Simulated){page=Page.Permissions;return;}
@@ -52,7 +52,7 @@ public partial class Arena {
         if(Counting&&!Broken)startAt=Mathf.Min(startAt,Time.unscaledTime+Left);
         if(Broken&&lastStage!="DISCONNECTED"){startAt=float.MaxValue;sound.player.Stop();rig.Interrupt();chargeAt=-1;}
         lastStage=snap.stage;
-        hp=snap.hp;energy=snap.energy;shots=snap.shots;hits=snap.hits;score=snap.score;seconds=snap.phase=="PLAY"?Left:0;
+        hp=snap.hp;ammo=snap.ammo!=null&&weapon<snap.ammo.Length?snap.ammo[weapon]:0;shots=snap.shots;hits=snap.hits;score=snap.score;seconds=snap.phase=="PLAY"?Left:0;
         if(Counting)CountDown();
         else if(snap.phase=="PLAY"&&!started)Go();
         else if(snap.phase=="BREAK"&&shownRound!=round)EndRound();
@@ -108,8 +108,8 @@ public partial class Arena {
     }
     bool Lost=>net.error!=null&&(snap==null||net.error=="CLOSED"||retries>6);
     bool DuelReload(){
-        if(!Fighting||Reloading||energy>=100)return false;
-        net.Send("reload");reloadUntil=Time.time+WeaponAudioController.ReloadTime+.02f;readyAt=reloadUntil;chargeAt=-1;return true;
+        if(!Fighting||Reloading||ammo>=config.weapons[weapon].magazine)return false;
+        net.Send("reload",weapon);reloadUntil=Time.time+WeaponAudioController.ReloadTime+.02f;readyAt=reloadUntil;chargeAt=-1;return true;
     }
     // ---------- pages ----------
     void NetworkPage(){
@@ -182,12 +182,10 @@ public partial class Arena {
         Box(new Rect(mirrored?r.x+r.width*(1-part):r.x,r.y+23,r.width*part,6),value*100<=most*30?orange:c);
     }
     void DuelHud(){
-        Box(new Rect(20,15,264,72),ink,.72f);
-        Bar(new Rect(33,18,238,30),Mine,hp,snap.maxHp,cyan);
-        Bar(new Rect(33,51,238,30),T("ENERGY","ЭНЕРГИЯ"),(int)energy,100,violet);
-        Box(new Rect(636,15,206,40),ink,.72f);
-        Bar(new Rect(646,18,186,30),Theirs,snap.enemyHp,snap.maxHp,orange,true);
-        Box(new Rect(330,15,300,58),ink,.72f);
+        Health(Mine,hp,snap.maxHp);
+        Nine(new Rect(636,12,218,44),plate,opacity);
+        Bar(new Rect(650,18,190,30),Theirs,snap.enemyHp,snap.maxHp,orange,true);
+        Nine(new Rect(330,10,300,66),plate,opacity);
         bool last=snap.phase=="PLAY"&&seconds<=10;
         Label(new Rect(420,15,120,36),snap.phase!="PLAY"?"–":Say(Mathf.CeilToInt(seconds)),last?32:28,last?orange:white,true);
         Label(new Rect(330,47,300,24),snap.overtime?T("EXTRA ROUND","ДОП. РАУНД"):Say(T("ROUND ","РАУНД "),snap.roundNumber),14,cyan,true);
@@ -197,7 +195,7 @@ public partial class Arena {
         }
         bool weak=net.Age>.45f;
         string line=!net.Online?T("NO CONNECTION","НЕТ СВЯЗИ"):!feed.Live?T("NO CAMERA","НЕТ КАМЕРЫ"):!feed.Calibrated?Say(T("FIND TAG ","НАЙДИ МЕТКУ "),feed.Opponent):feed.Locked?T("TAG IN SIGHT","МЕТКА В ПРИЦЕЛЕ"):feed.Visible?T("TAG SEEN","МЕТКА ВИДНА"):T("TAG LOST","МЕТКА ПОТЕРЯНА");
-        Box(new Rect(636,59,206,24),ink,.72f);
+        Box(new Rect(642,59,206,24),ink,.62f);
         Box(new Rect(645,67,8,8),!net.Online?orange:weak?Color.yellow:cyan);
         Label(new Rect(660,59,180,24),line,13,feed.Visible&&net.Online?white:orange);
         if(feed.Simulated)Box(new Rect(330,78,300,24),ink,.72f);
@@ -206,8 +204,8 @@ public partial class Arena {
     void Big(string s,Color c,float grow,float alpha,float y=215){
         var saved=GUI.matrix;float k=scale*grow;
         GUI.matrix=Matrix4x4.TRS(origin+new Vector2(480,y)*scale-new Vector2(480,60)*k,Quaternion.identity,Vector3.one*k);
-        var shade=ink;shade.a=alpha*.8f;Label(new Rect(3,3,960,120),s,72,shade,true);
-        c.a=alpha;Label(new Rect(0,0,960,120),s,72,c,true);
+        var shade=ink;shade.a=alpha*.8f;Title(new Rect(3,3,960,120),s,72,shade);
+        c.a=alpha;Title(new Rect(0,0,960,120),s,72,c);
         GUI.matrix=saved;
     }
     void DuelOverlay(){

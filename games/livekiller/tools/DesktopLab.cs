@@ -21,7 +21,8 @@ sealed class DesktopLab:Form {
         Deactivate+=delegate{if(m!=null&&!m.done)pause=true;};
         timer.Start();
     }
-    void Start(bool wave){m=new Match(wave,Emitter.Defaults());pause=false;trace=0;clock.Restart();}
+    static readonly Balance Numbers=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Balance>(System.IO.File.ReadAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"../client/Assets/Resources/Balance.json")));
+    void Start(bool wave){m=new Match(wave,Emitter.Defaults(),Numbers);pause=false;trace=0;clock.Restart();}
     protected override void OnKeyDown(KeyEventArgs e){
         if(e.KeyCode==Keys.T){Start(false);return;}
         if(e.KeyCode==Keys.S){Start(true);return;}
@@ -29,9 +30,8 @@ sealed class DesktopLab:Form {
         if(e.KeyCode==Keys.Escape){m=null;return;}
         if(e.KeyCode==Keys.P){pause=!pause;m.charge=-1;}
         if(pause)return;
-        if(e.KeyValue>=48&&e.KeyValue<=57){m.weapon=(e.KeyValue+1)%10;m.charge=-1;}
+        if(e.KeyValue>=48&&e.KeyValue<=57)m.Choose((e.KeyValue+1)%10);
         if(e.KeyCode==Keys.R)m.Reload();
-        if(e.KeyCode==Keys.Space)m.Shield();
     }
     PointF Project(Unit u){return new PointF(540+(float)(535*u.x/u.z),300-(float)(535*u.y/u.z));}
     float Radius(Unit u){return (float)(278*u.size/u.z);}
@@ -98,24 +98,23 @@ sealed class DesktopLab:Form {
                 int x=40+i*515;
                 using(var b=new SolidBrush(Color.FromArgb(220,12,22,42)))g.FillRectangle(b,x,348,485,155);
                 Title(g,i==0?"[ T ]   TRAINING":"[ S ]   SURVIVAL",x+24,371,31,i==0?cyan:amber);
-                Title(g,i==0?"10 hits in 60 seconds":"Seven waves and a boss",x+26,431,20,Color.White);
+                Title(g,i==0?"10 hits in 60 seconds":"Ten levels of flies",x+26,431,20,Color.White);
             }
         }else{
             foreach(Unit u in m.units){
                 PointF v=Project(u);float r=Radius(u);
-                Color color=u.stage==Stage.Warn?amber:u.stage==Stage.Shield?purple:cyan;
+                Color color=u.stage==Stage.Warn||u.stage==Stage.Attack?amber:cyan;
                 Orb(g,v,r,color,u.kind,u.age*.35f);
-                if(u.stage==Stage.Shield)Ring(g,v,r*1.25f,purple,5);
                 Title(g,u.stage==Stage.Warn?"!":u.stage==Stage.Spawn?"...":u.hp.ToString(),v.X-12,v.Y-r-38,17,color);
             }
             if(trace>m.tick)using(var pen=new Pen(cyan,3))g.DrawLine(pen,new PointF(680,548),beam);
-            Title(g,"HP   "+m.hp+"      EN   "+(int)m.energy+"      "+m.guns[m.weapon].title,35,58,23,Color.White);
-            Title(g,m.survival?"WAVE   "+m.wave+" / "+Match.Waves:(60-m.tick/120)+" s    "+m.hits+" / 10",515,58,23,cyan);
+            Title(g,"HP   "+m.hp+"      "+m.guns[m.weapon].title+"   "+m.Ammo+" / "+m.guns[m.weapon].magazine,35,58,23,Color.White);
+            Title(g,m.campaign?"LEVEL   "+m.level+" / "+m.Levels+"    "+m.score:(60-m.tick/120)+" s    "+m.hits+" / 10",515,58,23,cyan);
             Title(g,"SCORE   "+m.score,832,58,23,Color.White);
-            Title(g,pause?"PAUSED    /    P":m.recharge>0?"RELOADING":m.barrier>0?"SHIELD":m.charge>=0?(m.tick-m.charge>=72?"RELEASE":"CHARGING"):"",403,482,23,cyan);
-            Ring(g,pointer,12,m.flash>0?amber:Color.White,2);Ring(g,pointer,2,cyan,2);
+            Title(g,pause?"PAUSED    /    P":m.recharge>0?"RELOADING":m.Ammo==0?"EMPTY    /    R":m.charge>=0?(m.tick-m.charge>=72?"RELEASE":"CHARGING"):"",403,482,23,cyan);
+            Ring(g,pointer,12,Color.White,2);Ring(g,pointer,2,cyan,2);
         }
-        Title(g,"1 - 9   Weapons      0   Sentinel (hold)        R   Reload        Space   Shield        P   Pause        Esc   Menu",37,555,18,Color.White);
+        Title(g,"1 - 9   Weapons      0   Sentinel (hold)        R   Reload        P   Pause        Esc   Menu",37,555,18,Color.White);
     }
     [STAThread] static void Main(string[] args){
         Application.EnableVisualStyles();
@@ -124,7 +123,7 @@ sealed class DesktopLab:Form {
             using(var b=new Bitmap(1080,608)){
                 using(var g=Graphics.FromImage(b))lab.OnPaint(new PaintEventArgs(g,lab.ClientRectangle));
                 b.Save(args[0],System.Drawing.Imaging.ImageFormat.Png);
-                lab.Start(true);lab.m.Update(.25);lab.m.Update(.25);
+                lab.Start(true);while(lab.m.units.Count==0||lab.m.units[0].stage==Stage.Spawn)lab.m.Update(.1);
                 lab.pointer=lab.Project(lab.m.units[0]);lab.Fire();
                 if(lab.m.hits!=1)throw new Exception("Picking failed");
                 using(var g=Graphics.FromImage(b))lab.OnPaint(new PaintEventArgs(g,lab.ClientRectangle));

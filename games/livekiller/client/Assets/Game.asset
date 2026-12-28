@@ -13,15 +13,15 @@ MonoBehaviour:
   m_Name: Game
   m_EditorClassIdentifier: Assembly-CSharp::GameConfig
   title: Shot Zone
-  duel: 0
-  diagnostics: 0
+  duel: 1
+  diagnostics: 1
   endpoint: 
-  environment: production
+  environment: local
   build: 1
   palette:
-  - 0B1018
-  - 101C2E
-  - 00E5FF
-  - 765CFF
-  - FF7849
-  - F1F6FF
+  - 15160D
+  - 2A2C1B
+  - E8C573
+  - A9B65C
+  - F26B4B
+  - FAF1D8

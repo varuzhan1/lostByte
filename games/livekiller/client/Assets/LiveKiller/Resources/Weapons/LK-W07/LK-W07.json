@@ -2,7 +2,7 @@
  "id": "LK-W07",
  "publicName": "Dune",
  "triangles": 8711,
- "hands": 27408,
+ "hands": 27808,
  "bones": 45,
  "clips": {
   "Idle": 60,
@@ -17,7 +17,7 @@
   "Switch": 28
  },
  "overlapMm": [
-  0.4,
-  0
+  2.6,
+  0.2
  ]
 }

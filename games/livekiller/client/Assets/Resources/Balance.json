@@ -1,0 +1,30 @@
+{
+  "hitPoints": 10,
+  "killPoints": 50,
+  "maxMultiplier": 5,
+  "hitsPerStep": 3,
+  "health": 100,
+  "levelHeal": 20,
+  "lowHealth": 25,
+  "protectionSeconds": 0.8,
+  "levelPauseSeconds": 2.8,
+  "warnSeconds": 0.8,
+  "lungeSpeed": 5.5,
+  "reloadSeconds": 1.6,
+  "trainingSeconds": 60,
+  "trainingGoal": 10,
+  "flyHealth": [20, 20, 40, 30, 300],
+  "flySize": [0.92, 0.92, 1.15, 0.92, 1.85],
+  "levels": [
+    {"flies": 5, "active": 2, "spawnSeconds": 2.2, "speed": 0.9, "agility": 1.6, "dodgeSeconds": 0, "near": 3.0, "far": 4.6, "attackSeconds": 6, "attackers": 1, "bite": 5, "mix": [1, 0, 0], "boss": false},
+    {"flies": 8, "active": 2, "spawnSeconds": 2.0, "speed": 1.1, "agility": 1.8, "dodgeSeconds": 7, "near": 3.0, "far": 4.8, "attackSeconds": 5.5, "attackers": 1, "bite": 5, "mix": [1, 0, 0], "boss": false},
+    {"flies": 12, "active": 3, "spawnSeconds": 1.8, "speed": 1.3, "agility": 2.1, "dodgeSeconds": 6, "near": 3.1, "far": 5.0, "attackSeconds": 5, "attackers": 1, "bite": 5, "mix": [4, 1, 0], "boss": false},
+    {"flies": 16, "active": 3, "spawnSeconds": 1.6, "speed": 1.5, "agility": 2.4, "dodgeSeconds": 5, "near": 3.2, "far": 5.2, "attackSeconds": 4.6, "attackers": 1, "bite": 5, "mix": [3, 1, 1], "boss": false},
+    {"flies": 20, "active": 4, "spawnSeconds": 1.4, "speed": 1.75, "agility": 2.7, "dodgeSeconds": 4.5, "near": 3.3, "far": 5.4, "attackSeconds": 4.2, "attackers": 2, "bite": 5, "mix": [3, 1, 1], "boss": false},
+    {"flies": 25, "active": 4, "spawnSeconds": 1.3, "speed": 2.0, "agility": 3.0, "dodgeSeconds": 4, "near": 3.4, "far": 5.6, "attackSeconds": 3.8, "attackers": 2, "bite": 5, "mix": [2, 1, 1], "boss": false},
+    {"flies": 30, "active": 5, "spawnSeconds": 1.1, "speed": 2.2, "agility": 3.3, "dodgeSeconds": 3.5, "near": 3.5, "far": 5.8, "attackSeconds": 3.5, "attackers": 2, "bite": 5, "mix": [2, 1, 2], "boss": false},
+    {"flies": 35, "active": 5, "spawnSeconds": 1.0, "speed": 2.45, "agility": 3.7, "dodgeSeconds": 3, "near": 3.6, "far": 6.0, "attackSeconds": 3.2, "attackers": 2, "bite": 5, "mix": [2, 2, 2], "boss": false},
+    {"flies": 40, "active": 6, "spawnSeconds": 0.9, "speed": 2.7, "agility": 4.1, "dodgeSeconds": 2.6, "near": 3.7, "far": 6.2, "attackSeconds": 3.0, "attackers": 3, "bite": 5, "mix": [1, 2, 2], "boss": false},
+    {"flies": 50, "active": 6, "spawnSeconds": 0.8, "speed": 3.0, "agility": 4.5, "dodgeSeconds": 2.2, "near": 3.8, "far": 6.5, "attackSeconds": 2.8, "attackers": 3, "bite": 5, "mix": [1, 2, 3], "boss": true}
+  ]
+}

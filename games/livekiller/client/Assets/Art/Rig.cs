@@ -29,7 +29,7 @@ public sealed class Rig : MonoBehaviour
     bool first=true, reloading, stood;
     float quiet;
     bool inspecting;
-    float draw, ADS, load, hurt, time, recoil, velocity, roundEnd, turn;
+    float draw, ADS, hurt, time, recoil, velocity, roundEnd, turn;
     Vector2 inertia;
     Vector3 springVelocity, settled;
 
@@ -155,7 +155,8 @@ public sealed class Rig : MonoBehaviour
             arms.length=box.size.z;
         }
         var eye=transform.InverseTransformPoint(sight.position);
-        arms.aim=new Vector3(-eye.x,-eye.y-.008f,(arms.length<.35f?.50f:.34f)-eye.z);
+        // The hand on the stock of Bulwark is as high as its bead: the weapon stays lower, or the sleeve covers the reticle.
+        arms.aim=new Vector3(-eye.x,-eye.y-(loading==8?.062f:.008f),(arms.length<.35f?.50f:.34f)-eye.z);
         arms.body.SetActive(false);
         ready.Add(loading,arms);
     }
@@ -264,7 +265,6 @@ public sealed class Rig : MonoBehaviour
 
         float blend=1-Exp(-12*dt);
         ADS=Lerp(ADS,aim&&!recharge?1:0,blend);
-        load=Lerp(load,recharge?1:0,blend);
         roundEnd=Lerp(roundEnd,Clamp(outcome,-1,1),blend*.5f);
         hurt=Max(Clamp01(damage),hurt*Exp(-7*dt));
         inertia=Vector2.Lerp(inertia,Vector2.ClampMagnitude(sway,130)*.036f,blend);
@@ -283,16 +283,25 @@ public sealed class Rig : MonoBehaviour
         var hip=arms==null||arms.length<.35f?new Vector3(.03f,.03f,.02f):new Vector3(.02f,.012f,-.11f);
         var pos=Vector3.Lerp(hip,arms==null?hip:arms.aim,ADS)+new Vector3(
             -inertia.x*idle*.002f,
-            Sin(time*2.5f)*idle*.002f+.024f*roundEnd-.008f*hurt,0);
+            0,0);
+        // Quiet breathing: the arms rise and turn slowly, the two periods never repeat together. Held breath through the sights.
+        float breath=Sin(time*1.55f)+.25f*Sin(time*3.1f+.6f),drift=Sin(time*.71f);
+        pos+=new Vector3(drift*idle*.0016f,breath*idle*.0024f+.024f*roundEnd-.008f*hurt,-breath*idle*.0010f);
         if(charge) pos+=new Vector3(0,0,-.012f);
         // Only the pose is smoothed. Recoil is an exact spring, so it is equally strong at 30, 60 and 120 FPS.
         settled=first?pos:Vector3.SmoothDamp(settled,pos,ref springVelocity,.032f,3f,dt);
         first=false;
-        transform.localPosition=settled+new Vector3(0,kick*.004f,-kick*.035f);
-        transform.localRotation=Quaternion.Euler(
-            -4*kick+ADS*Min(2.2f,recoil*5)+hurt*3-inertia.y*idle-4*roundEnd,
-            -inertia.x*idle,
-            hurt*4-5*roundEnd-6*load);
+        // At the hip the barrel looks slightly inwards, as a shoulder holds it: both hands and the sleeves come into view.
+        bool longArm=arms!=null&&arms.length>=.35f;
+        var hold=Quaternion.Slerp(longArm?Quaternion.Euler(-1.5f,-9f,3f):Quaternion.Euler(-1,-6f,2f),Quaternion.identity,ADS);
+        var grip=longArm?new Vector3(.10f,-.14f,.42f):new Vector3(.07f,-.13f,.46f);
+        // A heavy thing follows the hands late: the turn leans it, the recoil also shakes it a little sideways.
+        var turnBy=Quaternion.Euler(
+            -4*kick+ADS*Min(2.2f,recoil*5)+hurt*3-inertia.y*idle-4*roundEnd+breath*idle*.35f,
+            -inertia.x*idle+kick*.9f*Sin(time*37)+drift*idle*.30f,
+            hurt*4-5*roundEnd-inertia.x*idle*.55f);
+        transform.localRotation=turnBy*hold;
+        transform.localPosition=settled+new Vector3(0,kick*.004f,-kick*.035f)+turnBy*(grip-hold*grip);
     }
 
     static readonly string[] Busy={ "GameAction","ResourceRestore","Empty","Inspect","Equip" };
@@ -300,7 +309,7 @@ public sealed class Rig : MonoBehaviour
     {
         if(recharge&&!reloading)
         {
-            clips["ResourceRestore"].speed=clips["ResourceRestore"].length/1.15f;
+            clips["ResourceRestore"].speed=clips["ResourceRestore"].length/WeaponAudioController.ReloadTime;
             clips.CrossFade("ResourceRestore",.08f);
         }
         else if(!recharge&&reloading) clips.CrossFade("Idle",.12f);

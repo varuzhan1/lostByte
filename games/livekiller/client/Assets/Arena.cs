@@ -18,7 +18,10 @@ public partial class Arena:MonoBehaviour {
     Match solo;
     Snapshot snap {get{return net.state;}}
     bool duel,aim,gyro,dragging,held,consent;
-    float chargeAt=-1,readyAt,flashAt,hitAt,tilt,yaw,average,boot;
+    float chargeAt=-1,readyAt,flashAt,hitAt,average,boot;
+    // The player's own aim: joystick or swipe. The turn of the phone is added to it. Nothing else moves the reticle.
+    float tilt,yaw;
+    Vector2 stick;
     int weapon,round=-1,previousHp,previousHits,lastSecond,bursts;
     Vector2 lastPointer,velocity;
     Quaternion neutral,prev;
@@ -29,8 +32,14 @@ public partial class Arena:MonoBehaviour {
     Vector3 endpoint;
     bool registered;
     int hp,score,shots,hits,result;
-    float energy,seconds,dryAt,healAt;
+    int ammo;
+    float seconds,dryAt,levelAt,alarmAt;
+    int shownLevel;
     bool newBest;
+    // Points that fly up from the place of a hit.
+    struct Pop {public Vector3 at;public int points,many;public float since;public bool kill;}
+    readonly Pop[] pops=new Pop[8];
+    int nextPop;
     void Awake(){
         if(!config)config=ScriptableObject.CreateInstance<GameConfig>();
         launchIcon=Resources.Load<Texture2D>("LaunchIcon");
@@ -41,6 +50,7 @@ public partial class Arena:MonoBehaviour {
         key=new GameObject("Aurora").AddComponent<Light>();key.type=LightType.Directional;
         key.transform.rotation=Quaternion.Euler(48,-32,0);
         RenderSettings.ambientLight=new Color(.24f,.27f,.32f);
+        WeaponAudioController.ReloadTime=(float)config.balance.reloadSeconds;
         rig=Rig.Make(transform);hall=Hall.Make();
         for(int i=0;i<5;i++)pool[i]=new Stack<GameObject>();
         LoadOptions();view.backgroundColor=new Color(.42f,.45f,.48f);
@@ -56,7 +66,7 @@ public partial class Arena:MonoBehaviour {
         return Quaternion.Euler(90,0,0)*new Quaternion(q.x,q.y,-q.z,-q.w)*Quaternion.Euler(0,0,Screen.orientation==ScreenOrientation.LandscapeRight?-90:90);
     }
     void Center(){
-        yaw=tilt=0;dragging=false;lookFinger=fireFinger=-1;
+        yaw=tilt=0;stick=Vector2.zero;dragging=false;lookFinger=fireFinger=stickFinger=-1;
         gyro=SystemInfo.supportsGyroscope&&motion&&!duel&&!feed.Spatial;
         if(feed.Spatial)feed.Recenter();
         if(gyro){Input.gyro.enabled=true;neutral=Quaternion.Inverse(Sensor());}
@@ -64,10 +74,15 @@ public partial class Arena:MonoBehaviour {
         transform.rotation=prev=Quaternion.identity;velocity=Vector2.zero;
     }
     void Look(){
+        float turned=0,raised=0;
+        if(!duel&&stick.magnitude>0){
+            // Fine near the middle, quick at the edge; slower through the sights.
+            float rate=(aim?46:92)*sensitivity*stick.magnitude*Time.deltaTime;
+            yaw+=stick.x*rate;tilt+=stick.y*rate*.75f;
+        }
         if(gyro||!duel&&motion&&feed.Spatial&&feed.Tracking){
             var angles=(feed.Spatial?feed.Attitude:neutral*Sensor()).eulerAngles;
-            yaw=Mathf.Clamp(Mathf.DeltaAngle(0,angles.y),-52,52);
-            tilt=Mathf.Clamp(Mathf.DeltaAngle(0,angles.x),-34,34);
+            turned=Mathf.DeltaAngle(0,angles.y);raised=Mathf.DeltaAngle(0,angles.x);
         }else if((!duel||feed.Simulated)&&!Application.isMobilePlatform&&Input.touchCount==0){
             Vector2 p=Input.mousePosition;
             if(Input.GetMouseButtonDown(0)){dragging=Virtual(p).y>80&&Virtual(p).y<340;lastPointer=p;}
@@ -76,7 +91,9 @@ public partial class Arena:MonoBehaviour {
                 Swipe((p-lastPointer)/scale);lastPointer=p;
             }
         }
-        transform.rotation=Quaternion.Slerp(transform.rotation,Quaternion.Euler(tilt,yaw,0),1-Mathf.Exp(-25*Time.deltaTime));
+        // At the border the joystick stops, so it answers at once when it is pulled back.
+        yaw=Mathf.Clamp(turned+yaw,-52,52)-turned;tilt=Mathf.Clamp(raised+tilt,-34,34)-raised;
+        transform.rotation=Quaternion.Slerp(transform.rotation,Quaternion.Euler(raised+tilt,turned+yaw,0),1-Mathf.Exp(-25*Time.deltaTime));
         Vector3 v=(Quaternion.Inverse(prev)*transform.rotation).eulerAngles;
         velocity=new Vector2(Mathf.DeltaAngle(0,v.y),Mathf.DeltaAngle(0,v.x))/Mathf.Max(.001f,Time.deltaTime);
         prev=transform.rotation;
@@ -90,7 +107,7 @@ public partial class Arena:MonoBehaviour {
     void DrawUnits(){
         removed.Clear();
         foreach(var pair in actors)if(pair.Key.stage==Stage.Down){
-            removed.Add(pair.Key);lastAttack.Remove(pair.Key);
+            removed.Add(pair.Key);diving.Remove(pair.Key);
             var fly=pair.Value.GetComponent<Fly>();fly.Fall(pool[pair.Key.kind]);falling.Add(fly);
         }
         foreach(var u in removed)actors.Remove(u);
@@ -105,13 +122,13 @@ public partial class Arena:MonoBehaviour {
             tr.position=new Vector3((float)u.x,(float)u.y,(float)u.z);
             tr.rotation=Quaternion.LookRotation(tr.position)*Quaternion.Euler(0,0,8*Mathf.Sin(u.age*.02f));
             tr.localScale=Vector3.one*(float)u.size*Mathf.Min(1,u.age/35f);
-            if(u.stage==Stage.Warn)lastAttack[u]=u.next;
-            if(lastAttack.TryGetValue(u,out int attack)&&u.age>=attack){
-                lastAttack.Remove(u);Forge.Shot(tr.position,transform.forward*.48f,true,Effects,false,true);sound.Play(Fx.Fly,tr.position);
-            }
+            if(u.stage!=Stage.Attack)diving.Remove(u);
+            else if(diving.Add(u))sound.Play(Fx.Fly,tr.position);
         }
     }
-    readonly Dictionary<Unit,int> lastAttack=new Dictionary<Unit,int>();
+    readonly HashSet<Unit> diving=new HashSet<Unit>();
+    // What lies exactly on the line of the shot. It is asked only at the moment of a shot: the aim is never helped or corrected.
+    const float BodySize=.42f;      // the visible body of a fly without its wings
     Unit Sight(){
         if(duel||solo==null)return null;
         // ARKit may supply an asymmetric projection. Use the exact HUD pixel ray.
@@ -121,19 +138,20 @@ public partial class Arena:MonoBehaviour {
             if(pair.Key.stage==Stage.Spawn||pair.Key.stage==Stage.Down)continue;
             Vector3 pos=pair.Value.transform.position-ray.origin;
             float z=Vector3.Dot(pos,ray.direction);
-            if(z>0&&z<depth&&(pos-ray.direction*z).magnitude<pair.Key.size*.52){
+            if(z>0&&z<depth&&(pos-ray.direction*z).magnitude<pair.Key.size*BodySize){
                 nearest=pair.Key;depth=z;
             }
         }
         return nearest;
     }
     void StartSolo(bool waves){
-        duel=false;ClearUnits();lastAttack.Clear();
-        solo=new Match(waves,config.weapons);solo.weapon=weapon;StartRound();
+        duel=false;ClearUnits();diving.Clear();
+        solo=new Match(waves,config.weapons,config.balance,++games*7919+System.Environment.TickCount);solo.weapon=weapon;StartRound();
     }
+    int games;
     void StartRound(){
-        previousHp=hp=100;energy=100;previousHits=shots=hits=score=result=0;
-        aim=held=newBest=false;chargeAt=-1;readyAt=dryAt=healAt=0;lastSecond=-1;Center();page=Page.Game;
+        previousHp=hp=duel?100:solo.hp;ammo=config.weapons[weapon].magazine;System.Array.Clear(pops,0,pops.Length);shownLevel=0;alarmAt=0;previousHits=shots=hits=score=result=0;
+        aim=held=newBest=false;chargeAt=-1;readyAt=dryAt=0;lastSecond=-1;Center();page=Page.Game;
         if(!duel){Sfx(Fx.Go);Feel(Haptic.Round);}
         Screen.sleepTimeout=SleepTimeout.NeverSleep;
     }
@@ -147,21 +165,24 @@ public partial class Arena:MonoBehaviour {
         ClearUnits();solo=null;Rest();page=Page.Home;result=0;held=aim=false;chargeAt=-1;
         transform.rotation=Quaternion.identity;velocity=Vector2.zero;
     }
+    int record;
     void Finish(int outcome){
         result=outcome;page=Page.Result;Sfx(result>0?Fx.Victory:result<0?Fx.Defeat:Fx.Draw);Feel(result>0?Haptic.Victory:Haptic.Event);Rest();
         if(!duel)feed.StopFeed();
         PlayerPrefs.SetInt("matches",PlayerPrefs.GetInt("matches")+1);
         PlayerPrefs.SetInt("points",PlayerPrefs.GetInt("points")+score);
-        string best=duel?"best2":solo.survival?"best1":"best0";
+        string best=duel?"best2":solo.campaign?"record1":"record0";      // new names: the points are counted in another way now
         newBest=score>PlayerPrefs.GetInt(best);
         if(newBest)PlayerPrefs.SetInt(best,score);
+        record=PlayerPrefs.GetInt(best);
+        if(!duel&&solo.campaign)PlayerPrefs.SetInt("level",Mathf.Max(solo.level,PlayerPrefs.GetInt("level")));
         PlayerPrefs.SetInt("hits",PlayerPrefs.GetInt("hits")+hits);
         PlayerPrefs.SetInt("shots",PlayerPrefs.GetInt("shots")+shots);PlayerPrefs.Save();
     }
     void Trigger(){
         var gun=config.weapons[weapon];
         if(Time.time<readyAt||Reloading||duel&&!Fighting)return;
-        if(energy<gun.cost){dryAt=Time.time+.8f;readyAt=Time.time+.25f;rig.Dry();sound.player.Play(weapon,EquipmentSound.Cue.Empty);return;}
+        if(ammo<=0){if(held)return;dryAt=Time.time+.8f;readyAt=Time.time+.25f;rig.Dry();sound.player.Play(weapon,EquipmentSound.Cue.Empty);Feel(Haptic.Switch);return;}
         if(gun.mode==FireMode.Hold&&(chargeAt<0||Time.time-chargeAt<.62f||Time.time-chargeAt>3.9f))return;
         Unit target=Sight();
         if(duel){
@@ -170,7 +191,8 @@ public partial class Arena:MonoBehaviour {
         }else if(!solo.Fire(target))return;
         readyAt=Time.time+gun.cooldown/120f+(duel?Slack:0);
         endpoint=duel&&feed.Visible?RivalPlace(true):target==null?view.ViewportPointToRay(new Vector3(.5f,.5f,0)).GetPoint(9):actors[target].transform.position;
-        registered=duel?feed.Locked:solo.hits>previousHits;
+        registered=duel?feed.Locked:solo.points>0;
+        if(!duel&&registered){pops[nextPop]=new Pop{at=endpoint,points=solo.points,many=solo.Multiplier,since=Time.time,kill=target.stage==Stage.Down};nextPop=(nextPop+1)%pops.Length;}
         if(!duel&&registered)Forge.Bleed(endpoint,endpoint-transform.position,(float)target.size,target.stage==Stage.Down,Effects);
         Pulse();
         if(gun.mode==FireMode.Burst){bursts=2;Invoke(nameof(Echo),.075f);}
@@ -182,7 +204,7 @@ public partial class Arena:MonoBehaviour {
     void Next(){
         if(Reloading&&duel)return;
         weapon=(weapon+1)%config.weapons.Length;chargeAt=-1;held=false;CancelInvoke(nameof(Echo));
-        if(solo!=null){solo.weapon=weapon;solo.charge=-1;}
+        solo?.Choose(weapon);
         sound.Prepare(weapon);sound.player.Switch(weapon);Feel(Haptic.Switch);
     }
     void Pause(){
@@ -215,7 +237,7 @@ public partial class Arena:MonoBehaviour {
         if(page==Page.Game&&consent){
             if(feed.Live)lastLive=Time.unscaledTime;
             else if(Time.unscaledTime-lastLive>2){
-                waveChoice=!duel&&solo.survival;resuming=true;
+                waveChoice=!duel&&solo.campaign;resuming=true;
                 Pause();CameraProblem();
             }
         }
@@ -226,20 +248,23 @@ public partial class Arena:MonoBehaviour {
         if(playing&&(!duel||net.Online&&feed.Live)){
             Look();
             var mode=config.weapons[weapon].mode;
-            if(fire&&!held&&mode==FireMode.Hold&&!Reloading&&(!duel||Fighting)&&energy>=config.weapons[weapon].cost&&Time.time>=readyAt){
-                if(duel||solo.Begin()){chargeAt=Time.time;if(duel)net.Send("charge",weapon);}
+            if(fire&&!held&&mode==FireMode.Hold&&!Reloading&&(!duel||Fighting)&&Time.time>=readyAt){
+                if(ammo<=0)Trigger();
+                else if(duel||solo.Begin()){chargeAt=Time.time;if(duel)net.Send("charge",weapon);}
             }
             if(mode==FireMode.Hold?held&&!fire:fire&&(!held||mode==FireMode.Auto))Trigger();
             if(!fire)chargeAt=-1;held=fire;
             if(!duel){
                 solo.Update(Time.deltaTime);DrawUnits();
-                hp=solo.hp;shots=solo.shots;hits=solo.hits;energy=(float)solo.energy;score=solo.score;
-                seconds=solo.survival?solo.tick/120f:60-solo.tick/120f;
+                hp=solo.hp;shots=solo.shots;hits=solo.hits;ammo=solo.Ammo;score=solo.score;
+                seconds=solo.campaign?solo.tick/120f:config.balance.trainingSeconds-solo.tick/120f;
+                if(solo.Passage>=0&&shownLevel==solo.level){shownLevel=-1;levelAt=Time.time;Sfx(Fx.Level);Feel(Haptic.Victory);}
+                else if(solo.Passage<0&&shownLevel!=solo.level){if(shownLevel==0)levelAt=Time.time;shownLevel=solo.level;}
+                if(solo.Low&&Time.time>alarmAt){alarmAt=Time.time+1.6f;Sfx(Fx.Warn);Feel(Haptic.Light);}
                 if(solo.done)Finish(solo.outcome);
             }
-            if(hp<previousHp){hitAt=Time.time+.25f;Sfx(Fx.Hurt);Feel(Haptic.Heavy);}
+            if(hp<previousHp){hitAt=Time.time+.35f;Sfx(duel?Fx.Hurt:Fx.Bite);Feel(duel?Haptic.Heavy:Haptic.Bite);}
             if(hits>previousHits){flashAt=Time.time+.17f;Sfx(Fx.Hit);Feel(Haptic.Event);}
-            if(hp>previousHp&&!duel){healAt=Time.time+1.6f;Sfx(Fx.Heal);}
             if(wasReloading&&!Reloading)Feel(Haptic.Reload);
             wasReloading=Reloading;
             // Hands do not freeze: a quiet player looks at the weapon.

@@ -5,7 +5,7 @@ using UnityEngine;
 public class WeaponImport : AssetPostprocessor
 {
     bool Ours => assetPath.Contains("/Resources/Weapons/");
-    public override uint GetVersion() => 4;
+    public override uint GetVersion() => 5;
     void OnPreprocessModel()
     {
         if(!Ours) return;
@@ -46,8 +46,24 @@ public class WeaponImport : AssetPostprocessor
         s.preloadAudioData=true;
         a.defaultSampleSettings=s;
     }
+    // Buttons and frames of the screen: sharp, transparent, without blocks of compression.
+    void Hud()
+    {
+        var t=(TextureImporter)assetImporter;
+        t.textureType=TextureImporterType.Default;
+        t.sRGBTexture=true;
+        t.alphaIsTransparency=true;
+        t.npotScale=TextureImporterNPOTScale.None;
+        t.mipmapEnabled=true;
+        t.filterMode=FilterMode.Trilinear;
+        t.wrapMode=TextureWrapMode.Clamp;
+        t.textureCompression=TextureImporterCompression.Uncompressed;
+        t.SetPlatformTextureSettings(new TextureImporterPlatformSettings {
+            name="iPhone",overridden=true,maxTextureSize=2048,format=TextureImporterFormat.ASTC_4x4 });
+    }
     void OnPreprocessTexture()
     {
+        if(assetPath.Contains("/Resources/Hud/")) { Hud(); return; }
         if(!Ours) return;
         var t=(TextureImporter)assetImporter;
         bool normal=assetPath.EndsWith("_Normal.png"), mask=assetPath.EndsWith("_Mask.png");

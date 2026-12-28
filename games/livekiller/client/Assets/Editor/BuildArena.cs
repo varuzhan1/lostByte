@@ -59,7 +59,7 @@ public static class BuildArena {
     // Screenshots of the real game for the App Store, see Capture/Shots.cs. This player is never shipped.
     public static void Shots()=>Desktop("shots/Shots.exe",false,"LK_CAPTURE");
     // The owner's check on a computer: everything of the game plus diagnostics, a simulated tag and a bot for the duel, see Preview.cs.
-    public static void Preview()=>Desktop("preview/LiveKillerPreview.exe",true,"LK_CAPTURE","LK_PREVIEW");
+    public static void Preview()=>Desktop((System.Environment.GetEnvironmentVariable("LK_PREVIEW_DIR")??"preview")+"/LiveKillerPreview.exe",true,"LK_CAPTURE","LK_PREVIEW");
     static void Desktop(string file,bool full,params string[] defines){
         Prepare();
         var config=AssetDatabase.LoadAssetAtPath<GameConfig>(Preset);

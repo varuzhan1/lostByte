@@ -1,7 +1,7 @@
 {
-  "betaDescription": "Offline solo test of a science fiction arcade game. Try a timed drill and eight waves of giant virtual flies on one iPhone, with or without a live camera background.",
-  "whatToTest": "Try both landscape orientations. Start offline without camera access, then enable the camera and replay. Test the ten weapons, reloading, shield and left-handed controls. Pause, lock the screen and resume. Check that scores survive relaunch. Report freezes, heat or misaligned overlays via TestFlight. Avoid private images.",
-  "releaseNotes": "First test release with target practice, eight fly waves, ten weapons and local scores.",
+  "betaDescription": "Offline solo test of a science fiction arcade game. Try a timed drill and ten levels of giant virtual flies on one iPhone, with or without a live camera background.",
+  "whatToTest": "Try both landscape orientations. Start offline without camera access, then enable the camera and replay. Test the ten weapons, manual aiming, reloading, bites with vibration and left-handed controls. Pause, lock the screen and resume. Check that scores survive relaunch. Report freezes, heat or misaligned overlays via TestFlight. Avoid private images.",
+  "releaseNotes": "First test release with target practice, ten fly levels, ten weapons and local scores.",
   "betaReviewNotes": "Hold the iPhone in landscape and confirm the play area is clear. Choose offline play and Training to test without camera access. Switch to camera mode in settings. After a denial, enable camera access in iOS Settings. Try Fly Swarm and change the weapon at the bottom of the screen. No account, backend, second player or printed tags are required. Network duels are disabled for this build. Local device diagnostics are for testing.",
   "feedbackEmail": null,
   "reviewContact": null

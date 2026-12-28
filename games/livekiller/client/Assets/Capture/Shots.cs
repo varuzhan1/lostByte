@@ -33,32 +33,35 @@ public partial class Arena {
         }
         Debug.Log("SHOTS DONE");Application.Quit();
     }
-    static readonly int[] Hands={4,2,8,6,7,3,5,4};
+    static readonly int[] Hands={4,2,8,6,7,3,5,0,9,4};
+    int name0;float reloadShot;
     IEnumerator Play(bool waves){
-        StartSolo(waves);float last=-9,began=Time.time;Unit target=null;float smooth=0;int frames=0;
+        name0=0;reloadShot=0;StartSolo(waves);float last=-9,began=Time.time;Unit target=null;float smooth=0;int frames=0;
         while(page!=Page.Result&&Time.time-began<240){
             if(page==Page.Pause)page=Page.Game;      // the window may lose focus
             frames++;
-            // Another weapon in every wave, every second one through the sights
-            if(waves&&weapon!=Hands[solo.wave-1]){weapon=solo.weapon=Hands[solo.wave-1];aim=solo.wave%2==0;}
-            if(target==null||target.stage==Stage.Down||target.stage==Stage.Shield||!solo.units.Contains(target))
-                target=solo.units.Where(u=>u.stage!=Stage.Shield&&u.stage!=Stage.Spawn).OrderBy(u=>u.stage==Stage.Warn?0:1).FirstOrDefault();
+            // Another weapon in every level, every third one through the sights
+            if(waves&&weapon!=Hands[solo.level-1]){weapon=Hands[solo.level-1];solo.Choose(weapon);aim=solo.level%3==0;}
+            if(target==null||target.stage==Stage.Down||!solo.units.Contains(target))
+                target=solo.units.Where(u=>u.stage!=Stage.Spawn).OrderBy(u=>u.stage==Stage.Attack?0:u.stage==Stage.Warn?1:2).FirstOrDefault();
             if(target!=null){
                 float y=Mathf.Atan2((float)target.x,(float)target.z)*Mathf.Rad2Deg,t=-Mathf.Atan2((float)target.y,new Vector2((float)target.x,(float)target.z).magnitude)*Mathf.Rad2Deg;
                 smooth=1-Mathf.Exp(-9*Time.deltaTime);yaw=Mathf.Lerp(yaw,y,smooth);tilt=Mathf.Lerp(tilt,t,smooth);
-                if(energy<25&&solo.recharge==0)solo.Reload();
-                else if(solo.survival&&solo.barrier==0&&energy>40&&solo.units.Any(u=>u.stage==Stage.Warn&&u.next-u.age<40))solo.Shield();
+                if(ammo==0&&!Reloading){Recharge();if(name0<2){name0++;reloadShot=Time.time+.62f;}}
                 else if(Sight()!=null&&rig.Shows(weapon))Trigger();
             }
             bool flash=Time.time<flashAt;string name=null;bool ready=rig.Shows(weapon);
             if(!waves&&flash&&solo.tick>1200)name="training";
-            if(waves&&solo.wave<Match.Waves&&solo.wave>=3&&solo.units.Count(u=>u.stage!=Stage.Spawn&&u.stage!=Stage.Down)>=3)name=flash?"wave":"drones";
-            if(waves&&solo.barrier>0&&solo.wave>=3)name="shield";
+            if(waves&&solo.level>=2&&solo.units.Count(u=>u.stage!=Stage.Spawn)>=3)name=flash?"hit":"flies";
+            if(waves&&solo.Passage>.2&&solo.Passage<.4)name="cleared";
+            if(waves&&solo.Passage>.65&&solo.Passage<.85)name="next";
+            if(waves&&hitAt>Time.time+.15f)name="bite";
+            if(reloadShot>0&&Time.time>=reloadShot){reloadShot=0;yield return Snap("reload");}
             if(waves&&solo.units.Any(u=>u.kind==4&&u.stage!=Stage.Spawn))name="boss";
-            if(ready&&name!=null&&Time.time-last>(name=="boss"?1.5f:3)){last=Time.time;yield return Snap(name);}
+            if(ready&&name!=null&&Time.time-last>(name=="boss"?1.5f:name=="cleared"||name=="next"||name=="bite"?.3f:3)){last=Time.time;yield return Snap(name);}
             yield return null;
         }
-        Debug.Log($"SHOTS {lang} {(waves?"survival":"training")}: {page} result {result} score {score} hits {hits}/{shots} fps {frames/(Time.time-began):F0}");
+        Debug.Log($"SHOTS {lang} {(waves?"levels":"training")}: {page} level {solo.level} hp {hp} result {result} score {score} hits {hits}/{shots} fps {frames/(Time.time-began):F0}");
         yield return new WaitForSeconds(1.2f);yield return Snap("result");
     }
     IEnumerator Snap(string name){

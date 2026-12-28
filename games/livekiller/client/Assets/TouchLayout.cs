@@ -5,22 +5,26 @@ public struct TouchLayout {
     }
     public struct Pad {
         public float x,y,w,h;
-        public Pad(float a,float b,float width,float height){x=a;y=b;w=width;h=height;}
-        public bool Hit(float a,float b){return a>=x&&a<x+w&&b>=y&&b<y+h;}
+        public bool round;
+        public Pad(float a,float b,float width,float height){x=a;y=b;w=width;h=height;round=false;}
+        public static Pad Disk(float a,float b,float radius){return new Pad(a-radius,b-radius,radius*2,radius*2){round=true};}
+        public float CX{get{return x+w/2;}}
+        public float CY{get{return y+h/2;}}
+        public bool Hit(float a,float b){
+            if(!round)return a>=x&&a<x+w&&b>=y&&b<y+h;
+            float u=(a-CX)/w*2,v=(b-CY)/h*2;return u*u+v*v<1;
+        }
     }
-    public Pad fire,aim,center,shield,reload,swap,pause;
+    public Pad fire,aim,reload,swap,pause,stick;
     public TouchLayout(bool left,float inset,float lift,float size){
-        float side=left?844-inset:116+inset;
-        float trigger=960-side;
-        float bottom=466-lift;
-        fire=new Pad(trigger-73*size,bottom-109*size,146*size,109*size);
-        float h=55*size,w=145*size;
-        aim=new Pad(side-w/2,bottom-h*2-6,w,h);
-        center=new Pad(side-w/2,bottom-h,w,h);
-        shield=new Pad(side-w/2,bottom-h*3-12,w,h);
-        // One row between the thumbs keeps the weapon and both hands visible.
-        reload=new Pad(480-3-w,bottom-h,w,h);
-        swap=new Pad(480+3,bottom-h,w,h);
-        pause=new Pad(853,13,89,62);
+        float side=left?106+inset:854-inset,inward=left?1:-1,bottom=480-lift;
+        float big=62*size,small=34*size;
+        fire=Pad.Disk(side,bottom-big-22,big);
+        // The two small buttons lie on an arc around the big one, under the same thumb.
+        reload=Pad.Disk(side-inward*4*size,fire.CY-big-small-15,small);
+        aim=Pad.Disk(side+inward*(big+small+9),fire.CY-10*size,small);
+        stick=Pad.Disk(960-side,bottom-big-22,big);
+        swap=new Pad(22,84,206,40);
+        pause=Pad.Disk(908,46,34);
     }
 }

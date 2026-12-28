@@ -3,7 +3,8 @@ using Rift;
 public partial class Arena {
     readonly Color[] colors=new Color[6];
     Color ink=>colors[0]; Color panel=>colors[1]; Color cyan=>colors[2]; Color violet=>colors[3]; Color orange=>colors[4]; Color white=>colors[5];
-    GUIStyle text,field;
+    GUIStyle text,field,title;
+    Texture2D plate,plateHot,bar,cross,glow,health,banner,fireArt,fireOn,reloadArt,aimArt,on,pauseArt,stickArt,knob;
     float scale,opacity,fx,inset;
     Vector2 origin;
     bool ru,left,motion,contrast;
@@ -26,11 +27,14 @@ public partial class Arena {
         weapon=Mathf.Clamp(PlayerPrefs.GetInt("gun"),0,config.weapons.Length-1);
         consent=PlayerPrefs.GetInt("camera")==1;
         host=config.endpoint??"";
+        Texture2D Art(string name)=>Resources.Load<Texture2D>("Hud/"+name);
+        plate=Art("Plate");plateHot=Art("PlateHot");bar=Art("Bar");cross=Art("Cross");glow=Art("Glow");health=Art("Health");banner=Art("Title");
+        fireArt=Art("Fire");fireOn=Art("FireOn");reloadArt=Art("Reload");aimArt=Art("Aim");on=Art("On");pauseArt=Art("Pause");stickArt=Art("Stick");knob=Art("Knob");
         Apply();
     }
     void Apply(){
         for(int i=0;i<6;i++)ColorUtility.TryParseHtmlString("#"+config.palette[i],out colors[i]);
-        if(contrast){colors[2]=Color.yellow;colors[4]=Color.white;}
+        if(contrast){colors[2]=Color.yellow;colors[4]=new Color(1,.35f,.25f);}
         ApplyQuality(thermal>=2||Time.unscaledTime<relaxAt?0:quality==3?1:quality);
     }
     void Save(){
@@ -57,7 +61,6 @@ public partial class Arena {
     Rect BoundsOf(TouchLayout.Pad pad)=>new Rect(pad.x,pad.y,pad.w,pad.h);
     // Numbers on the screen of a fight: every text is made once, not in every frame.
     readonly System.Collections.Generic.Dictionary<(string,int,string),string> said=new System.Collections.Generic.Dictionary<(string,int,string),string>();
-    static readonly string OfWaves="/"+Match.Waves;
     string Say(int n,string after="")=>Say("",n,after);
     string Say(string before,int n,string after=""){
         var key=(before,n,after);
@@ -68,30 +71,57 @@ public partial class Arena {
     void Box(Rect r,Color c,float alpha=1){
         GUI.color=new Color(c.r,c.g,c.b,alpha);GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=Color.white;
     }
-    void Label(Rect r,string s,int size,Color c,bool center=false){
-        text.fontSize=size;text.normal.textColor=c;
-        text.alignment=center?TextAnchor.MiddleCenter:TextAnchor.MiddleLeft;
-        GUI.Label(r,s,text);
+    void Label(Rect r,string s,int size,Color c,bool center=false)=>Write(text,r,s,size,c,center);
+    // Headings and numbers: a classic serif of the system.
+    void Title(Rect r,string s,int size,Color c,bool center=true)=>Write(title,r,s,size,c,center);
+    void Write(GUIStyle style,Rect r,string s,int size,Color c,bool center){
+        style.fontSize=size;style.normal.textColor=c;
+        style.alignment=center?TextAnchor.MiddleCenter:TextAnchor.MiddleLeft;
+        GUI.Label(r,s,style);
+    }
+    // Text right over the picture of the camera needs a shadow on any background.
+    void Shade(Rect r,string s,int size,Color c,bool serif=false){
+        var dark=ink;dark.a=c.a*.75f;var low=r;low.x+=1.2f;low.y+=1.4f;
+        Write(serif?title:text,low,s,size,dark,true);Write(serif?title:text,r,s,size,c,true);
+    }
+    void Pic(Rect r,Texture2D t,Color c){GUI.color=c;GUI.DrawTexture(r,t);GUI.color=Color.white;}
+    // A frame of any size without stretched corners.
+    void Nine(Rect r,Texture2D t,float alpha){
+        const float edge=.19f;float k=Mathf.Min(15,r.height*.36f);
+        GUI.color=new Color(1,1,1,alpha);
+        for(int i=0;i<3;i++)for(int j=0;j<3;j++){
+            float x=i==0?0:i==1?k:r.width-k,w=i==1?r.width-2*k:k,y=j==0?0:j==1?k:r.height-k,h=j==1?r.height-2*k:k;
+            float u=i==0?0:i==1?edge:1-edge,du=i==1?1-2*edge:edge,v=j==0?1-edge:j==1?edge:0,dv=j==1?1-2*edge:edge;
+            GUI.DrawTextureWithTexCoords(new Rect(r.x+x,r.y+y,w,h),t,new Rect(u,v,du,dv));
+        }
+        GUI.color=Color.white;
+    }
+    // A rounded bar: the coloured part is cut, not squeezed.
+    void Gauge(Rect r,float part,Color c){
+        part=Mathf.Clamp01(part);
+        Pic(r,bar,new Color(0,0,0,.55f));
+        if(part<=0)return;
+        GUI.color=c;GUI.DrawTextureWithTexCoords(new Rect(r.x,r.y,r.width*part,r.height),bar,new Rect(0,0,part,1));GUI.color=Color.white;
     }
     bool Btn(Rect r,string s,bool hot=false){
         bool hover=r.Contains(Event.current.mousePosition);
-        Box(r,hot?cyan:panel,hover?1:opacity);
-        Box(new Rect(r.x,r.y,4,r.height),hot?white:cyan);
+        Nine(r,hot?plateHot:plate,hover?1:opacity);
         Label(r,s,18,hot?ink:white,true);
         if(page==Page.Game&&(Application.isMobilePlatform||Input.touchCount>0))return false;
         if(!GUI.Button(r,GUIContent.none,GUIStyle.none))return false;
         Sfx(Fx.Click);return true;
     }
     bool Row(int index,string s,bool hot=false)=>Btn(new Rect(50,149+index*59,330,50),s,hot);
-    void Header(string title){
-        Box(new Rect(50,44,38,5),cyan);Box(new Rect(91,44,13,5),violet);
-        Label(new Rect(50,54,790,30),"LOSTBYTE    /    ARENA     01",15,cyan);
-        Label(new Rect(47,80,870,56),title,42,white);
+    void Header(string name){
+        Label(new Rect(50,50,740,24),"L O S T B Y T E",13,cyan);
+        Title(new Rect(48,72,750,56),name,42,white,false);
+        Box(new Rect(50,127,150,2),cyan,.8f);
     }
     void Back(){if(Btn(new Rect(745,398,167,49),T("BACK","НАЗАД")))ExitGame();}
     void OnGUI(){
         if(text==null){
             text=new GUIStyle(GUI.skin.label){fontStyle=FontStyle.Bold,wordWrap=true};
+            title=new GUIStyle(text){font=Font.CreateDynamicFontFromOSFont(new[]{"Times New Roman","Georgia"},40)};
             field=new GUIStyle(GUI.skin.textField){fontSize=25,alignment=TextAnchor.MiddleCenter};
         }
         GUI.matrix=Matrix4x4.TRS(origin,Quaternion.identity,Vector3.one*scale);
@@ -109,7 +139,7 @@ public partial class Arena {
         case Page.Intro:
             if(launchIcon)GUI.DrawTexture(new Rect(411,55,138,138),launchIcon);
             Label(new Rect(0,193,960,51),"L O S T B Y T E",18+Mathf.RoundToInt(5*Mathf.SmoothStep(0,1,(Time.unscaledTime-boot)*2)),cyan,true);
-            Label(new Rect(0,236,960,90),config.title,60,white,true);
+            Title(new Rect(0,236,960,90),config.title,60,white);
             Box(new Rect(310,351,340*Mathf.Clamp01((Time.unscaledTime-boot)/1.25f),4),cyan);break;
         case Page.Safety:
             Header(T("Clear your play area","Подготовь площадку"));
@@ -123,7 +153,7 @@ public partial class Arena {
         case Page.Calibration:
             Header(T("Center your view","Настрой обзор"));
             Label(new Rect(50,135,850,136),!consent||feed.Live?
-                T("Hold the phone level. Keep your position and use the center reticle. Switch to swipe controls in Settings.","Держи телефон ровно. Оставайся на месте и используй прицел в центре. В настройках можно включить управление свайпом."):
+                T("Hold the phone level. You aim yourself: turn the phone or use the round stick on the left. Two quick taps on the stick bring the view back to the middle.","Держи телефон ровно. Прицел наводишь только ты: поворотом телефона или круглым джойстиком слева. Два быстрых касания джойстика возвращают обзор в центр."):
                 T("Waiting for camera access…","Ожидание доступа к камере…"),22,white);
             if((!consent||feed.Live)&&Row(3,T("Ready","Готов"),true))StartCalibrated();
             Back();break;
@@ -155,7 +185,7 @@ public partial class Arena {
         case Page.Credits: Credits();break;
         case Page.Profile:
             Header(T("Guest   /   Local stats","Гость   /   Статистика"));
-            Label(new Rect(50,140,650,190),T("Matches   ","Матчи   ")+PlayerPrefs.GetInt("matches")+T("\nScore   ","\nОчки   ")+PlayerPrefs.GetInt("points")+T("\nAccuracy   ","\nТочность   ")+100*PlayerPrefs.GetInt("hits")/Mathf.Max(1,PlayerPrefs.GetInt("shots"))+"%"+T("\nBest training   ","\nРекорд тренировки   ")+PlayerPrefs.GetInt("best0")+T("\nBest survival   ","\nРекорд выживания   ")+PlayerPrefs.GetInt("best1"),26,white);
+            Label(new Rect(50,140,650,190),T("Matches   ","Матчи   ")+PlayerPrefs.GetInt("matches")+T("\nScore   ","\nОчки   ")+PlayerPrefs.GetInt("points")+T("\nAccuracy   ","\nТочность   ")+100*PlayerPrefs.GetInt("hits")/Mathf.Max(1,PlayerPrefs.GetInt("shots"))+"%"+T("\nBest training   ","\nРекорд тренировки   ")+PlayerPrefs.GetInt("record0")+T("\nBest fly swarm   ","\nРекорд «Атаки мух»   ")+PlayerPrefs.GetInt("record1")+T("\nBest level   ","\nЛучший уровень   ")+PlayerPrefs.GetInt("level")+" / "+config.balance.levels.Length,24,white);
             if(config.diagnostics&&Row(3,T("Diagnostics","Диагностика"))){if(stats==null)CaptureStats();page=Page.Diagnostics;}
             Back();break;
         case Page.Diagnostics:
@@ -182,7 +212,7 @@ public partial class Arena {
             if(Row(0,T("Left-handed","Левая рука")+(left?"  +":"  -")))left=!left;
             if(Row(1,motion?T("Motion","Поворот телефона"):T("Swipe","Свайп")))motion=!motion;
             if(Row(2,T("Vibration:  ","Вибрация:  ")+Strength)){haptics.level=(haptics.level+1)%4;Feel(Haptic.Heavy);}
-            sensitivity=Slide(T("Swipe sensitivity","Чувствительность"),sensitivity,0,.4f,2.2f);
+            sensitivity=Slide(T("Aim sensitivity","Чувствительность"),sensitivity,0,.4f,2.2f);
             size=Slide(T("Button size","Размер кнопок"),size,1,.95f,1.22f);
             inset=Slide(T("Side margin","Отступ по бокам"),inset,2,0,70);
             lift=Slide(T("Raise buttons","Высота кнопок"),lift,3,0,35);
@@ -194,18 +224,33 @@ public partial class Arena {
             Header(T("Paused","Пауза"));
             if(duel)Label(new Rect(405,140,475,90),T("The duel clock keeps running","Время дуэли продолжает идти"),20,orange);
             if(Row(0,T("Resume","Продолжить"),true)){
-                if(!duel)Calibrate(solo.survival,true);
+                if(!duel)Calibrate(solo.campaign,true);
                 else {resuming=true;StartCalibrated();}
             }
             if(Row(1,T("Leave match","Выйти из матча")))ExitGame();break;
         case Page.Result:
             if(duel){DuelResult();break;}
-            Header(result>0?T("Victory","Победа"):result<0?T("Defeat","Поражение"):T("Draw","Ничья"));
-            if(newBest)Label(new Rect(560,150,350,40),T("New record!","Новый рекорд!"),26,orange);
-            Label(new Rect(50,150,680,142),T("Score   ","Очки   ")+score+T("\nHits   ","\nПопадания   ")+hits+" / "+shots+"    "+(100*hits/Mathf.Max(shots,1))+"%"+T("\nBest streak   ","\nЛучшая серия   ")+solo.best,26,white);
-            if(Row(3,T("Rematch","Ещё раз"),true)){ClearUnits();Calibrate(solo.survival);}
-            if(Row(4,T("Main menu","Главное меню")))ExitGame();break;
+SoloResult();break;
         }
+    }
+    void Fact(int i,string name,string value,Color c){
+        float x=50+i%3*290,y=196+i/3*78;
+        Label(new Rect(x,y,280,22),name,15,cyan);Title(new Rect(x,y+22,280,40),value,30,c,false);
+    }
+    void SoloResult(){
+        bool lost=result<0,far=solo.campaign;
+        Header(far?lost?"GAME OVER":T("Victory!","Победа!"):lost?T("Time is up","Время вышло"):T("Training passed","Тренировка пройдена"));
+        Label(new Rect(50,134,700,40),far?lost?T("The flies have won this time.","На этот раз победили мухи."):T("All the levels are cleared. Not a single fly is left.","Все уровни пройдены. Не осталось ни одной мухи."):T("Hits needed: ","Нужно попаданий: ")+config.balance.trainingGoal,18,white);
+        if(newBest)Title(new Rect(560,134,350,40),T("New record!","Новый рекорд!"),26,orange,false);
+        Fact(0,T("SCORE","ОЧКИ"),Say(score),white);
+        Fact(1,T("BEST RESULT","ЛУЧШИЙ РЕЗУЛЬТАТ"),Say(record),white);
+        Fact(2,T("FLIES DESTROYED","УНИЧТОЖЕНО МУХ"),Say(solo.kills),white);
+        if(far)Fact(3,T("LEVEL REACHED","ДОСТИГНУТ УРОВЕНЬ"),solo.level+" / "+solo.Levels,white);
+        else Fact(3,T("HITS","ПОПАДАНИЯ"),hits+" / "+shots,white);
+        Fact(4,T("ACCURACY","ТОЧНОСТЬ"),100*hits/Mathf.Max(shots,1)+"%",white);
+        Fact(5,T("BEST STREAK","ЛУЧШАЯ СЕРИЯ"),Say(solo.best),white);
+        if(Btn(new Rect(50,378,330,56),T("Play again","Играть заново"),true)){ClearUnits();Calibrate(solo.campaign);}
+        if(Btn(new Rect(395,378,250,56),T("Main menu","Главное меню")))ExitGame();
     }
     string Handling(Emitter gun)=>gun.mode==FireMode.Auto?T("Automatic: hold to fire","Автоматический огонь: удерживай"):
         gun.mode==FireMode.Burst?T("Burst: three rounds per tap","Серия: три выстрела по нажатию"):
@@ -262,79 +307,118 @@ public partial class Arena {
         if(Btn(new Rect(456,398,192,49),T("Camera","Камера"))){Save();page=Page.Permissions;}
         if(Btn(new Rect(745,398,167,49),T("Save","Сохранить"),true)){Save();page=Page.Home;}
     }
-    // In a match the pads stay readable but let the scene show through.
-    void Pad(TouchLayout.Pad pad,string label,Color c,bool on=false,float ready=1){
-        Rect r=BoundsOf(pad);
-        Box(r,on?c:ink,on?opacity:opacity*.5f);
-        Box(new Rect(r.x,r.y+r.height-4,r.width*Mathf.Clamp01(ready),4),c);
-        Label(r,label,17,on?ink:white,true);
+    // ---------- the screen of a match ----------
+    // A round button: the picture has a field around the ring for leaves and dew.
+    static Rect Around(TouchLayout.Pad pad){float r=pad.w*.5f*58/46;return new Rect(pad.CX-r,pad.CY-r,r*2,r*2);}
+    void Round(TouchLayout.Pad pad,Texture2D art,bool lit=false,Texture2D light=null){
+        var r=Around(pad);Pic(r,art,new Color(1,1,1,opacity));
+        if(lit)Pic(r,light?light:on,Color.white);
     }
-    void Meter(float y,string name,int value,float part,Color c){
-        Label(new Rect(33,y,150,24),name,15,white);
-        Label(new Rect(214,y,64,24),Say(value),17,white);
-        Box(new Rect(33,y+24,238,5),white,.18f);Box(new Rect(33,y+24,238*Mathf.Clamp01(part),5),c);
+    void Health(string name,int value,int most){
+        float part=(float)value/Mathf.Max(1,most);bool low=value*100<=most*config.balance.lowHealth;
+        Pic(new Rect(8,8,250,75),health,new Color(1,1,1,opacity));
+        var c=low?orange:part<.55f?cyan:violet;
+        if(low)c=Color.Lerp(orange,white,.35f+.35f*Mathf.Sin(Time.time*9));
+        Label(new Rect(58,20,120,16),name,11,white);
+        Title(new Rect(174,17,66,48),Say(value),value>99?25:28,low?orange:white);
+        Gauge(new Rect(58,41,116,11),part,c);
     }
     void SoloHud(){
-        Box(new Rect(20,15,264,72),ink,.72f);
-        Meter(18,T("HEALTH","ЗДОРОВЬЕ"),hp,hp/100f,hp<=30?orange:cyan);
-        Meter(51,T("ENERGY","ЭНЕРГИЯ"),(int)energy,energy/100f,violet);
-        Box(new Rect(330,15,300,54),ink,.72f);
-        Label(new Rect(330,15,100,54),!solo.survival?Say(Mathf.CeilToInt(seconds),T(" s"," с")):Say(T("Wave ","Волна "),solo.wave,OfWaves),!solo.survival?24:18,white,true);
-        Label(new Rect(430,15,100,54),Say(score),24,cyan,true);
-        Label(new Rect(530,15,100,54),solo.survival?Say("x",Mathf.Clamp(solo.combo,1,5)):Say(hits,"/10"),20,white,true);
-        foreach(var u in solo.units)if(u.kind==4){
-            Label(new Rect(330,72,300,22),u.stage==Stage.Shield?T("BOSS   /   SHIELD","БОСС   /   ЩИТ"):u.stage==Stage.Warn?T("BOSS   /   ATTACK!","БОСС   /   АТАКА!"):T("BOSS","БОСС"),15,u.stage==Stage.Warn?orange:white,true);
-            Box(new Rect(330,95,300,7),ink,.8f);Box(new Rect(330,95,300f*u.hp/u.full,7),orange);
+        Health(T("HEALTH","ЗДОРОВЬЕ"),hp,config.balance.health);
+        Pic(new Rect(335,6,290,68),banner,new Color(1,1,1,opacity));
+        Label(new Rect(386,14,62,20),solo.campaign?T("LEVEL","УРОВЕНЬ"):T("TIME","ВРЕМЯ"),10,cyan,true);
+        Title(new Rect(386,30,62,30),solo.campaign?Say("",solo.level,"/10"):Say(Mathf.CeilToInt(seconds)),19,white);
+        Title(new Rect(444,14,92,52),Say(score),score>99999?22:27,white);
+        int many=solo.Multiplier;
+        Label(new Rect(530,14,46,20),T("SERIES","СЕРИЯ"),10,cyan,true);
+        Title(new Rect(530,30,46,30),Say("x",many),19,many>1?cyan:white);
+        if(solo.campaign){
+            Gauge(new Rect(400,79,160,6),(float)solo.cleared/solo.Now.flies,cyan);
+            Shade(new Rect(380,86,200,18),Say(T("Flies ","Мухи "),solo.cleared,Of(solo.Now.flies)),13,white);
+        }else Shade(new Rect(380,77,200,18),Say(T("Hits ","Попадания "),hits,Of(config.balance.trainingGoal)),13,white);
+    }
+    readonly System.Collections.Generic.Dictionary<int,string> ofs=new System.Collections.Generic.Dictionary<int,string>();
+    string Of(int n){if(!ofs.TryGetValue(n,out var s))ofs[n]=s=" / "+n;return s;}
+    // The passage between two levels: a gold line opens, the name of the level comes in, the line closes.
+    void LevelBanner(){
+        float length=shownLevel<0?(float)config.balance.levelPauseSeconds:1.7f,t=Time.time-levelAt;
+        if(!solo.campaign||t<0||t>length)return;
+        bool passed=shownLevel<0;float turn=length*.46f;bool next=!passed||t>turn;
+        float local=passed?next?t-turn:t:t,left=passed&&!next?turn-t:length-t;
+        float show=Mathf.SmoothStep(0,1,local*5)*Mathf.SmoothStep(0,1,left*4),wide=Mathf.SmoothStep(0,1,t*3)*Mathf.SmoothStep(0,1,(length-t)*3);
+        Pic(new Rect(480-330*wide,136,660*wide,132),bar,new Color(ink.r,ink.g,ink.b,.34f*wide));
+        Box(new Rect(480-250*wide,150,500*wide,1.5f),cyan,.9f*wide);Box(new Rect(480-250*wide,252,500*wide,1.5f),cyan,.9f*wide);
+        int number=passed&&next?solo.level+1:solo.level;
+        var c=next?white:cyan;
+        Big(next?Say(T("LEVEL ","УРОВЕНЬ "),number):T("LEVEL CLEARED","УРОВЕНЬ ПРОЙДЕН"),c,(next?.74f:.60f)+.10f*(1-Mathf.SmoothStep(0,1,local*3)),show,186);
+        var small=white;small.a=show;
+        if(next)Shade(new Rect(280,216,400,28),Say(T("Flies: ","Мух: "),config.balance.levels[Mathf.Clamp(number-1,0,solo.Levels-1)].flies),19,small);
+        else if(config.balance.levelHeal>0)Shade(new Rect(280,216,400,28),Say(T("Health +","Здоровье +"),config.balance.levelHeal),19,small);
+    }
+    void Points(){
+        for(int i=0;i<pops.Length;i++){
+            var p=pops[i];float t=(Time.time-p.since)/.9f;
+            if(p.points==0||t<0||t>=1)continue;
+            Vector3 s=view.WorldToScreenPoint(p.at);if(s.z<=0)continue;
+            var v=Virtual(s);float jump=1+.55f*Mathf.Exp(-t*14),alpha=Mathf.Clamp01((1-t)*2.6f);
+            var c=p.kill?cyan:white;c.a=alpha;int size=Mathf.RoundToInt((p.kill?27:20)*jump);
+            Shade(new Rect(v.x-90,v.y-44-46*(1-(1-t)*(1-t)),180,34),Say("+",p.points),size,c,true);
+            if(p.kill&&p.many>1){c=white;c.a=alpha;Shade(new Rect(v.x-60,v.y-20-46*(1-(1-t)*(1-t)),120,20),Say("x",p.many),14,c);}
         }
-        Label(new Rect(651,18,201,50),gyro||motion&&feed.Spatial&&feed.Tracking?T("TURN PHONE TO AIM","ЦЕЛЬСЯ ПОВОРОТОМ"):T("SWIPE TO AIM","ЦЕЛЬСЯ СВАЙПОМ"),14,white,true);
     }
     void Hud(){
         // Touches are read in ControlsInput; on a phone only the drawing pass is needed.
         var now=Event.current.type;
         if(now!=EventType.Repaint&&(Application.isMobilePlatform||now!=EventType.MouseDown&&now!=EventType.MouseUp))return;
-        if(hitAt>Time.time)Box(new Rect(-2000,-1000,5000,3000),orange,.16f*Effects);
-        if(!duel&&solo.barrier>0){
-            float glow=.4f+.4f*Mathf.Clamp01(solo.barrier/50f);
-            Box(new Rect(6,0,5,480),cyan,glow);Box(new Rect(949,0,5,480),cyan,glow);
-        }
+        // Bites redden the edges of the screen; weak health makes them pulse.
+        float red=hitAt>Time.time?Mathf.Clamp01((hitAt-Time.time)/.35f)*.85f:0;
+        if(hp>0&&hp*100<=(duel?snap.maxHp:config.balance.health)*config.balance.lowHealth)red=Mathf.Max(red,.30f+.16f*Mathf.Sin(Time.time*5));
+        if(red>0)Pic(new Rect(-origin.x/scale,-origin.y/scale,Screen.width/scale,Screen.height/scale),glow,new Color(.80f,.07f,.04f,red*(.55f+.45f*Effects)));
         if(!duel)foreach(var pair in actors){
-            var u=pair.Key;if(u.kind==4||u.stage==Stage.Spawn)continue;
+            var u=pair.Key;if(u.stage==Stage.Spawn||u.hp>=u.full&&u.stage!=Stage.Warn&&u.stage!=Stage.Attack)continue;
             Vector3 p=view.WorldToScreenPoint(pair.Value.transform.position);
             if(p.z<=0)continue;
-            var v=Virtual(p);float top=v.y-60*(float)u.size*5.5f/Mathf.Max(3,p.z)-14;
-            if(solo.survival){Box(new Rect(v.x-26,top+8,52,5),ink,.7f);Box(new Rect(v.x-26,top+8,52f*u.hp/u.full,5),u.stage==Stage.Shield?violet:cyan);}
-            if(u.stage==Stage.Shield)Label(new Rect(v.x-66,top-20,132,24),T("SHIELD","ЩИТ"),15,white,true);
-            else if(u.stage==Stage.Warn){Box(new Rect(v.x-14,top-22,28,26),orange);Label(new Rect(v.x-14,top-22,28,26),"!",20,ink,true);}
+            var v=Virtual(p);float top=v.y-60*(float)u.size*5.5f/Mathf.Max(3,p.z)-10;
+            if(u.hp<u.full)Gauge(new Rect(v.x-24,top,48,5),(float)u.hp/u.full,orange);
+            if(u.stage==Stage.Warn||u.stage==Stage.Attack)Shade(new Rect(v.x-20,top-34,40,32),"!",28,orange,true);
         }
         if(duel)DuelHud();else SoloHud();
-        if(Btn(BoundsOf(pads.pause),"II")){Pause();return;}
+        Round(pads.pause,pauseArt);
         Vector2 c=Virtual(new Vector2(Screen.width*.5f,Screen.height*.5f));
-        Color ret=Time.time<flashAt?orange:(duel?feed.Locked:Sight()!=null)?cyan:white;
-        for(int i=-1;i<=1;i+=2){
-            Box(new Rect(c.x+i*15-6,c.y-2,12,4),ink,.6f);Box(new Rect(c.x-2,c.y+i*15-6,4,12),ink,.6f);
-            Box(new Rect(c.x+i*15-5,c.y-1,10,2),ret);Box(new Rect(c.x-1,c.y+i*15-5,2,10),ret);
-        }
-        Box(new Rect(c.x-2,c.y-2,4,4),ret);
-        if(duel)DuelOverlay();
-        if(chargeAt>=0)Box(new Rect(c.x-50,c.y+36,100*Mathf.Clamp01((Time.time-chargeAt)/.65f),6),cyan);
-        if(Reloading)Label(new Rect(c.x-150,c.y+46,300,26),T("Reloading","Перезарядка"),17,cyan,true);
-        else if(dryAt>Time.time)Label(new Rect(c.x-150,c.y+46,300,26),T("Not enough energy","Не хватает энергии"),17,orange,true);
-        else if(healAt>Time.time)Label(new Rect(c.x-150,c.y+46,300,26),T("Wave cleared: +","Волна пройдена: +")+Match.Heal,17,cyan,true);
-        Rect fire=BoundsOf(pads.fire);Box(fire,cyan,held?opacity:opacity*.62f);Box(new Rect(fire.x,fire.y,fire.width,4),white,.8f);
-        Label(fire,config.weapons[weapon].mode==FireMode.Hold?T("HOLD","УДЕРЖИ"):T("FIRE","ОГОНЬ"),21,ink,true);
-        Pad(pads.aim,T("Aim","Прицел"),cyan,aim);
-        Pad(pads.swap,config.weapons[weapon].title,violet);
-        Pad(pads.reload,T("Reload","Перезарядка"),violet,false,Reloading?ReloadPart:1);
+        // The reticle never tells what is under it; it only confirms a hit that has already happened.
+        bool hit=Time.time<flashAt;float wide=hit?31:27;
+        Pic(new Rect(c.x-wide,c.y-wide,wide*2,wide*2),cross,hit?orange:white);
+        if(duel)DuelOverlay();else {Points();LevelBanner();}
+        if(chargeAt>=0)Gauge(new Rect(c.x-50,c.y+38,100,7),(Time.time-chargeAt)/.65f,cyan);
+        var gun=config.weapons[weapon];
+        bool empty=ammo<=0&&!Reloading;
+        if(Reloading){Shade(new Rect(c.x-150,c.y+46,300,24),T("Reloading","Перезарядка"),16,white);Gauge(new Rect(c.x-50,c.y+72,100,6),ReloadPart,cyan);}
+        else if(empty)Shade(new Rect(c.x-190,c.y+46,380,26),T("Empty: press reload","Магазин пуст: перезаряди"),dryAt>Time.time?19:16,orange);
+        Round(pads.fire,fireArt,held,fireOn);
+        if(gun.mode==FireMode.Hold)Shade(new Rect(pads.fire.CX-50,pads.fire.CY+pads.fire.h*.27f,100,20),T("HOLD","УДЕРЖИ"),12,white);
+        Round(pads.aim,aimArt,aim);
+        Round(pads.reload,reloadArt,Reloading||empty&&Mathf.Repeat(Time.time,.7f)<.4f);
         if(!duel){
-            Pad(pads.center,T("Center","Центр"),cyan);
-            if(solo.survival)Pad(pads.shield,T("Shield","Щит"),cyan,solo.barrier>0,solo.barrier>0?solo.barrier/165f:energy/25f);
+            Round(pads.stick,stickArt);
+            float r=pads.stick.w*.5f,k=r*.52f;
+            Pic(new Rect(pads.stick.CX+stick.x*r*.42f-k,pads.stick.CY+stick.y*r*.42f-k,k*2,k*2),knob,new Color(1,1,1,opacity));
         }
+        Magazine(gun);
         // Editor and desktop checks use the mouse for the same pads.
         if(Application.isMobilePlatform||Input.touchCount>0)return;
+        if(Tap(pads.pause)){Pause();return;}
         if(Tap(pads.aim))aim=!aim;
         if(Tap(pads.swap))Next();
         if(Tap(pads.reload))Recharge();
-        if(!duel){if(Tap(pads.center))Center();if(solo.survival&&Tap(pads.shield))Shield();}
+    }
+    // The name of the weapon and its cartridges; a touch takes the next weapon.
+    void Magazine(Emitter gun){
+        var r=BoundsOf(pads.swap);bool few=ammo*4<=gun.magazine;
+        Nine(r,plate,opacity);
+        Label(new Rect(r.x+14,r.y,96,r.height),gun.title,15,white);
+        Title(new Rect(r.x+104,r.y,44,r.height),Say(ammo),23,few?orange:cyan);
+        Label(new Rect(r.x+146,r.y+2,46,r.height),Of(gun.magazine),14,white);
+        for(int i=0;i<3;i++)Box(new Rect(r.x+r.width-13,r.y+12+i*6,3,3),cyan,.8f);
     }
     bool Tap(TouchLayout.Pad pad)=>GUI.Button(BoundsOf(pad),GUIContent.none,GUIStyle.none);
 }

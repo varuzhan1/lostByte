@@ -84,7 +84,7 @@ public static class NetHarness {
             Wait(()=>a.state.phase=="PLAY"&&b.state.phase=="PLAY");
             if(a.state.hp!=hp||a.state.maxHp!=100||a.state.targetWins!=2)throw new Exception("start state");
             a.Send("fire",4,b.state.me);Wait(()=>b.state.hp<100&&b.state.enemyShotId>0&&a.state.hits==1);
-            a.Send("reload");Wait(()=>a.state.reloadMs>0);Wait(()=>a.state.reloadMs==0&&a.state.energy>=99);
+            if(a.state.ammo[4]!=29)throw new Exception("magazine");a.Send("reload",4);Wait(()=>a.state.reloadMs>0);Wait(()=>a.state.reloadMs==0&&a.state.ammo[4]==30);
             while(b.state.hp>0&&a.state.phase=="PLAY"){a.Send("fire",0,b.state.me);var t=Stopwatch.StartNew();Wait(()=>t.ElapsedMilliseconds>330);}
             Wait(()=>a.state.phase=="BREAK"&&b.state.phase=="BREAK");
             Console.WriteLine("break: roundWinner "+a.state.roundWinner+" wins "+a.state.wins+" history "+a.state.history);

@@ -77,7 +77,7 @@ public partial class Arena {
                 if(Fighting&&snap.phase=="PLAY"){
                     var d=stand.position;float k=1-Mathf.Exp(-7*Time.deltaTime);
                     yaw=Mathf.Lerp(yaw,Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg,k);tilt=Mathf.Lerp(tilt,-Mathf.Atan2(d.y,new Vector2(d.x,d.z).magnitude)*Mathf.Rad2Deg,k);
-                    if(energy<config.weapons[weapon].cost+2)Recharge();else if(feed.Locked&&rig.Shows(weapon)&&UnityEngine.Random.value<.05f)Trigger();
+                    if(ammo==0)Recharge();else if(feed.Locked&&rig.Shows(weapon)&&UnityEngine.Random.value<.05f)Trigger();
                     if(match==0&&!play&&snap.shots>1&&Time.time<flashAt){play=true;yield return Shoot("06-round"+snap.roundNumber+"-play");}
                     if(match==0&&Reloading&&reloadUntil-Time.time<.6f&&photo<6){photo=6;yield return Shoot("06-round"+snap.roundNumber+"-reload");}
                 }
@@ -116,7 +116,7 @@ public sealed class Rival:MonoBehaviour {
         if(s.phase!="PLAY")return;
         if(round!=s.round){round=s.round;next=Time.time+1.2f;return;}
         var gun=Emitter.Defaults()[weapon];
-        if(s.energy<gun.cost){link.Send("reload");next=Time.time+1.3f;return;}
+        if(s.ammo[weapon]==0){link.Send("reload",weapon);next=Time.time+1.8f;return;}
         link.Send("fire",weapon,UnityEngine.Random.value<skill?3-s.me:0);
         next=Time.time+gun.cooldown/120f+UnityEngine.Random.Range(.5f,1.5f);
     }

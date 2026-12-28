@@ -4,7 +4,7 @@ using Rift;
 public partial class Arena {
     float sensitivity,size,lift,calibrationStart,lastLive,sampleAt,adaptAt,relaxAt;
     bool waveChoice,resuming,settingsPending;
-    int lookFinger=-1,fireFinger=-1,effective=-1,thermal,slow;
+    int lookFinger=-1,fireFinger=-1,stickFinger=-1,effective=-1,thermal,slow;
     ScreenOrientation orientation;
     TouchLayout pads;
     string stats;
@@ -30,7 +30,7 @@ public partial class Arena {
     void Rest(){
         if(SystemInfo.supportsGyroscope)Input.gyro.enabled=false;
         Screen.sleepTimeout=SleepTimeout.SystemSetting;
-        gyro=false;held=false;chargeAt=-1;fireFinger=lookFinger=-1;CancelInvoke(nameof(Echo));
+        gyro=false;held=false;chargeAt=-1;fireFinger=lookFinger=stickFinger=-1;stick=Vector2.zero;CancelInvoke(nameof(Echo));
         if(solo!=null)solo.charge=-1;
     }
     void OnDestroy(){
@@ -78,7 +78,11 @@ public partial class Arena {
         tilt=Mathf.Clamp(tilt-delta.y*.12f*sensitivity,-34,34);
     }
     void Recharge(){if(duel?DuelReload():solo.Reload())sound.player.Reload(weapon);}
-    void Shield(){if(solo.Shield()){Sfx(Fx.Shield);Feel(Haptic.Event);}}
+    float stickTap;
+    void Push(Vector2 p){
+        var d=new Vector2(p.x-pads.stick.CX,p.y-pads.stick.CY)/(pads.stick.w*.5f);float far=d.magnitude;
+        stick=far<.10f?Vector2.zero:d/far*Mathf.Min(1,(far-.10f)/.72f);      // y grows downwards, as the tilt of the camera
+    }
     bool ControlsInput(){
         bool fire=false;
         for(int i=0;i<Input.touchCount;i++){
@@ -87,6 +91,7 @@ public partial class Arena {
             int id=t.fingerId;
             if(t.phase==TouchPhase.Canceled||t.phase==TouchPhase.Ended){
                 if(id==lookFinger)lookFinger=-1;
+                if(id==stickFinger){stickFinger=-1;stick=Vector2.zero;}
                 if(id==fireFinger){
                     fireFinger=-1;
                     if(t.phase==TouchPhase.Canceled){held=false;chargeAt=-1;}
@@ -97,18 +102,23 @@ public partial class Arena {
                 if(pads.pause.Hit(p.x,p.y)){Pause();return false;}
                 if(pads.fire.Hit(p.x,p.y)){if(fireFinger<0)fireFinger=id;}
                 else if(pads.aim.Hit(p.x,p.y))aim=!aim;
-                else if(!duel&&pads.center.Hit(p.x,p.y))Center();
+                else if(!duel&&pads.stick.Hit(p.x,p.y)){
+                    // Two quick taps bring the view back to the middle.
+                    if(stickFinger<0){if(Time.unscaledTime-stickTap<.3f){int pressed=fireFinger;Center();fireFinger=pressed;}stickTap=Time.unscaledTime;stickFinger=id;}
+                }
                 else if(pads.swap.Hit(p.x,p.y))Next();
                 else if(pads.reload.Hit(p.x,p.y))Recharge();
-                else if(!duel&&solo.survival&&pads.shield.Hit(p.x,p.y))Shield();
                 else if(!duel&&lookFinger<0)lookFinger=id;
             }
             if(id==fireFinger)fire=true;
+            if(id==stickFinger)Push(p);
             if(id==lookFinger&&!gyro&&!(motion&&feed.Spatial&&feed.Tracking))Swipe(t.deltaPosition/scale);
         }
+        if(Input.touchCount==0&&stickFinger>=0){stickFinger=-1;stick=Vector2.zero;}
         if(Input.touchCount==0&&fireFinger>=0){fireFinger=-1;held=false;chargeAt=-1;}
         if(Application.isMobilePlatform||Input.touchCount>0)return fire;
         Vector2 mouse=Virtual(Input.mousePosition);
+        if(!duel&&Input.GetMouseButton(0)&&pads.stick.Hit(mouse.x,mouse.y))Push(mouse);else stick=Vector2.zero;
         return Input.GetKey(KeyCode.Space)||Input.GetMouseButton(0)&&pads.fire.Hit(mouse.x,mouse.y);
     }
 }

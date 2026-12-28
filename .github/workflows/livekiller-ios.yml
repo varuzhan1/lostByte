@@ -1,10 +1,11 @@
-# LiveKiller for iPhone, without an own Mac: Unity exports the Xcode project on Linux, a hosted Mac archives it.
-# Starts only from a tag: livekiller-1.0.0-check-N builds without signing; livekiller-1.0.0-upload-N also signs and
-# uploads to App Store Connect, and only when scripts/release.cjs finds no blockers. livekiller-1.0.0-testflight-N uploads too,
-# for internal testing: it needs the approved name and the app record, but not the device check or the store page. Review is never submitted from here.
-# Repository secrets, added by the owner (Settings -> Secrets and variables -> Actions):
-#   UNITY_LICENSE (text of the .ulf file), UNITY_EMAIL, UNITY_PASSWORD
-#   APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   only for upload and testflight tags
+# Shot Zone (working name LiveKiller) for iPhone, without an own Mac: Unity exports the Xcode project on the owner's computer,
+# scripts/cloud.sh puts it into a draft release, and a hosted Mac archives it. No Unity account is needed here.
+# Starts only from a tag: livekiller-1.0.0-check-N builds without signing and without secrets;
+# livekiller-1.0.0-testflight-N also signs and uploads for internal testing: it needs the approved name and the app record;
+# livekiller-1.0.0-upload-N uploads the release build, only when scripts/release.cjs finds no blockers.
+# Review is never submitted from here.
+# Repository secrets, added by the owner (Settings -> Secrets and variables -> Actions), only for upload and testflight tags:
+#   APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8
 name: LiveKiller iOS
 on:
   push:
@@ -17,9 +18,11 @@ defaults:
   run:
     working-directory: games/livekiller
 jobs:
-  unity:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+  xcode:
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    permissions:
+      contents: write      # a draft release is visible only with this right; nothing is written
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -29,39 +32,18 @@ jobs:
       - name: TestFlight gate
         if: contains(github.ref_name, '-testflight-')
         run: node -e "const no=require('./scripts/release.cjs').testflightBlockers();if(no.length){console.error('TestFlight is blocked:\n - '+no.join('\n - '));process.exit(1);}"
-      - name: Build number
-        run: node -e "const fs=require('fs'),p='release/ios/config.json',c=JSON.parse(fs.readFileSync(p));c.build=Number(process.env.GITHUB_RUN_NUMBER);fs.writeFileSync(p,JSON.stringify(c,null,2));"
-      # The Unity image needs more space than the runner has by default.
-      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
-        working-directory: .
-      - uses: actions/cache@v4
-        with:
-          path: games/livekiller/client/Library
-          key: livekiller-ios-${{ hashFiles('games/livekiller/client/Packages/manifest.json', 'games/livekiller/client/ProjectSettings/ProjectVersion.txt') }}
-      - uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
+      - name: Take the Xcode project of exactly this commit
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          projectPath: games/livekiller/client
-          targetPlatform: iOS
-          buildMethod: BuildArena.IOS
-          versioning: None
-          allowDirtyBuild: true
-      # tar keeps the executable bits that an artifact would lose.
-      - run: sudo tar -C builds -czf "$RUNNER_TEMP/xcode.tgz" ios
-      - uses: actions/upload-artifact@v4
-        with: { name: xcode-project, path: '${{ runner.temp }}/xcode.tgz', retention-days: 1, if-no-files-found: error }
-  xcode:
-    needs: unity
-    runs-on: macos-15-intel
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/download-artifact@v4
-        with: { name: xcode-project, path: '${{ runner.temp }}' }
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download livekiller-xcode-project --repo "$GITHUB_REPOSITORY" --pattern xcode.tgz --dir "$RUNNER_TEMP"
+          mkdir -p builds && tar -C builds -xzf "$RUNNER_TEMP/xcode.tgz"
+          bash scripts/cloud.sh stamp | diff - <(tr -d '\r' < builds/ios/source.txt) || { echo "::error::The project was exported from other sources: run scripts/cloud.sh send"; exit 1; }
+      - name: Build number
+        run: |
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" builds/ios/Info.plist
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9.]*;/CURRENT_PROJECT_VERSION = $GITHUB_RUN_NUMBER;/" builds/ios/Unity-iPhone.xcodeproj/project.pbxproj
+          find builds/ios -name '*.sh' -exec chmod +x {} +
       - name: Select Xcode with the iOS 26 SDK or newer
         run: |
           app=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)
@@ -69,7 +51,6 @@ jobs:
           sudo xcode-select -s "$app"; xcodebuild -version
       - name: Archive without signing
         run: |
-          mkdir -p builds && tar -C builds -xzf "$RUNNER_TEMP/xcode.tgz"
           target=(-project builds/ios/Unity-iPhone.xcodeproj)
           test ! -d builds/ios/Unity-iPhone.xcworkspace || target=(-workspace builds/ios/Unity-iPhone.xcworkspace)
           xcodebuild "${target[@]}" -scheme Unity-iPhone -configuration Release -destination 'generic/platform=iOS' \

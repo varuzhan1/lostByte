@@ -16,7 +16,13 @@ public sealed class Rig : MonoBehaviour
         public Transform muzzle;
         public GameObject gloves;
         public Material skin;
-        public Vector3 aim, middle;
+#if UNITY_5_3_OR_NEWER
+        public readonly List<(Transform joint, Quaternion pose)> grip=new List<(Transform,Quaternion)>();
+#endif
+        public Transform fore, palm;
+        public Quaternion foreRest, palmRest;
+        public Vector3 foreAt, palmAt;
+        public Vector3 aim, middle, tip, hand;
         public float length, used;
         public readonly List<Object> assets=new List<Object>();
     }
@@ -36,13 +42,51 @@ public sealed class Rig : MonoBehaviour
     public Transform muzzle => equipped>=0?ready[equipped].muzzle:rest;
     public bool Shows(int weapon) => equipped==weapon&&draw>.98f;
 
+#if UNITY_5_3_OR_NEWER
+    // Built-in pipeline. ARKit owns the world projection and depth, never this pass.
+    const int ArmsLayer=30;
+    Camera overlay;
+    public Vector3 ShotOrigin(Camera world)
+    {
+        var point=overlay.WorldToViewportPoint(muzzle.position);
+        point.z=Max(world.nearClipPlane+.01f,point.z);
+        return world.ViewportToWorldPoint(point);
+    }
+    public void ReleaseView(){if(overlay)Destroy(overlay.gameObject);}
+    void OnEnable(){if(overlay)overlay.enabled=true;}
+    void OnDisable(){if(overlay)overlay.enabled=false;}
+#else
+    public void ReleaseView(){}
+    public Vector3 ShotOrigin(Camera world)=>muzzle.position;
+#endif
     public static Rig Make(Transform camera)
     {
         var o=new GameObject("Arms");
+#if UNITY_5_3_OR_NEWER
+        var world=camera.GetComponent<Camera>();
+        var pass=new GameObject("First person").AddComponent<Camera>();
+        pass.clearFlags=CameraClearFlags.Depth;
+        pass.depth=world.depth+1;
+        pass.cullingMask=1<<ArmsLayer;
+        world.cullingMask &= ~pass.cullingMask;
+        pass.stereoTargetEye=StereoTargetEyeMask.None;
+        pass.useOcclusionCulling=false;
+        pass.nearClipPlane=.005f;
+        pass.farClipPlane=5;
+        pass.fieldOfView=60;
+        pass.allowHDR=world.allowHDR;
+        pass.allowMSAA=world.allowMSAA;
+        o.transform.SetParent(pass.transform,false);
+        var rig=o.AddComponent<Rig>();
+        rig.overlay=pass;
+        return rig;
+#else
         o.transform.SetParent(camera,false);
         return o.AddComponent<Rig>();
+#endif
     }
-    static string Name(int weapon) => "LK-W"+(weapon+1).ToString("00");
+    static string Name(int weapon) => Rift.Story.Id(weapon);
+    const int Swatter=Rift.Emitter.Swatter;
 
     void Awake()
     {
@@ -128,10 +172,16 @@ public sealed class Rig : MonoBehaviour
         {
             if(t.name=="at_muzzle") arms.muzzle=t;
             if(t.name=="at_sight") sight=t;
+            if(t.name=="forearm_R") arms.fore=t;
+            if(t.name=="hand_R") arms.palm=t;
         }
         // The pose of rest gives the way to the eye and the size for the menu.
         arms.clips.Play("Idle");
         arms.clips.Sample();
+#if UNITY_5_3_OR_NEWER
+        arms.foreAt=arms.fore.localPosition;arms.foreRest=arms.fore.localRotation;arms.palmAt=arms.palm.localPosition;arms.palmRest=arms.palm.localRotation;
+        FitGrip(arms,loading);
+#endif
         foreach(var r in arms.body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
         {
             bool gloves=r.name=="LK_Hands";
@@ -139,6 +189,10 @@ public sealed class Rig : MonoBehaviour
             r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows=false;
             r.updateWhenOffscreen=true;
+#if UNITY_5_3_OR_NEWER
+            r.gameObject.layer=ArmsLayer;
+            r.quality=SkinQuality.Bone4;
+#endif
             arms.assets.Add(r.sharedMesh);
             if(gloves) { arms.gloves=r.gameObject; continue; }
             var baked=new Mesh();
@@ -157,9 +211,82 @@ public sealed class Rig : MonoBehaviour
         var eye=transform.InverseTransformPoint(sight.position);
         // The hand on the stock of Bulwark is as high as its bead: the weapon stays lower, or the sleeve covers the reticle.
         arms.aim=new Vector3(-eye.x,-eye.y-(loading==8?.062f:.008f),(arms.length<.35f?.50f:.34f)-eye.z);
+        arms.tip=transform.InverseTransformPoint(arms.muzzle.position);
+        arms.hand=eye;
         arms.body.SetActive(false);
         ready.Add(loading,arms);
     }
+#if UNITY_5_3_OR_NEWER
+    // The three support fingers of the right hand are rigid relative to the palm
+    // in every authored clip. Keep the trigger finger, thumb and left hand animated.
+    static void FitGrip(Arms arms,int model)
+    {
+        if(model!=6&&model!=9)return;
+        var bones=arms.body.GetComponentsInChildren<Transform>(true);
+        Transform Bone(string name)=>System.Array.Find(bones,t=>t.name==name);
+        var a=Bone("ring_1_R");var b=Bone("ring_2_R");var c=Bone("ring_3_R");
+        if(!a||!b||!c)return;
+        // Derive the flexion axis from the sampled rig, independent of FBX axis conversion.
+        var axis=Vector3.Cross(b.position-a.position,c.position-b.position);
+        if(model==9){
+            a=Bone("middle_1_R");b=Bone("middle_2_R");c=Bone("middle_3_R");
+            if(!a||!b||!c)return;
+            axis=Vector3.Cross(b.position-a.position,c.position-b.position);
+        }
+        if(axis.sqrMagnitude<1e-10f)return;
+        axis.Normalize();
+        void Fit(string finger,float baseAngle,float middle,float tip){
+            void Joint(int n,float degrees){
+                var joint=Bone(finger+"_"+n+"_R");
+                if(!joint)return;
+                var localAxis=joint.parent.InverseTransformDirection(axis);
+                arms.grip.Add((joint,Quaternion.AngleAxis(degrees,localAxis)*joint.localRotation));
+            }
+            Joint(1,baseAngle);Joint(2,middle);Joint(3,tip);
+        }
+        // Offsets in degrees from Idle, fitted against the individual grip surfaces.
+        if(model==6){
+            Fit("middle",76,-49,-48);
+            Fit("ring",-9,3,-39);
+            Fit("pinky",-15,32,20);
+        }else Fit("ring",8,37,30);
+    }
+    // The hand holds the swatter as it was modelled; the forearm turns about the wrist towards the shoulder, so the sleeve never ends in the picture.
+    static readonly Vector3 Shoulder=new Vector3(.30f,-.34f,-.12f);
+    void Reach(Arms arms)
+    {
+        var fore=arms.fore;var palm=arms.palm;
+        fore.localPosition=arms.foreAt;fore.localRotation=arms.foreRest;palm.localPosition=arms.palmAt;palm.localRotation=arms.palmRest;
+        Vector3 wrist=palm.position;var hold=palm.rotation;
+        Vector3 now=(fore.position-wrist).normalized,wanted=(overlay.transform.TransformPoint(Shoulder)-wrist).normalized;
+        var q=Quaternion.RotateTowards(Quaternion.identity,Quaternion.FromToRotation(now,wanted),62);
+        fore.SetPositionAndRotation(wrist+q*(fore.position-wrist),q*fore.rotation);
+        palm.SetPositionAndRotation(wrist,hold);
+    }
+    Material glow;
+    void Backlight()
+    {
+        if(!glow)
+        {
+            if(lit<=0) return;
+            var card=GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Destroy(card.GetComponent<Collider>());
+            card.name="Studio light"; card.layer=ArmsLayer;
+            card.transform.SetParent(overlay.transform,false);
+            card.transform.localPosition=new Vector3(0,.10f,4); card.transform.localScale=new Vector3(6.4f,4.2f,1);
+            glow=card.GetComponent<MeshRenderer>().sharedMaterial=new Material(Resources.Load<Shader>("OrbitSpot"));
+            glow.mainTexture=Resources.Load<Texture2D>("Hud/Spot");
+        }
+        glow.color=new Color(.92f*lit,.70f*lit,.36f*lit);
+    }
+    void LateUpdate()
+    {
+        Backlight();
+        if(equipped<0||stood)return;
+        foreach(var item in ready[equipped].grip)item.joint.localRotation=item.pose;
+        if(equipped==Swatter)Reach(ready[equipped]);
+    }
+#endif
     void Trim(int wanted)
     {
         while(ready.Count>Kept)
@@ -185,7 +312,7 @@ public sealed class Rig : MonoBehaviour
         arms.clips.Stop();
         arms.clips.Play("Idle");
         velocity=recoil=quiet=0;
-        reloading=inspecting=false;
+        reloading=inspecting=false;swing=-1;
         Trim(weapon);
     }
 
@@ -198,6 +325,36 @@ public sealed class Rig : MonoBehaviour
         clips.Stop("GameAction");
         clips.CrossFade("GameAction",.02f);
         clips["GameAction"].time=0;
+    }
+
+    // The fly swatter. The middle of the net goes exactly where Match.Net says, because there it hits.
+    float swing=-1, jolt;
+    public void Swing() { swing=0; jolt=0; quiet=0; inspecting=false; }
+    public void Contact() { jolt=1; }
+    static readonly Vector3 HoldAt=new Vector3(.225f,-.215f,.46f), HoldWay=new Vector3(-.02f,.84f,.44f).normalized,
+        BackWay=new Vector3(.30f,.92f,-.18f).normalized, HitWay=new Vector3(-.10f,.50f,.86f).normalized, NetUp=new Vector3(0,.3f,-1);
+    static Vector3 Net(float part) { Rift.Match.Net(part,out double x,out double y,out double z); return new Vector3((float)x,(float)y,(float)z); }
+    void Wield(Arms arms,float dt,float breath,float force)
+    {
+        const float back=(float)Rift.Match.SwingBack, hit=(float)Rift.Match.SwingHit, end=(float)Rift.Match.SwingEnd;
+        float weight=0, part=0;
+        if(swing>=0)
+        {
+            swing+=dt;
+            if(swing<back) weight=SmoothStep(0,1,swing/back);
+            else if(swing<back+hit) { weight=1; part=(swing-back)/hit; }
+            else { part=1; weight=1-SmoothStep(0,1,(swing-back-hit)/(end-back-hit)); }
+            if(swing>=end) swing=-1;
+        }
+        jolt*=Exp(-16*dt);
+        float length=(arms.tip-arms.hand).magnitude;
+        var rest=HoldAt+HoldWay*length+new Vector3(-inertia.x*.0022f*force,breath*.0035f*force+.03f*roundEnd-.02f*hurt,0);
+        var way=Vector3.Lerp(HoldWay,Vector3.Lerp(BackWay,HitWay,part*part*(3-2*part)),weight).normalized;
+        var net=Vector3.Lerp(rest,Net(part),weight)+new Vector3(0,.012f,-.03f)*jolt*Sin(jolt*9);
+        var turn=Quaternion.LookRotation(way,NetUp)*Quaternion.Euler(jolt*7,0,0);
+        transform.localRotation=turn;
+        transform.localPosition=net-turn*arms.tip;
+        settled=new Vector3(.02f,.012f,-.11f); springVelocity=Vector3.zero;
     }
 
     // The trigger of an empty weapon.
@@ -247,7 +404,7 @@ public sealed class Rig : MonoBehaviour
         draw=stand&&equipped>=0?1:MoveTowards(draw,swapping?0:1,dt/(swapping?Out:In));
         var arms=equipped<0?null:ready[equipped];
         if(stand!=stood) { stood=stand; first=true; if(!stand) draw=0; }
-        if(arms!=null&&arms.gloves.activeSelf==stand) arms.gloves.SetActive(!stand);
+        if(arms!=null&&arms.gloves.activeSelf==stand) { arms.gloves.SetActive(!stand); arms.skin.SetFloat("_Dim",1); }
         if(stand) { if(arms!=null) Stand(arms,dt); return; }
         if(arms!=null)
         {
@@ -288,6 +445,7 @@ public sealed class Rig : MonoBehaviour
         float breath=Sin(time*1.55f)+.25f*Sin(time*3.1f+.6f),drift=Sin(time*.71f);
         pos+=new Vector3(drift*idle*.0016f,breath*idle*.0024f+.024f*roundEnd-.008f*hurt,-breath*idle*.0010f);
         if(charge) pos+=new Vector3(0,0,-.012f);
+        if(arms!=null&&equipped==Swatter) { Wield(arms,dt,breath,force); return; }
         // Only the pose is smoothed. Recoil is an exact spring, so it is equally strong at 30, 60 and 120 FPS.
         settled=first?pos:Vector3.SmoothDamp(settled,pos,ref springVelocity,.032f,3f,dt);
         first=false;
@@ -317,6 +475,8 @@ public sealed class Rig : MonoBehaviour
         clips.CrossFade("Idle",.12f);
     }
 
+    public float lit;                // the light behind the reward
+    public bool closed, middle;      // a weapon that is not opened yet is almost black; the reward stands in the middle and turns around
     // Menu: the weapon alone on the right side, turning slowly.
     void Stand(Arms arms,float dt)
     {
@@ -324,10 +484,12 @@ public sealed class Rig : MonoBehaviour
         foreach(string busy in Busy) arms.clips.Stop(busy);
         arms.clips.Stop("Unequip");
         if(!arms.clips.IsPlaying("Idle")) arms.clips.Play("Idle");
-        var look=Quaternion.Euler(6,-68+16*Sin(turn*.55f),0);
+        arms.skin.SetFloat("_Dim",closed?.10f:middle?1.35f:1);
+        var look=middle?Quaternion.Euler(8,-68+38*turn,0):Quaternion.Euler(6,-68+16*Sin(turn*.55f),0);
+        if(equipped==Swatter) look*=Quaternion.Euler(0,0,78);      // the net shows its face
         float far=Max(.46f,arms.length)*1.16f;
         transform.localRotation=look;
-        transform.localPosition=new Vector3(.47f*far,-.02f*far,far)-look*arms.middle;
+        transform.localPosition=new Vector3(middle?0:.47f*far,(middle?.035f:-.02f)*far,middle?Max(.34f,arms.length)*1.12f:far)-look*arms.middle;
         velocity=recoil=ADS=0;
     }
 
@@ -335,5 +497,8 @@ public sealed class Rig : MonoBehaviour
     {
         foreach(var arms in ready.Values) Destroy(arms.skin);
         if(gloveSkin) Destroy(gloveSkin);
+#if UNITY_5_3_OR_NEWER
+        if(glow) Destroy(glow);
+#endif
     }
 }

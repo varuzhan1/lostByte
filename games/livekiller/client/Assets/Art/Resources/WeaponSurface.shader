@@ -9,6 +9,7 @@ Shader "Arms/Surface"
         [Normal] _BumpMap ("Normal", 2D) = "bump" {}
         _Mask ("Mask", 2D) = "white" {}
         _Exposure ("Exposure", Float) = 1.7
+        _Dim ("Brightness", Float) = 1
     }
     SubShader
     {
@@ -17,7 +18,7 @@ Shader "Arms/Surface"
         #pragma target 3.0
         #pragma surface surf StandardSpecular finalcolor:show noshadow noforwardadd nolightmap nodynlightmap nodirlightmap nofog nometa exclude_path:deferred exclude_path:prepass
         sampler2D _MainTex, _BumpMap, _Mask;
-        half _Exposure;
+        half _Exposure, _Dim;
         struct Input { float2 uv_MainTex; };
         void surf(Input i, inout SurfaceOutputStandardSpecular o)
         {
@@ -35,7 +36,7 @@ Shader "Arms/Surface"
         }
         void show(Input i, SurfaceOutputStandardSpecular o, inout half4 c)
         {
-            half3 light=c.rgb*_Exposure;
+            half3 light=c.rgb*_Exposure*_Dim;
             light=light*(1+light*.12)/(1+light*.42);      // bright spots roll off instead of burning out
             #ifdef UNITY_COLORSPACE_GAMMA
             light=LinearToGammaSpace(light);

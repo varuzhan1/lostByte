@@ -13,7 +13,7 @@ public partial class Arena {
     void Calibrate(bool waves,bool resume=false){
         waveChoice=waves;resuming=resume;settingsPending=false;
         page=Page.Calibration;calibrationStart=Time.unscaledTime;
-        feed.AllowSpatial=motion&&!duel;
+        feed.AllowSpatial=!duel;
         if(consent)feed.StartFeed();
         if(motion&&!duel&&SystemInfo.supportsGyroscope&&!feed.Spatial)Input.gyro.enabled=true;
     }
@@ -21,7 +21,7 @@ public partial class Arena {
         HapticFeedbackController.Prepare();
         lastLive=Time.unscaledTime;
         if(resuming){
-            resuming=false;Center();fitted=false;fitAt=Time.time+.15f;page=Page.Game;Screen.sleepTimeout=SleepTimeout.NeverSleep;
+            resuming=false;Center();learnAt=0;page=Page.Game;Screen.sleepTimeout=SleepTimeout.NeverSleep;
         }else if(duel)page=Page.Network;
         else StartSolo(waveChoice);
     }
@@ -35,7 +35,7 @@ public partial class Arena {
         if(solo!=null)solo.charge=-1;
     }
     void OnDestroy(){
-        Application.lowMemory-=LowMemory;
+        Application.lowMemory-=LowMemory;if(rig)rig.ReleaseView();buzz.Release();
         Rest();
     }
     void CaptureStats(){
@@ -59,7 +59,7 @@ public partial class Arena {
         feed.scanRate=level==0?6:level==1?9:12;
     }
     void Adapt(){
-        if(page==Page.Game&&orientation!=Screen.orientation){orientation=Screen.orientation;Center();}
+        if(page==Page.Game&&orientation!=Screen.orientation){orientation=Screen.orientation;if(!feed.Spatial)Center();}
         if(Time.unscaledTime<adaptAt)return;
         adaptAt=Time.unscaledTime+2;thermal=feed.Thermal;
         if(thermal>=2){relaxAt=Time.unscaledTime+20;ApplyQuality(0);return;}
@@ -75,10 +75,10 @@ public partial class Arena {
         else if(thermal==1&&effective>1)ApplyQuality(1);
     }
     void Swipe(Vector2 delta){
-        yaw=Mathf.Clamp(yaw+delta.x*.12f*sensitivity,-52,52);
-        tilt=Mathf.Clamp(tilt-delta.y*.12f*sensitivity,-34,34);
+        yaw+=delta.x*.12f*sensitivity;
+        tilt=Mathf.Clamp(tilt-delta.y*.12f*sensitivity,-62,62);
     }
-    void Recharge(){if(duel?DuelReload():solo.Reload())sound.player.Reload(weapon);}
+    void Recharge(){if(Melee)return;if(duel?DuelReload():solo.Reload())sound.player.Reload(weapon);}
     float stickTap;
     void Push(Vector2 p){
         var d=new Vector2(p.x-pads.stick.CX,p.y-pads.stick.CY)/(pads.stick.w*.5f);float far=d.magnitude;
@@ -102,8 +102,8 @@ public partial class Arena {
             if(t.phase==TouchPhase.Began){
                 if(pads.pause.Hit(p.x,p.y)){Pause();return false;}
                 if(pads.fire.Hit(p.x,p.y)){if(fireFinger<0)fireFinger=id;}
-                else if(pads.aim.Hit(p.x,p.y))aim=!aim;
-                else if(!duel&&pads.stick.Hit(p.x,p.y)){
+                else if(pads.aim.Hit(p.x,p.y)){if(!Melee)aim=!aim;}
+                else if(!duel&&!feed.Spatial&&pads.stick.Hit(p.x,p.y)){
                     // Two quick taps bring the view back to the middle.
                     if(stickFinger<0){if(Time.unscaledTime-stickTap<.3f){int pressed=fireFinger;Center();fireFinger=pressed;}stickTap=Time.unscaledTime;stickFinger=id;}
                 }
@@ -113,7 +113,7 @@ public partial class Arena {
             }
             if(id==fireFinger)fire=true;
             if(id==stickFinger)Push(p);
-            if(id==lookFinger&&!gyro&&!(motion&&feed.Spatial&&feed.Tracking))Swipe(t.deltaPosition/scale);
+            if(id==lookFinger&&!gyro&&!feed.Spatial)Swipe(t.deltaPosition/scale);
         }
         if(Input.touchCount==0&&stickFinger>=0){stickFinger=-1;stick=Vector2.zero;}
         if(Input.touchCount==0&&fireFinger>=0){fireFinger=-1;held=false;chargeAt=-1;}

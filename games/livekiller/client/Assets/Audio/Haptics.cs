@@ -1,23 +1,36 @@
 using UnityEngine;
 
-public enum Haptic { Light, Heavy, Switch, Reload, Event, Round, Victory, Bite }
+public enum Haptic { Light, Heavy, Switch, Reload, Event, Round, Victory, Bite, Warn, Slap }
 
 // Single taps only: they never merge into one long vibration.
 public sealed class HapticFeedbackController {
     public const float Gap=.07f;
-    static readonly float[] strength={.55f,.95f,.45f,.65f,.75f,.8f,1,1};
-    static readonly int[] style={0,2,0,1,2,1,3,4};      // light, medium, heavy, success, sting
+    static readonly float[] strength={.55f,.95f,.45f,.65f,.75f,.8f,1,1,.40f,.70f};
+    static readonly int[] style={0,2,0,1,2,1,3,4,0,0};      // light, medium, heavy, success, sting
+    // The end of a round over a wound, a wound over a warning, a warning over the shots, the shots over the rest.
+    static readonly int[] rank={1,1,0,0,1,0,4,3,2,1};
     static readonly float[] scale={0,.45f,.75f,1};
     public int level=2;
     public int Count {get;private set;}
-    float next;
+    float next,wound;
+    int holds;
     // A bite is always felt clearly: even the weak setting gives more than half of the full power.
     static readonly float[] sting={0,.6f,.85f,1};
     public static float Power(Haptic kind,int level)=>kind==Haptic.Bite?sting[Mathf.Clamp(level,0,3)]:strength[(int)kind]*scale[Mathf.Clamp(level,0,3)];
     public bool Play(Haptic kind){
-        if(level<=0||Time.unscaledTime<next&&kind!=Haptic.Bite)return false;
-        next=Time.unscaledTime+Gap;Count++;
+        float now=Time.unscaledTime;int own=rank[(int)kind];
+        if(level<=0||now<next&&own<=holds&&kind!=Haptic.Bite)return false;
+        next=now+(kind==Haptic.Bite?.32f:Gap);holds=own;Count++;
         Tap(style[(int)kind],Power(kind,level));
+        return true;
+    }
+    // How hard a wound feels: the last health and big losses are stronger.
+    public static int DamageStyle(int amount,int remaining)=>remaining<=15||amount>=20?2:amount>=10?1:0;
+    public bool Damage(int before,int after){
+        int amount=before-Mathf.Max(0,after);float now=Time.unscaledTime;
+        if(level<=0||amount<=0||now<wound)return false;
+        int style=DamageStyle(amount,after);wound=now+.11f;next=now+.32f;holds=3;Count++;
+        Tap(4+style,Mathf.Min(1,sting[Mathf.Clamp(level,0,3)]*(.85f+.15f*style)));
         return true;
     }
 #if UNITY_IOS && !UNITY_EDITOR

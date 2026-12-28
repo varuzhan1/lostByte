@@ -3,7 +3,7 @@ using System;
 // Original synthesized handling sounds: magazines, latches, cloth. Shots are recordings, see GameAudio.cs; a synthesized shot stands in for a missing file.
 // Catalog indices match Emitter.Defaults and LK-W01..10. All times in seconds.
 public static class EquipmentSound {
-    public const int Rate=24000, Count=10, Variants=3;
+    public const int Rate=24000, Count=11, Variants=3, Swatter=10;
     public const float ReloadTime=1.6f;      // the same as reloadSeconds in Balance.json
     public enum Cue { Fire, Reload, Complete, Empty, Equip, Unequip, Switch, Inspect, Mechanical, Material }
     struct Voice {
@@ -23,7 +23,8 @@ public static class EquipmentSound {
         new Voice(.50,104,.76,.45,1670,.081,2,.013), // W07 wide low end
         new Voice(.34,157,.56,.27,1060,.049,3,.004), // W08 boxy polymer
         new Voice(.71, 94,.71,.64, 930,.218,5,.026), // W09 diffuse onset, pump
-        new Voice(.94, 80,.99,.75,2190,.332,2,.019)  // W10 sharp attack, long trail
+        new Voice(.94, 80,.99,.75,2190,.332,2,.019), // W10 sharp attack, long trail
+        new Voice(.30,140,.40,.40,1480,.030,2,.006)  // W00 the fly swatter: thin plastic and air
     };
     const double Step=2*Math.PI/Rate;
     static readonly double[] length={0,1.50,.18,.11,.25,.20,.30,.52,.17,.21};
@@ -65,6 +66,16 @@ public static class EquipmentSound {
         if(id==8||id==9){
             Strike(data,rng,v.cycle+.045,v.metal,.78,.045,.93);
             Strike(data,rng,v.cycle+.17,v.metal*.81,.43,.015);
+        }
+    }
+    // Air through the holes of the net: a short band of noise that rises and falls with the speed of the hand.
+    static void Whoosh(float[] data,Random rng,int variation){
+        double a=0,b=0,c=0,phase=0;
+        for(int i=0;i<data.Length;i++){
+            double t=i/(double)data.Length,n=rng.NextDouble()*2-1,speed=Math.Exp(-Math.Pow((t-.52)*(4.6+.4*variation),2));
+            double cut=.05+.38*speed;a+=(n-a)*cut;b+=(a-b)*cut;c+=(b-c)*.03;
+            phase+=Step*(170+260*speed+20*variation);
+            data[i]=(float)(((b-c)*3.4+.10*Math.Sin(phase)*speed)*speed*1.3);
         }
     }
     static void Mechanism(float[] data,Voice v,Random rng,Cue cue){
@@ -110,7 +121,8 @@ public static class EquipmentSound {
         Voice v=profiles[id];
         var rng=new Random(707+id*811+(int)cue*19+variation);
         var data=new float[(int)(Rate*(cue==Cue.Fire?v.duration:length[(int)cue]))];
-        if(cue==Cue.Fire)Blast(data,v,rng,id);
+        if(id==Swatter&&cue==Cue.Fire)Whoosh(data,rng,variation);
+        else if(cue==Cue.Fire)Blast(data,v,rng,id);
         else Mechanism(data,v,rng,cue);
         float peak=.00001f;
         for(int i=0;i<data.Length;i++){

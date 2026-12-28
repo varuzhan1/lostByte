@@ -5,14 +5,15 @@ using Rift;
 [RequireComponent(typeof(Camera),typeof(AudioListener))]
 public partial class Arena:MonoBehaviour {
     public GameConfig config;
-    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Gear, Options, Controls, Privacy, Credits, Profile, Diagnostics, Network, Lobby, Game, Pause, Result }
+    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Gear, Options, Controls, Privacy, Credits, Profile, Diagnostics, Sound, Audition, Network, Lobby, Game, Pause, Result }
     Page page;
     Camera view;
     Texture2D launchIcon;
     Feed feed;
     Rig rig;
     Link net;
-    Foley sound;
+    GameAudioManager sound;
+    Hall hall;
     Light key;
     Match solo;
     Snapshot snap {get{return net.state;}}
@@ -35,13 +36,17 @@ public partial class Arena:MonoBehaviour {
         view=GetComponent<Camera>();view.fieldOfView=60;view.nearClipPlane=.02f;
         view.clearFlags=CameraClearFlags.SolidColor;
         feed=gameObject.AddComponent<Feed>();net=gameObject.AddComponent<Link>();
-        sound=gameObject.AddComponent<Foley>();
+        sound=gameObject.AddComponent<GameAudioManager>();
         key=new GameObject("Aurora").AddComponent<Light>();key.type=LightType.Directional;
         key.transform.rotation=Quaternion.Euler(48,-32,0);
         RenderSettings.ambientLight=new Color(.24f,.27f,.32f);
-        rig=Rig.Make(transform);
+        rig=Rig.Make(transform);hall=Hall.Make();
         for(int i=0;i<5;i++)pool[i]=new Stack<GameObject>();
-        LoadOptions();view.backgroundColor=colors[0];
+        LoadOptions();view.backgroundColor=new Color(.42f,.45f,.48f);
+#if LK_PREVIEW
+        Preview();
+#endif
+        useGUILayout=false;      // only fixed rectangles: no layout pass and no garbage from it
         boot=Time.unscaledTime;Input.multiTouchEnabled=true;
         Application.lowMemory+=LowMemory;
     }
@@ -62,7 +67,7 @@ public partial class Arena:MonoBehaviour {
             var angles=(feed.Spatial?feed.Attitude:neutral*Sensor()).eulerAngles;
             yaw=Mathf.Clamp(Mathf.DeltaAngle(0,angles.y),-52,52);
             tilt=Mathf.Clamp(Mathf.DeltaAngle(0,angles.x),-34,34);
-        }else if(!duel&&!Application.isMobilePlatform&&Input.touchCount==0){
+        }else if((!duel||feed.Simulated)&&!Application.isMobilePlatform&&Input.touchCount==0){
             Vector2 p=Input.mousePosition;
             if(Input.GetMouseButtonDown(0)){dragging=Virtual(p).y>80&&Virtual(p).y<340;lastPointer=p;}
             if(!Input.GetMouseButton(0))dragging=false;
@@ -97,7 +102,7 @@ public partial class Arena:MonoBehaviour {
             tr.localScale=Vector3.one*(float)u.size*Mathf.Min(1,u.age/35f);
             if(u.stage==Stage.Warn)lastAttack[u]=u.next;
             if(lastAttack.TryGetValue(u,out int attack)&&u.age>=attack){
-                lastAttack.Remove(u);Forge.Shot(tr.position,transform.forward*.48f,true,Effects,false);Sfx(7,tr.position.x/5);
+                lastAttack.Remove(u);Forge.Shot(tr.position,transform.forward*.48f,true,Effects,false);sound.Play(Fx.Drone,tr.position);
             }
         }
     }
@@ -123,16 +128,22 @@ public partial class Arena:MonoBehaviour {
     }
     void StartRound(){
         previousHp=hp=100;energy=100;previousHits=shots=hits=score=result=0;
-        aim=held=newBest=false;chargeAt=-1;readyAt=dryAt=healAt=0;lastSecond=-1;Center();page=Page.Game;Sfx(11);
+        aim=held=newBest=false;chargeAt=-1;readyAt=dryAt=healAt=0;lastSecond=-1;Center();page=Page.Game;
+        if(!duel){Sfx(Fx.Go);Feel(Haptic.Round);}
         Screen.sleepTimeout=SleepTimeout.NeverSleep;
     }
     void ExitGame(){
-        net.Leave();feed.Opponent=0;feed.StopFeed();duel=false;round=-1;
+        sound.player.Stop();sound.opponent.Stop();rig.Interrupt();
+        net.Leave();feed.Opponent=0;
+#if LK_PREVIEW
+        ForgetTag();if(rival)Destroy(rival.gameObject);
+#endif
+        feed.StopFeed();duel=false;round=-1;
         ClearUnits();solo=null;Rest();page=Page.Home;result=0;held=aim=false;chargeAt=-1;
         transform.rotation=Quaternion.identity;velocity=Vector2.zero;
     }
     void Finish(int outcome){
-        result=outcome;page=Page.Result;Sfx(result<0?9:8);Rest();
+        result=outcome;page=Page.Result;Sfx(result>0?Fx.Victory:result<0?Fx.Defeat:Fx.Draw);Feel(result>0?Haptic.Victory:Haptic.Event);Rest();
         if(!duel)feed.StopFeed();
         PlayerPrefs.SetInt("matches",PlayerPrefs.GetInt("matches")+1);
         PlayerPrefs.SetInt("points",PlayerPrefs.GetInt("points")+score);
@@ -142,49 +153,38 @@ public partial class Arena:MonoBehaviour {
         PlayerPrefs.SetInt("hits",PlayerPrefs.GetInt("hits")+hits);
         PlayerPrefs.SetInt("shots",PlayerPrefs.GetInt("shots")+shots);PlayerPrefs.Save();
     }
-    void Sync(){
-        if(snap==null||page==Page.CameraIssue||page==Page.Calibration)return;
-        feed.Opponent=3-snap.me;
-        if(page==Page.Network)page=Page.Lobby;
-        if(snap.phase=="COUNTDOWN"||snap.phase=="LOBBY"){
-            page=Page.Lobby;
-            if(snap.phase=="COUNTDOWN"&&snap.ms/1000!=lastSecond){lastSecond=snap.ms/1000;Sfx(10);}
-            return;
-        }
-        if(snap.round!=round){round=snap.round;StartRound();}
-        hp=snap.hp;energy=snap.energy;shots=snap.shots;hits=snap.hits;score=snap.score;seconds=snap.ms*.001f;
-        if(snap.phase=="END"&&page!=Page.Result)Finish(snap.winner==0?0:snap.winner==snap.me?1:-1);
-    }
     void Trigger(){
         var gun=config.weapons[weapon];
-        if(Time.time<readyAt||!duel&&solo.recharge>0)return;
-        if(energy<gun.cost){dryAt=Time.time+.8f;readyAt=Time.time+.25f;Sfx(13);return;}
+        if(Time.time<readyAt||Reloading||duel&&!Fighting)return;
+        if(energy<gun.cost){dryAt=Time.time+.8f;readyAt=Time.time+.25f;rig.Dry();sound.player.Play(weapon,EquipmentSound.Cue.Empty);return;}
         if(gun.mode==FireMode.Hold&&(chargeAt<0||Time.time-chargeAt<.62f||Time.time-chargeAt>3.9f))return;
         Unit target=Sight();
         if(duel){
             if(!net.Online||!feed.Live||!feed.Calibrated)return;
-            net.Send("fire",System.Array.IndexOf(Emitter.Duel,weapon),feed.Locked?feed.Opponent:0);
+            net.Send("fire",weapon,feed.Locked?feed.Opponent:0);
         }else if(!solo.Fire(target))return;
-        readyAt=Time.time+gun.cooldown/120f;
-        endpoint=target==null?view.ViewportPointToRay(new Vector3(.5f,.5f,0)).GetPoint(9):actors[target].transform.position;
+        readyAt=Time.time+gun.cooldown/120f+(duel?Slack:0);
+        endpoint=duel&&feed.Visible?RivalPlace(true):target==null?view.ViewportPointToRay(new Vector3(.5f,.5f,0)).GetPoint(9):actors[target].transform.position;
         registered=duel?feed.Locked:solo.hits>previousHits;
         Pulse();
         if(gun.mode==FireMode.Burst){bursts=2;Invoke(nameof(Echo),.075f);}
     }
     void Echo(){if(page!=Page.Game||config.weapons[weapon].mode!=FireMode.Burst)return;Pulse();if(--bursts>0)Invoke(nameof(Echo),.075f);}
     void Pulse(){
-        rig.Fire();sound.Gun(weapon,volume);Forge.Shot(rig.muzzle.position,endpoint,false,Effects,registered);
+        rig.Fire();sound.player.Fire(weapon);Feel(weapon==1||weapon>=6?Haptic.Heavy:Haptic.Light);Forge.Shot(rig.muzzle.position,endpoint,false,Effects,registered);
     }
     void Next(){
-        weapon=duel?Emitter.Duel[(System.Array.IndexOf(Emitter.Duel,weapon)+1)%Emitter.Duel.Length]:(weapon+1)%config.weapons.Length;chargeAt=-1;held=false;
-        if(solo!=null){solo.weapon=weapon;solo.charge=-1;}Sfx(11);
+        if(Reloading&&duel)return;
+        weapon=(weapon+1)%config.weapons.Length;chargeAt=-1;held=false;CancelInvoke(nameof(Echo));
+        if(solo!=null){solo.weapon=weapon;solo.charge=-1;}
+        sound.Prepare(weapon);sound.player.Switch(weapon);Feel(Haptic.Switch);
     }
     void Pause(){
-        CaptureStats();page=Page.Pause;Rest();
+        CaptureStats();page=Page.Pause;Rest();sound.player.Stop();rig.Interrupt();
         if(!duel)feed.StopFeed();
     }
     void OnApplicationFocus(bool focused){
-        if(!focused&&page==Page.Game)Pause();
+        if(!focused&&page==Page.Game&&!feed.Simulated)Pause();
         if(focused&&settingsPending){settingsPending=false;Calibrate(waveChoice,resuming);}
     }
     void OnApplicationPause(bool paused){
@@ -203,8 +203,9 @@ public partial class Arena:MonoBehaviour {
             if(launchIcon)Resources.UnloadAsset(launchIcon);
             launchIcon=null;
         }
-        if(duel){if(System.Array.IndexOf(Emitter.Duel,weapon)<0)weapon=0;Sync();}
-        if(duel&&page==Page.Game&&net.error!=null)Pause();
+        if(duel){Mend();Sync();}
+        if(duel&&page==Page.Game&&Lost)Pause();
+        Audition();
         if(page==Page.Game&&consent){
             if(feed.Live)lastLive=Time.unscaledTime;
             else if(Time.unscaledTime-lastLive>2){
@@ -219,8 +220,8 @@ public partial class Arena:MonoBehaviour {
         if(playing&&(!duel||net.Online&&feed.Live)){
             Look();
             var mode=config.weapons[weapon].mode;
-            if(fire&&!held&&mode==FireMode.Hold&&energy>=config.weapons[weapon].cost&&Time.time>=readyAt){
-                if(duel||solo.Begin()){chargeAt=Time.time;if(duel)net.Send("charge",1);}
+            if(fire&&!held&&mode==FireMode.Hold&&!Reloading&&(!duel||Fighting)&&energy>=config.weapons[weapon].cost&&Time.time>=readyAt){
+                if(duel||solo.Begin()){chargeAt=Time.time;if(duel)net.Send("charge",weapon);}
             }
             if(mode==FireMode.Hold?held&&!fire:fire&&(!held||mode==FireMode.Auto))Trigger();
             if(!fire)chargeAt=-1;held=fire;
@@ -230,17 +231,24 @@ public partial class Arena:MonoBehaviour {
                 seconds=solo.survival?solo.tick/120f:60-solo.tick/120f;
                 if(solo.done)Finish(solo.outcome);
             }
-            if(hp<previousHp){hitAt=Time.time+.25f;Sfx(6);Buzz(true);}
-            if(hits>previousHits){flashAt=Time.time+.17f;Sfx(5);Buzz(false);}
-            if(hp>previousHp)healAt=Time.time+1.6f;
+            if(hp<previousHp){hitAt=Time.time+.25f;Sfx(Fx.Hurt);Feel(Haptic.Heavy);}
+            if(hits>previousHits){flashAt=Time.time+.17f;Sfx(Fx.Hit);Feel(Haptic.Event);}
+            if(hp>previousHp&&!duel){healAt=Time.time+1.6f;Sfx(Fx.Heal);}
+            if(wasReloading&&!Reloading)Feel(Haptic.Reload);
+            wasReloading=Reloading;
+            // Hands do not freeze: a quiet player looks at the weapon.
+            if(!duel&&rig.Quiet>14&&rig.Inspect())sound.player.Play(weapon,EquipmentSound.Cue.Inspect);
             previousHp=hp;previousHits=hits;
         }
         bool stand=page==Page.Gear||page==Page.Home,show=page==Page.Game||page==Page.Result||stand;
         rig.gameObject.SetActive(show);
-        if(show)rig.Pose(weapon,aim&&playing,chargeAt>=0,solo!=null&&solo.recharge>0,stand,fx,velocity,Mathf.Clamp01((hitAt-Time.time)*4),result);
+        if(show)rig.Pose(weapon,aim&&playing,chargeAt>=0,Reloading,stand,fx,velocity,Mathf.Clamp01((hitAt-Time.time)*4),result);
         key.intensity=Mathf.Lerp(key.intensity,feed.Live ? .6f+feed.Light:1.1f,Time.deltaTime*3);
-        sound.Bed(playing,volume*.55f);
+        sound.Bed(playing);
+        // The real picture of the camera is never covered: the hall exists only without it.
+        hall.Show(!feed.Live||feed.Simulated,page==Page.Game||page==Page.Result?1:.62f);
         if(page==Page.Game&&config.diagnostics&&Time.unscaledTime>=sampleAt){CaptureStats();sampleAt=Time.unscaledTime+.75f;}
     }
-    void Sfx(int index,float pan=0){sound.Play(index,index==0?uiVolume:volume,pan);}
+    bool wasReloading;
+    void Sfx(Fx fx)=>sound.Play(fx);
 }

@@ -87,7 +87,6 @@ class CoreTest {
         Check(a.done&&a.outcome==1,"weapon "+a.guns[g].title);fast=Math.Min(fast,a.tick);slow=Math.Max(slow,a.tick);
     }
     Check(slow/fast<1.5,"weapon balance "+slow/fast);
-    foreach(int d in Emitter.Duel)Check(d<Emitter.Defaults().Length,"duel weapon");
     t.weapon=0;
     while(!t.done){t.Update(.1);if(t.units.Count>0&&t.units[0].stage==Stage.Patrol)t.Fire(t.units[0]);}
     Check(t.outcome==1&&t.best>=10,"training");

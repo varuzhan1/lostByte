@@ -42,7 +42,7 @@ public partial class Arena {
         stats=string.Format("{0:F1} FPS     {1:F1} ms     {2} MB (managed)\nCamera   {3}     AR   {4}\nCV   {5}     Backend   {6}     Thermal   {7}/3",
             1f/Mathf.Max(.0001f,average),average*1000,System.GC.GetTotalMemory(false)/1048576,
             feed.Live?"ON":"OFF",feed.Spatial?(feed.Tracking?"TRACKING":"LIMITED"):"OFF",
-            feed.Opponent==0?"OFF":feed.Visible?"TAG":"SCAN",net.Online?"ONLINE":"OFFLINE",thermal);
+            feed.Opponent==0?"OFF":feed.Visible?"TAG":"SCAN",net.Online?"ONLINE":"OFFLINE",thermal)+"\n"+T("Voices   ","Голоса   ")+sound.Voices+"/"+AudioSourcePool.Size;
     }
     void LowMemory(){
         relaxAt=Time.unscaledTime+60;
@@ -77,18 +77,8 @@ public partial class Arena {
         yaw=Mathf.Clamp(yaw+delta.x*.12f*sensitivity,-52,52);
         tilt=Mathf.Clamp(tilt-delta.y*.12f*sensitivity,-34,34);
     }
-#if UNITY_IOS && !UNITY_EDITOR
-    [System.Runtime.InteropServices.DllImport("__Internal")] static extern void LKImpact(int strong);
-    void Buzz(bool strong){if(haptic)LKImpact(strong?1:0);}
-#else
-    void Buzz(bool strong){
-#if UNITY_IOS||UNITY_ANDROID
-        if(haptic&&strong&&Application.isMobilePlatform)Handheld.Vibrate();
-#endif
-    }
-#endif
-    void Recharge(){if(solo.Reload())Sfx(4);}
-    void Shield(){if(solo.Shield())Sfx(7);}
+    void Recharge(){if(duel?DuelReload():solo.Reload())sound.player.Reload(weapon);}
+    void Shield(){if(solo.Shield()){Sfx(Fx.Shield);Feel(Haptic.Event);}}
     bool ControlsInput(){
         bool fire=false;
         for(int i=0;i<Input.touchCount;i++){
@@ -109,7 +99,7 @@ public partial class Arena {
                 else if(pads.aim.Hit(p.x,p.y))aim=!aim;
                 else if(!duel&&pads.center.Hit(p.x,p.y))Center();
                 else if(pads.swap.Hit(p.x,p.y))Next();
-                else if(!duel&&pads.reload.Hit(p.x,p.y))Recharge();
+                else if(pads.reload.Hit(p.x,p.y))Recharge();
                 else if(!duel&&solo.survival&&pads.shield.Hit(p.x,p.y))Shield();
                 else if(!duel&&lookFinger<0)lookFinger=id;
             }

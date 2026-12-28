@@ -12,7 +12,7 @@ public partial class Arena {
     // Safe area of a 6.9" iPhone in landscape: 62 pt at the sides, 21 pt below.
     static Rect SafeArea=>new Rect(Screen.width*186f/2868,Screen.height*63f/1320,Screen.width*2496f/2868,Screen.height*1257f/1320);
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    static void Shots(){var a=FindFirstObjectByType<Arena>();a.StartCoroutine(a.Shoot());}
+    static void Shots(){if(Array.IndexOf(Environment.GetCommandLineArgs(),"-shots")<0)return;var a=FindFirstObjectByType<Arena>();a.StartCoroutine(a.Shoot());}
     string folder,lang;
     readonly Dictionary<string,int> taken=new Dictionary<string,int>();
     IEnumerator Shoot(){

@@ -4,9 +4,9 @@ public partial class Arena {
     readonly Color[] colors=new Color[6];
     Color ink=>colors[0]; Color panel=>colors[1]; Color cyan=>colors[2]; Color violet=>colors[3]; Color orange=>colors[4]; Color white=>colors[5];
     GUIStyle text,field;
-    float scale,volume,uiVolume,opacity,fx,inset;
+    float scale,opacity,fx,inset;
     Vector2 origin;
-    bool ru,left,haptic,motion,contrast;
+    bool ru,left,motion,contrast;
     int quality;
     string host="",code="";
     int policyPage;
@@ -15,9 +15,8 @@ public partial class Arena {
     string T(string en,string other)=>ru?other:en;
     void LoadOptions(){
         ru=PlayerPrefs.GetInt("ru",Application.systemLanguage==SystemLanguage.Russian?1:0)==1;
-        left=PlayerPrefs.GetInt("left")==1;haptic=PlayerPrefs.GetInt("buzz",1)==1;
+        left=PlayerPrefs.GetInt("left")==1;haptics.level=Mathf.Clamp(PlayerPrefs.GetInt("haptics",PlayerPrefs.GetInt("buzz",1)==0?0:2),0,3);
         contrast=PlayerPrefs.GetInt("contrast")==1;motion=PlayerPrefs.GetInt("motion",1)==1;
-        volume=PlayerPrefs.GetFloat("sound",.7f);uiVolume=PlayerPrefs.GetFloat("ui",.5f);
         opacity=PlayerPrefs.GetFloat("opacity",.9f);fx=PlayerPrefs.GetFloat("fx",.65f);
         inset=Mathf.Clamp(PlayerPrefs.GetFloat("inset",0),0,70);
         lift=Mathf.Clamp(PlayerPrefs.GetFloat("lift",6),0,35);
@@ -36,9 +35,9 @@ public partial class Arena {
     }
     void Save(){
         PlayerPrefs.SetInt("ru",ru?1:0);PlayerPrefs.SetInt("left",left?1:0);
-        PlayerPrefs.SetInt("buzz",haptic?1:0);PlayerPrefs.SetInt("motion",motion?1:0);
+        PlayerPrefs.SetInt("haptics",haptics.level);PlayerPrefs.SetInt("motion",motion?1:0);
         PlayerPrefs.SetInt("contrast",contrast?1:0);PlayerPrefs.SetInt("quality",quality);
-        PlayerPrefs.SetFloat("sound",volume);PlayerPrefs.SetFloat("ui",uiVolume);
+        SoundSettings.Save();
         PlayerPrefs.SetFloat("opacity",opacity);PlayerPrefs.SetFloat("fx",fx);
         PlayerPrefs.SetFloat("lift",lift);PlayerPrefs.SetFloat("size",size);
         PlayerPrefs.SetFloat("sensitivity",sensitivity);PlayerPrefs.SetInt("gun",weapon);
@@ -56,6 +55,16 @@ public partial class Arena {
     }
     Vector2 Virtual(Vector2 p)=> (new Vector2(p.x,Screen.height-p.y)-origin)/scale;
     Rect BoundsOf(TouchLayout.Pad pad)=>new Rect(pad.x,pad.y,pad.w,pad.h);
+    // Numbers on the screen of a fight: every text is made once, not in every frame.
+    readonly System.Collections.Generic.Dictionary<(string,int,string),string> said=new System.Collections.Generic.Dictionary<(string,int,string),string>();
+    static readonly string OfWaves="/"+Match.Waves;
+    string Say(int n,string after="")=>Say("",n,after);
+    string Say(string before,int n,string after=""){
+        var key=(before,n,after);
+        if(said.TryGetValue(key,out var s))return s;
+        if(said.Count>4000)said.Clear();
+        return said[key]=before+n+after;
+    }
     void Box(Rect r,Color c,float alpha=1){
         GUI.color=new Color(c.r,c.g,c.b,alpha);GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=Color.white;
     }
@@ -71,7 +80,7 @@ public partial class Arena {
         Label(r,s,18,hot?ink:white,true);
         if(page==Page.Game&&(Application.isMobilePlatform||Input.touchCount>0))return false;
         if(!GUI.Button(r,GUIContent.none,GUIStyle.none))return false;
-        Sfx(0);return true;
+        Sfx(Fx.Click);return true;
     }
     bool Row(int index,string s,bool hot=false)=>Btn(new Rect(50,149+index*59,330,50),s,hot);
     void Header(string title){
@@ -88,10 +97,10 @@ public partial class Arena {
         GUI.matrix=Matrix4x4.TRS(origin,Quaternion.identity,Vector3.one*scale);
         if(page!=Page.Game)Box(new Rect(-2000,-1000,5000,3000),ink,page==Page.Lobby||page==Page.Calibration ? .43f:page==Page.Home||page==Page.Gear ? .22f:.87f);
         if(page==Page.Game){Hud();return;}
-        if(duel&&net.error!=null){
+        if(duel&&Lost){
             Header(T("Connection failed","Ошибка связи"));
             Label(new Rect(50,140,800,66),T("Check the room code and network, or return to solo play.","Проверь код комнаты и сеть или вернись в одиночный режим."),22,orange);
-            if(snap!=null&&Row(1,T("Reconnect","Подключиться снова"),true))net.Reconnect();
+            if(snap!=null&&net.error!="CLOSED"&&Row(1,T("Reconnect","Подключиться снова"),true)){retries=0;net.Reconnect();}
             if(snap==null&&Row(1,T("Try again","Повторить"),true))net.error=null;
             Back();return;
         }
@@ -132,7 +141,7 @@ public partial class Arena {
             if(Row(0,T("01     Training","01     Тренировка"),true))Calibrate(false);
             if(Row(1,T("02     Drone survival","02     Атака дронов")))Calibrate(true);
             if(config.duel){
-                if(Row(2,T("03     Duel","03     Дуэль"))){if(!consent)page=Page.Permissions;else{duel=true;Calibrate(false);}}
+                if(Row(2,T("03     Duel","03     Дуэль")))OpenDuel();
             }else if(Row(2,T("Controls","Управление")))page=Page.Controls;
             if(Row(3,config.weapons[weapon].title))page=Page.Gear;
             if(Btn(new Rect(50,385,158,48),T("Profile","Профиль")))page=Page.Profile;
@@ -151,10 +160,13 @@ public partial class Arena {
         case Page.Diagnostics:
             Header(T("Session diagnostics","Диагностика сессии"));
             Label(new Rect(50,139,840,70),Application.version+" ("+config.build+")   /   "+SystemInfo.deviceModel+"\n"+SystemInfo.operatingSystem,21,white);
-            Label(new Rect(50,220,840,120),stats,21,cyan);
-            if(Row(4,T("Refresh now","Обновить сейчас")))CaptureStats();
+            Label(new Rect(50,212,840,150),stats,21,cyan);
+            if(Btn(new Rect(50,398,250,49),T("Refresh now","Обновить")))CaptureStats();
+            if(Btn(new Rect(310,398,330,49),T("Audio preview","Прослушивание"))){tried=weapon;sound.Prepare(tried);page=Page.Audition;}
             Back();break;
         case Page.Options: Options();break;
+        case Page.Sound: SoundPage();break;
+        case Page.Audition: AuditionPage();break;
         case Page.Privacy:
             Header(T("Privacy policy","Конфиденциальность"));
             if(policyPages.Count==0||ru!=policyRU)LoadPolicy();
@@ -168,32 +180,15 @@ public partial class Arena {
             Header(T("Controls","Управление"));
             if(Row(0,T("Left-handed","Левая рука")+(left?"  +":"  -")))left=!left;
             if(Row(1,motion?T("Motion","Поворот телефона"):T("Swipe","Свайп")))motion=!motion;
-            if(Row(2,T("Haptics","Вибрация")+(haptic?"  +":"  -")))haptic=!haptic;
+            if(Row(2,T("Vibration:  ","Вибрация:  ")+Strength)){haptics.level=(haptics.level+1)%4;Feel(Haptic.Heavy);}
             sensitivity=Slide(T("Swipe sensitivity","Чувствительность"),sensitivity,0,.4f,2.2f);
             size=Slide(T("Button size","Размер кнопок"),size,1,.95f,1.22f);
             inset=Slide(T("Side margin","Отступ по бокам"),inset,2,0,70);
             lift=Slide(T("Raise buttons","Высота кнопок"),lift,3,0,35);
             opacity=Slide(T("Opacity","Непрозрачность"),opacity,4,.5f);
             if(Row(4,T("Save","Сохранить"),true)){Save();page=Page.Home;}break;
-        case Page.Network:
-            Header(T("Duel","Дуэль"));
-            if(Local){
-                Label(new Rect(50,143,400,30),T("Server IPv4","IPv4 сервера"),18,cyan);
-                host=GUI.TextField(new Rect(50,177,330,51),host,15,field);
-            }
-            code=GUI.TextField(new Rect(50,239,330,51),code,6,field);
-            Label(new Rect(395,232,488,65),T("6 digits to join • blank to create","6 цифр для входа • пусто для создания"),18,white);
-            if(feed.Live&&!net.busy){
-                if(Row(3,code==""?T("Create room","Создать комнату"):T("Join room","Войти"),true))net.Join(host.Trim(),code);
-            }else Label(new Rect(50,317,600,60),feed.Denied?T("Camera unavailable","Камера недоступна"):net.busy?"LAN ...":T("Waiting for camera","Ожидание камеры"),21,orange);
-            Label(new Rect(50,390,650,52),T("Use tags 1 and 2 on stands.","Используй метки 1 и 2 на подставках."),17,white);Back();break;
-        case Page.Lobby:
-            Header(T("Room   ","Комната   ")+snap.code+"     "+snap.players+"/2");
-            Label(new Rect(50,144,850,70),T("Your tag  ","Твоя метка  ")+snap.me+T("    /    Frame the other tag  ","    /    Покажи камере метку  ")+feed.Opponent,23,white);
-            Label(new Rect(50,212,840,60),(feed.Calibrated?"OK":"...")+"    /    P"+feed.Opponent+(snap.enemyReady?"  READY":snap.enemyOnline?"  ONLINE":"  ..."),21,cyan);
-            if(snap.phase=="COUNTDOWN")Label(new Rect(0,240,960,130),Mathf.CeilToInt(snap.ms*.001f).ToString(),75,white,true);
-            else if(net.Online&&feed.Live&&feed.Calibrated&&snap.players==2&&!snap.ready&&Row(3,T("Ready","Готов"),true))net.Send("ready");
-            Back();break;
+        case Page.Network: NetworkPage();break;
+        case Page.Lobby: LobbyPage();break;
         case Page.Pause:
             Header(T("Paused","Пауза"));
             if(duel)Label(new Rect(405,140,475,90),T("The duel clock keeps running","Время дуэли продолжает идти"),20,orange);
@@ -203,12 +198,11 @@ public partial class Arena {
             }
             if(Row(1,T("Leave match","Выйти из матча")))ExitGame();break;
         case Page.Result:
+            if(duel){DuelResult();break;}
             Header(result>0?T("Victory","Победа"):result<0?T("Defeat","Поражение"):T("Draw","Ничья"));
             if(newBest)Label(new Rect(560,150,350,40),T("New record!","Новый рекорд!"),26,orange);
-            Label(new Rect(50,150,680,142),T("Score   ","Очки   ")+score+T("\nHits   ","\nПопадания   ")+hits+" / "+shots+"    "+(100*hits/Mathf.Max(shots,1))+"%"+(duel?T("\nRival   ","\nСоперник   ")+snap.enemyScore:T("\nBest streak   ","\nЛучшая серия   ")+solo.best),26,white);
-            if(Row(3,duel&&snap.ready?T("Waiting","Ожидание"):T("Rematch","Ещё раз"),true)){
-                if(!duel){ClearUnits();Calibrate(solo.survival);}else if(!snap.ready)net.Send("ready");
-            }
+            Label(new Rect(50,150,680,142),T("Score   ","Очки   ")+score+T("\nHits   ","\nПопадания   ")+hits+" / "+shots+"    "+(100*hits/Mathf.Max(shots,1))+"%"+T("\nBest streak   ","\nЛучшая серия   ")+solo.best,26,white);
+            if(Row(3,T("Rematch","Ещё раз"),true)){ClearUnits();Calibrate(solo.survival);}
             if(Row(4,T("Main menu","Главное меню")))ExitGame();break;
         }
     }
@@ -261,8 +255,9 @@ public partial class Arena {
         if(Row(2,quality==0?T("Performance","Скорость"):quality==1?T("Balanced","Баланс"):quality==2?T("Quality","Качество"):T("Automatic","Автоматически")))quality=(quality+1)%4;
         if(Row(3,T("Privacy policy","Конфиденциальность")))page=Page.Privacy;
         if(Row(4,T("3D model authors","Авторы 3D-моделей")))page=Page.Credits;
-        volume=Slide(T("Sound","Звук"),volume,0);uiVolume=Slide(T("Menu","Меню"),uiVolume,1);
-        fx=Slide(T("Flashes","Вспышки"),fx,2);
+        SoundSettings.Set(Bus.Master,Slide(T("Sound","Звук"),SoundSettings.Get(Bus.Master),0));
+        fx=Slide(T("Flashes","Вспышки"),fx,1);
+        if(Btn(new Rect(456,267,456,50),T("Sound and haptics","Звук и вибрация"))){Save();page=Page.Sound;}
         if(Btn(new Rect(456,398,192,49),T("Camera","Камера"))){Save();page=Page.Permissions;}
         if(Btn(new Rect(745,398,167,49),T("Save","Сохранить"),true)){Save();page=Page.Home;}
     }
@@ -275,12 +270,27 @@ public partial class Arena {
     }
     void Meter(float y,string name,int value,float part,Color c){
         Label(new Rect(33,y,150,24),name,15,white);
-        Label(new Rect(214,y,64,24),value.ToString(),17,white);
+        Label(new Rect(214,y,64,24),Say(value),17,white);
         Box(new Rect(33,y+24,238,5),white,.18f);Box(new Rect(33,y+24,238*Mathf.Clamp01(part),5),c);
+    }
+    void SoloHud(){
+        Box(new Rect(20,15,264,72),ink,.72f);
+        Meter(18,T("HEALTH","ЗДОРОВЬЕ"),hp,hp/100f,hp<=30?orange:cyan);
+        Meter(51,T("ENERGY","ЭНЕРГИЯ"),(int)energy,energy/100f,violet);
+        Box(new Rect(330,15,300,54),ink,.72f);
+        Label(new Rect(330,15,100,54),!solo.survival?Say(Mathf.CeilToInt(seconds),T(" s"," с")):Say(T("Wave ","Волна "),solo.wave,OfWaves),!solo.survival?24:18,white,true);
+        Label(new Rect(430,15,100,54),Say(score),24,cyan,true);
+        Label(new Rect(530,15,100,54),solo.survival?Say("x",Mathf.Clamp(solo.combo,1,5)):Say(hits,"/10"),20,white,true);
+        foreach(var u in solo.units)if(u.kind==4){
+            Label(new Rect(330,72,300,22),u.stage==Stage.Shield?T("BOSS   /   SHIELD","БОСС   /   ЩИТ"):u.stage==Stage.Warn?T("BOSS   /   ATTACK!","БОСС   /   АТАКА!"):T("BOSS","БОСС"),15,u.stage==Stage.Warn?orange:white,true);
+            Box(new Rect(330,95,300,7),ink,.8f);Box(new Rect(330,95,300f*u.hp/u.full,7),orange);
+        }
+        Label(new Rect(651,18,201,50),gyro||motion&&feed.Spatial&&feed.Tracking?T("TURN PHONE TO AIM","ЦЕЛЬСЯ ПОВОРОТОМ"):T("SWIPE TO AIM","ЦЕЛЬСЯ СВАЙПОМ"),14,white,true);
     }
     void Hud(){
         // Touches are read in ControlsInput; on a phone only the drawing pass is needed.
-        if(Application.isMobilePlatform&&Event.current.type!=EventType.Repaint)return;
+        var now=Event.current.type;
+        if(now!=EventType.Repaint&&(Application.isMobilePlatform||now!=EventType.MouseDown&&now!=EventType.MouseUp))return;
         if(hitAt>Time.time)Box(new Rect(-2000,-1000,5000,3000),orange,.16f*Effects);
         if(!duel&&solo.barrier>0){
             float glow=.4f+.4f*Mathf.Clamp01(solo.barrier/50f);
@@ -295,18 +305,7 @@ public partial class Arena {
             if(u.stage==Stage.Shield)Label(new Rect(v.x-66,top-20,132,24),T("SHIELD","ЩИТ"),15,white,true);
             else if(u.stage==Stage.Warn){Box(new Rect(v.x-14,top-22,28,26),orange);Label(new Rect(v.x-14,top-22,28,26),"!",20,ink,true);}
         }
-        Box(new Rect(20,15,264,72),ink,.72f);
-        Meter(18,T("HEALTH","ЗДОРОВЬЕ"),hp,hp/100f,hp<=30?orange:cyan);
-        Meter(51,T("ENERGY","ЭНЕРГИЯ"),(int)energy,energy/100f,violet);
-        Box(new Rect(330,15,300,54),ink,.72f);
-        Label(new Rect(330,15,100,54),duel||!solo.survival?Mathf.CeilToInt(seconds)+T(" s"," с"):T("Wave ","Волна ")+solo.wave+"/"+Match.Waves,duel||!solo.survival?24:18,white,true);
-        Label(new Rect(430,15,100,54),score+(duel?" : "+snap.enemyScore:""),24,cyan,true);
-        Label(new Rect(530,15,100,54),duel?hits+"/"+shots:solo.survival?"x"+Mathf.Clamp(solo.combo,1,5):hits+"/10",20,white,true);
-        if(!duel)foreach(var u in solo.units)if(u.kind==4){
-            Label(new Rect(330,72,300,22),u.stage==Stage.Shield?T("BOSS   /   SHIELD","БОСС   /   ЩИТ"):u.stage==Stage.Warn?T("BOSS   /   ATTACK!","БОСС   /   АТАКА!"):T("BOSS","БОСС"),15,u.stage==Stage.Warn?orange:white,true);
-            Box(new Rect(330,95,300,7),ink,.8f);Box(new Rect(330,95,300f*u.hp/u.full,7),orange);
-        }
-        Label(new Rect(651,18,201,50),duel?(!net.Online?T("OFFLINE","НЕТ СВЯЗИ"):!feed.Live?T("NO CAMERA","НЕТ КАМЕРЫ"):!feed.Calibrated?T("FIND TAG ","НАЙДИ МЕТКУ ")+feed.Opponent:feed.Visible?T("TAG OK","МЕТКА ЕСТЬ"):"..."):gyro||motion&&feed.Spatial&&feed.Tracking?T("TURN PHONE TO AIM","ЦЕЛЬСЯ ПОВОРОТОМ"):T("SWIPE TO AIM","ЦЕЛЬСЯ СВАЙПОМ"),14,white,true);
+        if(duel)DuelHud();else SoloHud();
         if(Btn(BoundsOf(pads.pause),"II")){Pause();return;}
         Vector2 c=Virtual(new Vector2(Screen.width*.5f,Screen.height*.5f));
         Color ret=Time.time<flashAt?orange:(duel?feed.Locked:Sight()!=null)?cyan:white;
@@ -315,24 +314,26 @@ public partial class Arena {
             Box(new Rect(c.x+i*15-5,c.y-1,10,2),ret);Box(new Rect(c.x-1,c.y+i*15-5,2,10),ret);
         }
         Box(new Rect(c.x-2,c.y-2,4,4),ret);
+        if(duel)DuelOverlay();
         if(chargeAt>=0)Box(new Rect(c.x-50,c.y+36,100*Mathf.Clamp01((Time.time-chargeAt)/.65f),6),cyan);
-        if(!duel&&solo.recharge>0)Label(new Rect(c.x-150,c.y+46,300,26),T("Reloading","Перезарядка"),17,cyan,true);
+        if(Reloading)Label(new Rect(c.x-150,c.y+46,300,26),T("Reloading","Перезарядка"),17,cyan,true);
         else if(dryAt>Time.time)Label(new Rect(c.x-150,c.y+46,300,26),T("Not enough energy","Не хватает энергии"),17,orange,true);
         else if(healAt>Time.time)Label(new Rect(c.x-150,c.y+46,300,26),T("Wave cleared: +","Волна пройдена: +")+Match.Heal,17,cyan,true);
         Rect fire=BoundsOf(pads.fire);Box(fire,cyan,held?opacity:opacity*.62f);Box(new Rect(fire.x,fire.y,fire.width,4),white,.8f);
         Label(fire,config.weapons[weapon].mode==FireMode.Hold?T("HOLD","УДЕРЖИ"):T("FIRE","ОГОНЬ"),21,ink,true);
         Pad(pads.aim,T("Aim","Прицел"),cyan,aim);
         Pad(pads.swap,config.weapons[weapon].title,violet);
+        Pad(pads.reload,T("Reload","Перезарядка"),violet,false,Reloading?ReloadPart:1);
         if(!duel){
             Pad(pads.center,T("Center","Центр"),cyan);
-            Pad(pads.reload,T("Reload","Перезарядка"),violet,false,solo.recharge>0?1-solo.recharge/140f:1);
             if(solo.survival)Pad(pads.shield,T("Shield","Щит"),cyan,solo.barrier>0,solo.barrier>0?solo.barrier/165f:energy/25f);
         }
         // Editor and desktop checks use the mouse for the same pads.
         if(Application.isMobilePlatform||Input.touchCount>0)return;
         if(Tap(pads.aim))aim=!aim;
         if(Tap(pads.swap))Next();
-        if(!duel){if(Tap(pads.center))Center();if(Tap(pads.reload))Recharge();if(solo.survival&&Tap(pads.shield))Shield();}
+        if(Tap(pads.reload))Recharge();
+        if(!duel){if(Tap(pads.center))Center();if(solo.survival&&Tap(pads.shield))Shield();}
     }
     bool Tap(TouchLayout.Pad pad)=>GUI.Button(BoundsOf(pad),GUIContent.none,GUIStyle.none);
 }

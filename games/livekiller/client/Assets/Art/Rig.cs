@@ -27,6 +27,8 @@ public sealed class Rig : MonoBehaviour
     Material gloveSkin;
     Transform rest;
     bool first=true, reloading, stood;
+    float quiet;
+    bool inspecting;
     float draw, ADS, load, hurt, time, recoil, velocity, roundEnd, turn;
     Vector2 inertia;
     Vector3 springVelocity, settled;
@@ -179,9 +181,10 @@ public sealed class Rig : MonoBehaviour
         var arms=ready[weapon];
         arms.used=Time.time;
         arms.body.SetActive(true);
+        arms.clips.Stop();
         arms.clips.Play("Idle");
-        velocity=recoil=0;
-        reloading=false;
+        velocity=recoil=quiet=0;
+        reloading=inspecting=false;
         Trim(weapon);
     }
 
@@ -189,10 +192,45 @@ public sealed class Rig : MonoBehaviour
     {
         velocity=Min(28,velocity+16);
         if(equipped<0) return;
+        quiet=0;inspecting=false;
         var clips=ready[equipped].clips;
         clips.Stop("GameAction");
         clips.CrossFade("GameAction",.02f);
         clips["GameAction"].time=0;
+    }
+
+    // The trigger of an empty weapon.
+    public void Dry()
+    {
+        if(equipped<0) return;
+        quiet=0;inspecting=false;
+        var clips=ready[equipped].clips;
+        clips.CrossFade("Empty",.03f);
+        clips["Empty"].time=0;
+    }
+    public bool Inspect()
+    {
+        if(equipped<0||reloading||draw<1||ADS>.05f) return false;
+        ready[equipped].clips.CrossFade("Inspect",.2f);
+        inspecting=true;quiet=0;
+        return true;
+    }
+    public bool Inspecting => inspecting;
+    public float Quiet => quiet;
+    // A pause, the end of a round or a lost connection: every action returns to rest without a jump.
+    public void Interrupt()
+    {
+        quiet=0;inspecting=reloading=false;
+        if(equipped<0) return;
+        ready[equipped].clips.CrossFade("Idle",.15f);
+    }
+    const float Out=.30f, In=.48f;      // seconds of putting away and taking out
+    void Change(Animation clips,string name,float seconds)
+    {
+        var state=clips[name];
+        if(clips.IsPlaying(name)) return;
+        state.speed=state.length/seconds;
+        clips.CrossFade(name,.06f);
     }
 
     public void Pose(int weapon,bool aim,bool charge,bool recharge,bool stand,
@@ -205,13 +243,24 @@ public sealed class Rig : MonoBehaviour
         if(loading<0&&!ready.ContainsKey(weapon)&&!missing.Contains(weapon)) Request(weapon);
         bool swapping=weapon!=equipped;
         if(swapping&&ready.ContainsKey(weapon)&&(draw<=.02f||equipped<0||stand)) { Swap(weapon); swapping=false; }
-        draw=stand&&equipped>=0?1:MoveTowards(draw,swapping?0:1,dt*(swapping?7:4));
+        draw=stand&&equipped>=0?1:MoveTowards(draw,swapping?0:1,dt/(swapping?Out:In));
         var arms=equipped<0?null:ready[equipped];
         if(stand!=stood) { stood=stand; first=true; if(!stand) draw=0; }
         if(arms!=null&&arms.gloves.activeSelf==stand) arms.gloves.SetActive(!stand);
         if(stand) { if(arms!=null) Stand(arms,dt); return; }
-        if(arms!=null) Move(arms.clips,recharge);
-        reloading=recharge;
+        if(arms!=null)
+        {
+            if(swapping) Change(arms.clips,"Unequip",Out);
+            else if(draw<1) { if(draw<=dt/In+.001f) Change(arms.clips,"Equip",In); }
+            else Move(arms.clips,recharge);
+            quiet+=dt;
+            if(inspecting&&(recharge||aim||swapping||!arms.clips.IsPlaying("Inspect")))
+            {
+                if(arms.clips.IsPlaying("Inspect")&&!recharge&&!swapping) arms.clips.CrossFade("Idle",.15f);
+                inspecting=false;
+            }
+        }
+        reloading=recharge&&!swapping;
 
         float blend=1-Exp(-12*dt);
         ADS=Lerp(ADS,aim&&!recharge?1:0,blend);
@@ -229,23 +278,24 @@ public sealed class Rig : MonoBehaviour
         float force=Clamp01(intensity);
         float kick=recoil*force*(1-ADS*.7f);
         float idle=(1-ADS*.85f)*force;
-        float down=1-SmoothStep(0,1,draw);
+        // The clips lower the arms; without a model yet nothing is shown.
         // Long weapons come closer: the stock belongs to the shoulder, not to the picture.
         var hip=arms==null||arms.length<.35f?new Vector3(.03f,.03f,.02f):new Vector3(.02f,.012f,-.11f);
         var pos=Vector3.Lerp(hip,arms==null?hip:arms.aim,ADS)+new Vector3(
             -inertia.x*idle*.002f,
-            Sin(time*2.5f)*idle*.002f-.30f*down+.024f*roundEnd-.008f*hurt,0);
+            Sin(time*2.5f)*idle*.002f+.024f*roundEnd-.008f*hurt,0);
         if(charge) pos+=new Vector3(0,0,-.012f);
         // Only the pose is smoothed. Recoil is an exact spring, so it is equally strong at 30, 60 and 120 FPS.
         settled=first?pos:Vector3.SmoothDamp(settled,pos,ref springVelocity,.032f,3f,dt);
         first=false;
         transform.localPosition=settled+new Vector3(0,kick*.004f,-kick*.035f);
         transform.localRotation=Quaternion.Euler(
-            -4*kick+ADS*Min(2.2f,recoil*5)+18*down+hurt*3-inertia.y*idle-4*roundEnd,
+            -4*kick+ADS*Min(2.2f,recoil*5)+hurt*3-inertia.y*idle-4*roundEnd,
             -inertia.x*idle,
             hurt*4-5*roundEnd-6*load);
     }
 
+    static readonly string[] Busy={ "GameAction","ResourceRestore","Empty","Inspect","Equip" };
     void Move(Animation clips,bool recharge)
     {
         if(recharge&&!reloading)
@@ -253,14 +303,17 @@ public sealed class Rig : MonoBehaviour
             clips["ResourceRestore"].speed=clips["ResourceRestore"].length/1.15f;
             clips.CrossFade("ResourceRestore",.08f);
         }
-        if(!clips.IsPlaying("GameAction")&&!clips.IsPlaying("ResourceRestore")) clips.CrossFade("Idle",.12f);
+        else if(!recharge&&reloading) clips.CrossFade("Idle",.12f);
+        foreach(string busy in Busy) if(clips.IsPlaying(busy)) return;
+        clips.CrossFade("Idle",.12f);
     }
 
     // Menu: the weapon alone on the right side, turning slowly.
     void Stand(Arms arms,float dt)
     {
         turn+=dt;
-        arms.clips.Stop("GameAction");
+        foreach(string busy in Busy) arms.clips.Stop(busy);
+        arms.clips.Stop("Unequip");
         if(!arms.clips.IsPlaying("Idle")) arms.clips.Play("Idle");
         var look=Quaternion.Euler(6,-68+16*Sin(turn*.55f),0);
         float far=Max(.46f,arms.length)*1.16f;

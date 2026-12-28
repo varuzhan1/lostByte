@@ -62,7 +62,7 @@ public static class Mathf {
     public static float Clamp(float v,float a,float b)=>Math.Max(a,Math.Min(b,v));public static int Clamp(int v,int a,int b)=>Math.Max(a,Math.Min(b,v));public static float Clamp01(float v)=>Clamp(v,0,1);
     public static float Lerp(float a,float b,float t)=>a+(b-a)*Clamp01(t);public static float SmoothStep(float a,float b,float t){t=Clamp01(t);return a+(b-a)*t*t*(3-2*t);}
     public static float MoveTowards(float a,float b,float d)=>Math.Abs(b-a)<=d?b:a+Math.Sign(b-a)*d;public static float Exp(float a)=>MathF.Exp(a);public static float Sin(float a)=>MathF.Sin(a);public static float Cos(float a)=>MathF.Cos(a);public static float Tan(float a)=>MathF.Tan(a);
-    public static float Abs(float a)=>Math.Abs(a);public static int CeilToInt(float a)=>(int)MathF.Ceiling(a);public static int RoundToInt(float a)=>(int)MathF.Round(a);public static int FloorToInt(float a)=>(int)MathF.Floor(a);
+    public static float Abs(float a)=>Math.Abs(a);public static int CeilToInt(float a)=>(int)MathF.Ceiling(a);public static int RoundToInt(float a)=>(int)MathF.Round(a);public static float Floor(float a)=>MathF.Floor(a);public static int FloorToInt(float a)=>(int)MathF.Floor(a);
     public static float Pow(float a,float b)=>MathF.Pow(a,b);public static float Sqrt(float a)=>MathF.Sqrt(a);public static float Sign(float a)=>a<0?-1:1;public static float Repeat(float a,float l)=>a-MathF.Floor(a/l)*l;
     public static float DeltaAngle(float a,float b){float d=Repeat(b-a,360);return d>180?d-360:d;}
 }
@@ -79,7 +79,7 @@ public class Component:Object {
 public class Behaviour:Component {public bool enabled=true;public bool isActiveAndEnabled=>enabled&&gameObject.activeInHierarchy;}
 public class Coroutine {}
 public class YieldInstruction {}
-public class MonoBehaviour:Behaviour {
+public class MonoBehaviour:Behaviour {public bool useGUILayout=true;
     internal List<IEnumerator> co=new List<IEnumerator>();internal List<(float at,string n)> timers=new List<(float,string)>();
     public Coroutine StartCoroutine(IEnumerator e){if(e.MoveNext())co.Add(e);return new Coroutine();}public void StopAllCoroutines()=>co.Clear();
     public void Invoke(string n,float t)=>timers.Add((Time.time+t,n));public void CancelInvoke(string n)=>timers.RemoveAll(x=>x.n==n);
@@ -88,9 +88,9 @@ public class Transform:Component {
     public Vector3 localPosition,localScale=Vector3.one;public Quaternion localRotation=Quaternion.identity;public Transform parent;internal List<Transform> kids=new List<Transform>();
     public void SetParent(Transform p,bool stay=true){parent?.kids.Remove(this);parent=p;p?.kids.Add(this);}
     public Vector3 World(Vector3 v){v=localRotation*Vector3.Scale(localScale,v)+localPosition;return parent?parent.World(v):v;}
-    public Vector3 position{get=>parent?parent.World(localPosition):localPosition;set{if(parent)throw new Exception("world position of a child");localPosition=value;}}
+    public Vector3 position{get=>parent?parent.World(localPosition):localPosition;set{if(parent&&(!parent.World(Vector3.zero).Equals(Vector3.zero)||!parent.World(Vector3.forward).Equals(Vector3.forward)))throw new Exception("world position of a child");localPosition=value;}}
     public Quaternion rotation{get=>parent?parent.rotation*localRotation:localRotation;set{localRotation=parent?Quaternion.Inverse(parent.rotation)*value:value;}}
-    public Vector3 TransformPoint(Vector3 v)=>World(v);public Vector3 InverseTransformPoint(Vector3 v)=>v;public Vector3 forward=>rotation*Vector3.forward;public void Rotate(Vector3 a,float d)=>localRotation=localRotation*Quaternion.AngleAxis(d,a);
+    public Vector3 TransformPoint(Vector3 v)=>World(v);public Vector3 InverseTransformPoint(Vector3 v)=>v;public Vector3 forward=>rotation*Vector3.forward;public Vector3 up=>rotation*Vector3.up;public void Rotate(Vector3 a,float d)=>localRotation=localRotation*Quaternion.AngleAxis(d,a);
 }
 public class GameObject:Object {
     internal List<Component> parts=new List<Component>();public Transform transform{get;}public bool activeSelf=true;public string tag;public bool activeInHierarchy{get{for(var t=transform;t;t=t.parent)if(!t.gameObject.activeSelf)return false;return true;}}
@@ -109,8 +109,9 @@ public class Camera:Behaviour {
 }
 public enum LightType{Directional}public class Light:Behaviour {public LightType type;public float intensity=1;public Color color;}
 public class AudioListener:Behaviour {}
-public class AudioClip:Object {public float[] data;public int rate;public static AudioClip Create(string n,int len,int ch,int hz,bool s)=>new AudioClip{name=n,data=new float[len],rate=hz};public bool SetData(float[] d,int o){data=(float[])d.Clone();return true;}}
-public class AudioSource:Behaviour {public AudioClip clip;public float volume=1,panStereo,pitch=1,spatialBlend;public bool loop,isPlaying,playOnAwake;public void Play(){isPlaying=true;Stub.sounds.Add(clip.name);}public void Stop()=>isPlaying=false;}
+public class AudioClip:Object {public float[] data;public int rate;public static AudioClip Create(string n,int len,int ch,int hz,bool s)=>new AudioClip{name=n,data=new float[len],rate=hz};public float length=>data.Length/(float)rate;public bool SetData(float[] d,int o){data=(float[])d.Clone();return true;}}
+public enum AudioRolloffMode{Logarithmic}public class AudioLowPassFilter:Behaviour {public float cutoffFrequency;}public enum AudioReverbPreset{Livingroom,Auditorium,Plain}public class AudioReverbFilter:Behaviour {public AudioReverbPreset reverbPreset;}
+public class AudioSource:Behaviour {public AudioClip clip;public float volume=1,panStereo,pitch=1,spatialBlend,dopplerLevel,minDistance,maxDistance,spread;public AudioRolloffMode rolloffMode;public bool bypassListenerEffects;public void PlayDelayed(float t)=>Play();public bool loop,isPlaying,playOnAwake;public void Play(){isPlaying=true;Stub.sounds.Add(clip.name);}public void Stop()=>isPlaying=false;}
 public class Mesh:Object {
     public Vector3[] vertices=new Vector3[0];public int[] triangles=new int[0];public Color32[] colors32=new Color32[0];public Vector2[] uv;public Vector3[] normals;
     public void SetVertices(List<Vector3> v)=>vertices=v.ToArray();public void SetColors(List<Color32> v)=>colors32=v.ToArray();public void SetNormals(List<Vector3> v)=>normals=v.ToArray();public void SetTriangles(List<int> v,int s)=>triangles=v.ToArray();
@@ -122,7 +123,7 @@ public class MeshRenderer:Renderer {}
 // The harness has no models: the rig then keeps its empty anchor, and only the code around it is checked.
 public class SkinnedMeshRenderer:Renderer {public Mesh sharedMesh;public bool updateWhenOffscreen;public void BakeMesh(Mesh m,bool scale){}}
 public enum WrapMode{Loop,Once}public enum AnimationCullingType{AlwaysAnimate}public class AnimationState {public float speed,length=1,time;}
-public class Animation:Behaviour {public bool playAutomatically;public AnimationCullingType cullingType;public AnimationState this[string n]=>new AnimationState();public bool Play(string n)=>true;public void Stop(string n){}public void Sample(){}public void CrossFade(string n,float t){}public bool IsPlaying(string n)=>false;}
+public class Animation:Behaviour {public bool playAutomatically;public AnimationCullingType cullingType;public AnimationState this[string n]=>new AnimationState();public bool Play(string n)=>true;public void Stop(string n){}public void Stop(){}public void Sample(){}public void CrossFade(string n,float t){}public bool IsPlaying(string n)=>false;}
 public struct Bounds {public Vector3 center,size;public Bounds(Vector3 c,Vector3 s){center=c;size=s;}public void Encapsulate(Vector3 p){}}
 public enum TextureFormat{RGBAHalf}public enum CubemapFace{PositiveX}public class Cubemap:Texture {public Cubemap(int s,TextureFormat f,bool m){}public void SetPixels(Color[] c,CubemapFace f,int m){}public void Apply(bool a,bool b){}}
 public class ResourceRequest {public bool isDone=true;public Object asset;}
@@ -147,7 +148,7 @@ public enum SystemLanguage{English,Russian}[Flags]public enum UserAuthorization{
 public static class Application {public static bool isMobilePlatform=true;public static SystemLanguage systemLanguage=SystemLanguage.Russian;public static string version="1.0.0",identifier="stub";public static int targetFrameRate;public delegate void LowMemoryCallback();public static event LowMemoryCallback lowMemory;public static void RaiseLowMemory()=>lowMemory?.Invoke();
     public static bool HasUserAuthorization(UserAuthorization a)=>false;public static object RequestUserAuthorization(UserAuthorization a)=>null;public static void OpenURL(string s)=>Stub.opened=s;}
 public static class QualitySettings {public static int vSyncCount,antiAliasing;}public static class RenderSettings {public static Color ambientLight;public static Rendering.DefaultReflectionMode defaultReflectionMode;public static Texture customReflectionTexture;public static float reflectionIntensity;}
-public static class PlayerPrefs {public static Dictionary<string,object> d=new Dictionary<string,object>();static T G<T>(string k,T v)=>d.TryGetValue(k,out var o)?(T)o:v;public static int GetInt(string k,int v=0)=>G(k,v);public static float GetFloat(string k,float v=0)=>G(k,v);public static void SetInt(string k,int v)=>d[k]=v;public static void SetFloat(string k,float v)=>d[k]=v;public static bool HasKey(string k)=>d.ContainsKey(k);public static void Save(){}public static void DeleteKey(string k)=>d.Remove(k);}
+public static class PlayerPrefs {public static Dictionary<string,object> d=new Dictionary<string,object>();static T G<T>(string k,T v)=>d.TryGetValue(k,out var o)?(T)o:v;public static int GetInt(string k,int v=0)=>G(k,v);public static float GetFloat(string k,float v=0)=>G(k,v);public static string GetString(string k,string v="")=>G(k,v);public static void SetString(string k,string v)=>d[k]=v;public static void SetInt(string k,int v)=>d[k]=v;public static void SetFloat(string k,float v)=>d[k]=v;public static bool HasKey(string k)=>d.ContainsKey(k);public static void Save(){}public static void DeleteKey(string k)=>d.Remove(k);}
 public static class Handheld {public static void Vibrate(){}}public static class Debug {public static void LogWarning(object o){}public static void LogError(object o){}public static void LogException(Exception e)=>throw e;public static void Log(object o){}}
 public static class ColorUtility {public static bool TryParseHtmlString(string s,out Color c){int v=Convert.ToInt32(s.Substring(1),16);c=new Color32((byte)(v>>16),(byte)(v>>8),(byte)v,255);return true;}}
 public struct WebCamDevice {public bool isFrontFacing;public string name;}
@@ -156,7 +157,7 @@ public static class JsonUtility {public static T FromJson<T>(string s)=>default;
 public enum FontStyle{Normal,Bold}public enum TextAnchor{MiddleCenter,MiddleLeft,UpperLeft}
 public class GUIStyleState {public Color textColor;}public class GUIContent {public string text;public static GUIContent none=new GUIContent("");public GUIContent(string s){text=s;}}
 public class GUIStyle {public static GUIStyle none=new GUIStyle();public FontStyle fontStyle;public bool wordWrap;public int fontSize;public TextAnchor alignment;public GUIStyleState normal=new GUIStyleState();public GUIStyle(){}public GUIStyle(GUIStyle s){}public float CalcHeight(GUIContent c,float w)=>Stub.Measure(c.text,fontSize,w);}
-public class GUISkin {public GUIStyle label=new GUIStyle(),textField=new GUIStyle();}public enum EventType{Layout,Repaint}public class Event {public EventType type=EventType.Repaint;public static Event current=new Event();public Vector2 mousePosition=new Vector2(-1,-1);}
+public class GUISkin {public GUIStyle label=new GUIStyle(),textField=new GUIStyle();}public enum EventType{Layout,Repaint,MouseDown,MouseUp}public class Event {public EventType type=EventType.Repaint;public static Event current=new Event();public Vector2 mousePosition=new Vector2(-1,-1);}
 public static class GUI {public static Color color=Color.white;public static GUISkin skin=new GUISkin();public static Matrix4x4 matrix;
     public static void DrawTexture(Rect r,Texture t)=>Stub.gui.Add(new Stub.Item{r=r,c=color,image=t.name});public static void Label(Rect r,string s,GUIStyle g)=>Stub.gui.Add(new Stub.Item{r=r,c=g.normal.textColor,text=s,size=g.fontSize,center=g.alignment==TextAnchor.MiddleCenter});
     public static bool Button(Rect r,GUIContent c,GUIStyle s){Stub.buttons.Add(r);if(Stub.click is Vector2 p&&r.Contains(p)){Stub.click=null;return true;}return false;}

@@ -1,0 +1,270 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Cue=EquipmentSound.Cue;
+
+public enum Bus { Master, Player, Opponent, Environment, Interface, Drone, Notice, Victory, Defeat }
+public enum Chamber { Neutral, SmallRoom, LargeRoom, OpenSpace }
+public enum Fx { Click, Tick, Go, Hit, Hurt, Drone, Shield, Heal, RoundWon, RoundLost, Draw, Victory, Defeat, Joined, Bed }
+
+// Volumes of the categories. The microphone is never used: the room is chosen by the player.
+public static class SoundSettings {
+    public const int Buses=9;
+    static readonly float[] first={.8f,.9f,.9f,.45f,.5f,.8f,.8f,.8f,.8f};
+    static readonly float[] level=new float[Buses];
+    public static bool mute;
+    public static Chamber space;
+    public static float Get(Bus bus)=>level[(int)bus];
+    public static void Set(Bus bus,float value)=>level[(int)bus]=Mathf.Clamp01(value);
+    public static float Gain(Bus bus)=>mute?0:level[0]*(bus==Bus.Master?1:level[(int)bus]);
+    static string Key(int i)=>i==0?"sound":i==(int)Bus.Interface?"ui":"bus"+i;
+    public static void Load(){
+        for(int i=0;i<Buses;i++)level[i]=Mathf.Clamp01(PlayerPrefs.GetFloat(Key(i),first[i]));
+        mute=PlayerPrefs.GetInt("mute")==1;space=(Chamber)Mathf.Clamp(PlayerPrefs.GetInt("space"),0,3);
+    }
+    public static void Save(){
+        for(int i=0;i<Buses;i++)PlayerPrefs.SetFloat(Key(i),level[i]);
+        PlayerPrefs.SetInt("mute",mute?1:0);PlayerPrefs.SetInt("space",(int)space);
+    }
+}
+
+// A fixed set of sources. The oldest quiet voice gives way; nothing is allocated during a match.
+public sealed class AudioSourcePool {
+    public const int Size=16;
+    public sealed class Voice {
+        public AudioSource source;
+        public AudioLowPassFilter muffle;
+        public Transform place;
+        public Bus bus;
+        public Cue cue;
+        public bool gun;
+        public float started=-99,until=-99;
+        public int rank;
+    }
+    public readonly Voice[] voices=new Voice[Size];
+    public AudioSourcePool(Transform parent){
+        for(int i=0;i<Size;i++){
+            var o=new GameObject("Voice "+i);o.transform.SetParent(parent,false);
+            var s=o.AddComponent<AudioSource>();s.playOnAwake=false;
+            s.dopplerLevel=0;s.rolloffMode=AudioRolloffMode.Logarithmic;s.minDistance=2.5f;s.maxDistance=45;s.spread=25;
+            voices[i]=new Voice{source=s,muffle=o.AddComponent<AudioLowPassFilter>(),place=o.transform};
+            voices[i].muffle.enabled=false;
+        }
+    }
+    public Voice Take(int rank,float now){
+        Voice best=null;
+        foreach(var v in voices){
+            if(now>=v.until)return v;
+            if(v.rank<=rank&&(best==null||v.rank<best.rank||v.rank==best.rank&&v.started<best.started))best=v;
+        }
+        return best;
+    }
+    public void Stop(Func<Voice,bool> which){foreach(var v in voices)if(which(v)&&v.until>0){v.source.Stop();v.until=-99;}}
+    public int Busy(float now){int n=0;foreach(var v in voices)if(now<v.until)n++;return n;}
+}
+
+// The sound of one weapon: three recorded shots and its own handling sounds.
+public sealed class WeaponAudioProfile {
+    public readonly int id;
+    readonly AudioClip[] shots=new AudioClip[EquipmentSound.Variants];
+    readonly ResourceRequest[] wait=new ResourceRequest[EquipmentSound.Variants];
+    readonly AudioClip[] cues=new AudioClip[10];
+    readonly List<AudioClip> made=new List<AudioClip>();
+    int last=-1;
+    public bool Recorded {get;private set;}
+    public WeaponAudioProfile(int weapon){
+        id=weapon;
+        for(int i=0;i<wait.Length;i++)wait[i]=Resources.LoadAsync<AudioClip>("Audio/LK-W"+(id+1).ToString("00")+"_"+(i+1));
+    }
+    AudioClip Make(Cue cue,int variation){
+        var data=EquipmentSound.Generate(id,cue,variation);
+        var clip=AudioClip.Create("W"+(id+1)+" "+cue+variation,data.Length,1,EquipmentSound.Rate,false);clip.SetData(data,0);made.Add(clip);return clip;
+    }
+    public AudioClip Shot(int variation){
+        if(shots[variation])return shots[variation];
+        var r=wait[variation];
+        if(!r.isDone)return null;
+        if(r.asset is AudioClip clip){Recorded=true;return shots[variation]=clip;}
+        return shots[variation]=Make(Cue.Fire,variation);
+    }
+    // Never the same take twice in a row.
+    public AudioClip Next(System.Random random){
+        last=last<0?random.Next(shots.Length):(last+1+random.Next(shots.Length-1))%shots.Length;
+        return Shot(last);
+    }
+    public AudioClip Get(Cue cue)=>cues[(int)cue]?cues[(int)cue]:cues[(int)cue]=Make(cue,0);
+    public void Warm(){for(int i=1;i<cues.Length;i++)Get((Cue)i);for(int i=0;i<shots.Length;i++)Shot(i);}
+    public void Release(){
+        foreach(var clip in made)if(clip)UnityEngine.Object.Destroy(clip);
+        foreach(var clip in shots)if(clip&&!made.Contains(clip))Resources.UnloadAsset(clip);
+    }
+}
+
+// Network events have growing numbers; a repeated or late snapshot must not repeat a sound.
+public sealed class AudioEventDispatcher {
+    long last;
+    public int Dropped {get;private set;}
+    public void Begin(long id)=>last=id;
+    public bool Once(long id){
+        if(EquipmentSound.Accept(id,ref last))return true;
+        if(id<last)Dropped++;
+        return false;
+    }
+}
+
+// Where a sound is, how far, and whether something hides it.
+public sealed class SpatialAudioController {
+    public const float Hidden=1700;
+    public void Place(AudioSourcePool.Voice v,Vector3? position,bool hidden){
+        v.source.spatialBlend=position.HasValue?1:0;
+        v.source.panStereo=0;
+        if(position.HasValue)v.place.position=position.Value;
+        v.muffle.enabled=hidden;
+        if(hidden)v.muffle.cutoffFrequency=Hidden;
+    }
+}
+
+// The character of the room: a reverb on the listener and one early reflection of each shot.
+public sealed class EnvironmentAudioController {
+    readonly AudioReverbFilter reverb;
+    static readonly float[] delay={0,.012f,.047f,.11f},echo={0,.22f,.26f,.13f};
+    Chamber current=(Chamber)(-1);
+    public EnvironmentAudioController(GameObject listener){reverb=listener.AddComponent<AudioReverbFilter>();reverb.enabled=false;}
+    public void Apply(Chamber space){
+        if(space==current)return;
+        current=space;reverb.enabled=space!=Chamber.Neutral;
+        if(!reverb.enabled)return;
+        reverb.reverbPreset=space==Chamber.SmallRoom?AudioReverbPreset.Livingroom:space==Chamber.LargeRoom?AudioReverbPreset.Auditorium:AudioReverbPreset.Plain;
+    }
+    public float Delay=>delay[Mathf.Max(0,(int)current)];
+    public float Echo=>echo[Mathf.Max(0,(int)current)];
+}
+
+// Order and timing of the sounds of one pair of hands.
+public sealed class WeaponAudioController {
+    public const float ReloadTime=1.15f;
+    readonly GameAudioManager audio;
+    readonly bool rival;
+    float completeAt=-1;
+    int weapon;
+    public WeaponAudioController(GameAudioManager manager,bool opponent){audio=manager;rival=opponent;}
+    public void Fire(int id,Vector3? at=null,bool hidden=false){weapon=id;audio.Weapon(id,Cue.Fire,rival,at,hidden);}
+    public void Play(int id,Cue cue){weapon=id;audio.Weapon(id,cue,rival,null,false);}
+    public void Reload(int id){Stop();weapon=id;completeAt=Time.time+ReloadTime;audio.Weapon(id,Cue.Reload,rival,null,false);}
+    public void Switch(int id){Stop();weapon=id;audio.Weapon(id,Cue.Switch,rival,null,false);}
+    // A pause, a switch or the end of a round cuts the handling sounds; shots may ring out.
+    public void Stop(){completeAt=-1;audio.Silence(rival);}
+    public void Tick(){if(completeAt>=0&&Time.time>=completeAt){completeAt=-1;audio.Weapon(weapon,Cue.Complete,rival,null,false);}}
+}
+
+public sealed class GameAudioManager:MonoBehaviour {
+    AudioSourcePool pool;
+    readonly WeaponAudioProfile[] profiles=new WeaponAudioProfile[EquipmentSound.Count];
+    readonly AudioClip[] effects=new AudioClip[Enum.GetValues(typeof(Fx)).Length];
+    readonly System.Random random=new System.Random(20261228);
+    AudioSource bed;
+    public WeaponAudioController player,opponent;
+    public readonly AudioEventDispatcher events=new AudioEventDispatcher();
+    public readonly SpatialAudioController spatial=new SpatialAudioController();
+    public EnvironmentAudioController environment;
+    public int Voices=>pool.Busy(Time.time);
+    public float VolumeOf(Bus bus)=>SoundSettings.Gain(bus);
+    public bool Recorded(int weapon)=>profiles[weapon].Recorded;
+    void Awake(){
+        SoundSettings.Load();
+        var place=new GameObject("Audio");      // not under the camera: a sound keeps its place when the head turns
+        pool=new AudioSourcePool(place.transform);
+        environment=new EnvironmentAudioController(gameObject);
+        player=new WeaponAudioController(this,false);opponent=new WeaponAudioController(this,true);
+        for(int i=0;i<profiles.Length;i++)profiles[i]=new WeaponAudioProfile(i);
+        for(int i=0;i<effects.Length;i++){
+            var data=EffectSound.Generate((Fx)i);
+            effects[i]=AudioClip.Create("fx "+(Fx)i,data.Length,1,EquipmentSound.Rate,false);effects[i].SetData(data,0);
+        }
+        bed=place.AddComponent<AudioSource>();bed.playOnAwake=false;bed.loop=true;bed.clip=effects[(int)Fx.Bed];
+        environment.Apply(SoundSettings.space);
+    }
+    void Update(){player.Tick();opponent.Tick();environment.Apply(SoundSettings.space);}
+    public void Prepare(int weapon)=>profiles[weapon].Warm();
+    void Emit(AudioClip clip,Bus bus,float gain,int rank,Vector3? at=null,bool hidden=false,float pitch=1,float wait=0,Cue cue=Cue.Fire,bool gun=false){
+        float volume=gain*SoundSettings.Gain(bus);
+        if(!clip||volume<=.001f)return;
+        var v=pool.Take(rank,Time.time);
+        if(v==null)return;
+        spatial.Place(v,at,hidden);
+        v.bus=bus;v.rank=rank;v.cue=cue;v.gun=gun;v.started=Time.time;v.until=Time.time+wait+clip.length/pitch;
+        v.source.clip=clip;v.source.volume=volume;v.source.pitch=pitch;v.source.bypassListenerEffects=bus==Bus.Interface||bus==Bus.Notice;
+        if(wait>0)v.source.PlayDelayed(wait);else v.source.Play();
+    }
+    public AudioClip Shot(int weapon,int variation)=>profiles[weapon].Shot(variation);
+    public void Take(int weapon,int variation)=>Emit(profiles[weapon].Shot(variation),Bus.Player,.8f,3,null,false,1,0,Cue.Fire,true);
+    public void Weapon(int weapon,Cue cue,bool rival,Vector3? at,bool hidden){
+        var bus=rival?Bus.Opponent:Bus.Player;var profile=profiles[weapon];
+        if(cue!=Cue.Fire){Emit(profile.Get(cue),bus,cue==Cue.Material?.5f:.75f,2,at,hidden,1,0,cue,true);return;}
+        float pitch=.985f+.03f*(float)random.NextDouble(),gain=.76f+.08f*(float)random.NextDouble();
+        var clip=profile.Next(random);
+        Emit(clip,bus,gain,3,at,hidden,pitch,0,cue,true);
+        if(!rival)Emit(profile.Get(Cue.Mechanical),bus,.16f,1,null,false,1,.03f,Cue.Mechanical,true);
+        if(environment.Echo>0)Emit(clip,bus,gain*environment.Echo,1,at,true,pitch*.99f,environment.Delay,cue,true);
+    }
+    static Bus Of(Fx fx)=>fx==Fx.Click?Bus.Interface:fx==Fx.Drone?Bus.Drone:fx==Fx.Shield?Bus.Player:fx==Fx.Victory||fx==Fx.RoundWon?Bus.Victory:fx==Fx.Defeat||fx==Fx.RoundLost?Bus.Defeat:Bus.Notice;
+    public void Play(Fx fx,Vector3? at=null)=>Emit(effects[(int)fx],Of(fx),.8f,fx==Fx.Drone?1:4,at);
+    public void Silence(bool rival)=>pool.Stop(v=>v.gun&&v.cue!=Cue.Fire&&v.cue!=Cue.Mechanical&&v.bus==(rival?Bus.Opponent:Bus.Player));
+    public void Bed(bool on){
+        bed.volume=SoundSettings.Gain(Bus.Environment);
+        if(on&&!bed.isPlaying)bed.Play();
+        if(!on&&bed.isPlaying)bed.Stop();
+    }
+    void OnDestroy(){
+        foreach(var clip in effects)if(clip)Destroy(clip);
+        foreach(var profile in profiles)if(profile!=null)profile.Release();
+    }
+}
+
+// Short original signals of the game itself.
+public static class EffectSound {
+    // Notes: start, frequency, length, strength. Bells for good news, low soft tones for bad ones.
+    static readonly Dictionary<Fx,float[][]> tunes=new Dictionary<Fx,float[][]>{
+        {Fx.Click,new[]{new[]{0,1250,.035f,.5f}}},
+        {Fx.Tick,new[]{new[]{0,740,.11f,.8f}}},
+        {Fx.Go,new[]{new[]{0,1110,.34f,.8f},new[]{0,1665,.30f,.35f}}},
+        {Fx.Hit,new[]{new[]{0,1850,.06f,.8f},new[]{.03f,2480,.07f,.5f}}},
+        {Fx.Heal,new[]{new[]{0,620,.12f,.6f},new[]{.09f,930,.20f,.7f}}},
+        {Fx.Joined,new[]{new[]{0,520,.12f,.6f},new[]{.12f,780,.22f,.6f}}},
+        {Fx.RoundWon,new[]{new[]{0,660,.16f,.7f},new[]{.13f,880,.34f,.8f}}},
+        {Fx.RoundLost,new[]{new[]{0,440,.18f,.7f},new[]{.15f,330,.38f,.8f}}},
+        {Fx.Draw,new[]{new[]{0,520,.16f,.7f},new[]{.18f,520,.28f,.7f}}},
+        {Fx.Victory,new[]{new[]{0,523,.22f,.7f},new[]{.13f,659,.22f,.7f},new[]{.26f,784,.24f,.75f},new[]{.40f,1047,.75f,.9f},new[]{.40f,784,.70f,.4f}}},
+        {Fx.Defeat,new[]{new[]{0,392,.30f,.8f},new[]{.22f,330,.32f,.75f},new[]{.46f,262,.75f,.8f}}}};
+    public static float[] Generate(Fx fx){
+        const int rate=EquipmentSound.Rate;var random=new System.Random(41+(int)fx);float[] data;
+        if(tunes.TryGetValue(fx,out var notes)){
+            float end=0;foreach(var n in notes)end=Mathf.Max(end,n[0]+n[2]);
+            data=new float[(int)(end*rate)];
+            foreach(var n in notes){
+                int start=(int)(n[0]*rate),count=Mathf.Min((int)(n[2]*rate),data.Length-start);double step=2*Math.PI*n[1]/rate;
+                for(int i=0;i<count;i++){
+                    float t=(float)i/count;double p=step*i;
+                    data[start+i]+=(float)(n[3]*Math.Min(1,i/70.0)*(1-t)*(1-t)*(.62*Math.Sin(p)+.20*Math.Sin(2*p)*(1-t)+.10*Math.Sin(3.01*p)*(1-t)));
+                }
+            }
+        }else if(fx==Fx.Bed){
+            // One second, whole periods of every tone: the loop has no seam.
+            data=new float[rate];
+            for(int i=0;i<rate;i++){double p=2*Math.PI*i/rate;data[i]=(float)(.05*Math.Sin(55*p)*(1+.3*Math.Sin(p))+.03*Math.Sin(82*p)+.012*Math.Sin(165*p)*(1+.5*Math.Sin(2*p)));}
+            return data;
+        }else{
+            // Falling pulse of a drone, a rising shield, a dull hit on the player.
+            float length=fx==Fx.Hurt?.26f:fx==Fx.Shield?.42f:.30f;data=new float[(int)(length*rate)];double phase=0,low=0;
+            for(int i=0;i<data.Length;i++){
+                float t=(float)i/data.Length;double hz=fx==Fx.Hurt?130*(1-.5*t):fx==Fx.Shield?240+520*t*t:1150*Math.Exp(-t*3.2)+120;
+                phase+=2*Math.PI*hz/rate;low+=((random.NextDouble()*2-1)-low)*(fx==Fx.Hurt?.10:.35);
+                double tone=Math.Sin(phase)+.35*Math.Sin(phase*(fx==Fx.Shield?1.5:2.02));
+                data[i]=(float)((tone*(fx==Fx.Hurt?.5:.42)+low*(fx==Fx.Hurt?1.6*Math.Exp(-t*9):fx==Fx.Drone?.5*Math.Exp(-t*7):.05))*Math.Min(1,i/60.0)*(1-t)*(1-t));
+            }
+        }
+        float peak=.001f;foreach(float v in data)peak=Mathf.Max(peak,Mathf.Abs(v));
+        for(int i=0;i<data.Length;i++)data[i]*=.7f/peak*Mathf.Min(1,(data.Length-1-i)/90f);
+        return data;
+    }
+}

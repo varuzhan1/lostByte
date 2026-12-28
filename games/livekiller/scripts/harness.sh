@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compiles the real client code with tests/harness/UnityStub.cs and runs it: bash scripts/harness.sh play|audio|export FILE
+# Compiles the real client code with tests/harness/UnityStub.cs and runs it: bash scripts/harness.sh play|audio|duel|export FILE
 # Needs the .NET 8 desktop runtime and the MIT compiler package Microsoft.Net.Compilers.Toolset 4.11.0 unpacked in builds/tools/roslyn.
 set -euo pipefail
 cd "$(dirname "$0")/.."

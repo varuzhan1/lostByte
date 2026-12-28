@@ -70,5 +70,28 @@ public static class NetHarness {
             Wait(()=>a.state.winner==1&&b.state.phase=="END");
             a.Send("ready");b.Send("ready");Wait(()=>a.state.round==2&&b.state.round==2);
         }finally{a.Leave();b.Leave();}
+        // Best of three: names, calibration, the common start, reload, the end when the rival leaves.
+        try{
+            a.Join("127.0.0.1","",true);b.Join("127.0.0.1",a.state.code,true);
+            Wait(()=>a.Online&&b.Online&&a.state.enemyOnline&&b.state.enemyOnline);
+            a.Send("calibrate",4,0,"Anna");b.Send("calibrate",9,0,"");
+            Wait(()=>a.state.enemyCalibrated&&b.state.enemyCalibrated&&b.state.enemyName=="Anna"&&b.state.enemyWeapon==4);
+            a.Send("ready");Wait(()=>b.state.enemyReady);a.Send("unready");Wait(()=>!b.state.enemyReady);
+            a.Send("ready");b.Send("ready");Wait(()=>a.state.phase=="COUNTDOWN"&&b.state.phase=="COUNTDOWN");
+            float at=UnityEngine.Time.realtimeSinceStartup;int hp=a.state.hp;b.Send("fire",9,a.state.me);
+            float left(Link l)=>l.state.ms*.001f-l.Age;
+            if(Math.Abs(left(a)-left(b))>.15f)throw new Exception("countdown differs "+left(a)+" "+left(b));
+            Wait(()=>a.state.phase=="PLAY"&&b.state.phase=="PLAY");
+            if(a.state.hp!=hp||a.state.maxHp!=100||a.state.targetWins!=2)throw new Exception("start state");
+            a.Send("fire",4,b.state.me);Wait(()=>b.state.hp<100&&b.state.enemyShotId>0&&a.state.hits==1);
+            a.Send("reload");Wait(()=>a.state.reloadMs>0);Wait(()=>a.state.reloadMs==0&&a.state.energy>=99);
+            while(b.state.hp>0&&a.state.phase=="PLAY"){a.Send("fire",0,b.state.me);var t=Stopwatch.StartNew();Wait(()=>t.ElapsedMilliseconds>330);}
+            Wait(()=>a.state.phase=="BREAK"&&b.state.phase=="BREAK");
+            Console.WriteLine("break: roundWinner "+a.state.roundWinner+" wins "+a.state.wins+" history "+a.state.history);
+            if(a.state.roundWinner!=a.state.me||b.state.enemyWins!=1)throw new Exception("round winner");
+            b.Leave();Wait(()=>a.Gone);
+            if(a.state.phase!="END"||a.state.winner!=a.state.me||a.error!=null)throw new Exception("leaving "+a.state.phase+" "+a.state.winner);
+            Console.WriteLine("series over the network passed");
+        }finally{a.Leave();b.Leave();}
     }
 }

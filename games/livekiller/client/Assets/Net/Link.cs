@@ -10,18 +10,25 @@ using UnityEngine.Networking;
 
 namespace Rift {
 [Serializable] public class Snapshot {
-    public string code,phase;
+    public string code,phase,stage,history,name,enemyName;
+    public int wins,enemyWins,roundWinner,elapsedMs,roundNumber,maxHp,targetWins,weapon,enemyWeapon,reloadMs;
+    public long serverMs,enemyShotId;
+    public bool duel,calibrated,enemyCalibrated,overtime;
     public int me,players,hp,enemyHp,energy,score,enemyScore,winner,ms,round,seq,shots,hits;
     public bool ready,enemyReady,enemyOnline;
 }
 [Serializable] public class Guest { public string token; }
-[Serializable] public class EventData { public string action; public int round,seq,weapon,marker; }
+[Serializable] public class EventData { public string action,name; public int round,seq,weapon,marker; }
 
 public class Link:MonoBehaviour {
     public Snapshot state;
     public string error;
     public bool busy;
-    public bool Online {get{return socket!=null&&socket.State==WebSocketState.Open&&Time.realtimeSinceStartup-last<3;}}
+    public bool Gone {get;private set;}      // the room is closed, its last state stays readable
+    public float Age {get{return Time.realtimeSinceStartup-last;}}
+    public int Received {get;private set;}
+    internal bool bench;      // checks without a network
+    public bool Online {get{return bench||socket!=null&&socket.State==WebSocketState.Open&&Time.realtimeSinceStartup-last<3;}}
     string root,token;
     float last;
     int seq;
@@ -34,7 +41,7 @@ public class Link:MonoBehaviour {
         byte[] b=ip.GetAddressBytes();
         return b.Length==4&&(b[0]==10||b[0]==127||b[0]==192&&b[1]==168||b[0]==172&&b[1]>=16&&b[1]<=31);
     }
-    public void Join(string host,string code){
+    public void Join(string host,string code,bool series=false){
         if(busy||state!=null)return;
         Uri uri;
         bool secure=Uri.TryCreate(host,UriKind.Absolute,out uri)&&uri.Scheme=="https"&&uri.HostNameType==UriHostNameType.Dns
@@ -47,8 +54,8 @@ public class Link:MonoBehaviour {
             error="IP / CODE";return;
         }
         root=secure?uri.GetLeftPart(UriPartial.Authority):"http://"+host+":8787";
-        error=null;busy=true;
-        StartCoroutine(Open(code));
+        error=null;busy=true;Gone=false;
+        StartCoroutine(Open(code,series));
     }
     IEnumerator Request(string path,Action<string> success){
         using(var req=new UnityWebRequest(root+path,"POST")){
@@ -65,15 +72,15 @@ public class Link:MonoBehaviour {
             }
         }
     }
-    IEnumerator Open(string code){
+    IEnumerator Open(string code,bool series){
         if(token==null)yield return Request("/guest",s=>token=JsonUtility.FromJson<Guest>(s).token);
-        if(error==null)yield return Request(code==""?"/create":"/join/"+code,s=>state=JsonUtility.FromJson<Snapshot>(s));
+        if(error==null)yield return Request(code==""?(series?"/create?duel=true":"/create"):"/join/"+code,s=>state=JsonUtility.FromJson<Snapshot>(s));
         busy=false;
         if(error==null&&state!=null){seq=state.seq;Reconnect();}
         else token=null;
     }
     public void Reconnect(){
-        if(state==null)return;
+        if(state==null||Gone)return;
         CloseSocket();
         error=null;messages=new ConcurrentQueue<string>();last=Time.realtimeSinceStartup;
         socket=new ClientWebSocket();
@@ -104,16 +111,21 @@ public class Link:MonoBehaviour {
         while(messages.TryDequeue(out json)){
             try{
                 Snapshot next=JsonUtility.FromJson<Snapshot>(json);
-                if(next==null||next.phase=="CLOSED"||next.code!=state.code)throw new Exception();
-                state=next;seq=Math.Max(seq,state.seq);last=Time.realtimeSinceStartup;
+                if(next==null||next.code!=state.code)throw new Exception();
+                if(next.serverMs>0&&state.serverMs>next.serverMs)continue;
+                bool closed=next.phase=="CLOSED";
+                if(closed&&next.winner==0&&state.phase!="END"){error="CLOSED";CloseSocket();return;}
+                if(closed)next.phase="END";
+                state=next;seq=Math.Max(seq,state.seq);last=Time.realtimeSinceStartup;Received++;
+                if(closed){Gone=true;CloseSocket();return;}
             }catch(Exception){error="WS";CloseSocket();return;}
         }
         if(Time.realtimeSinceStartup-last>5){error="TIMEOUT";CloseSocket();}
     }
-    public async void Send(string action,int weapon=0,int marker=0){
-        if(!Online)return;
+    public async void Send(string action,int weapon=0,int marker=0,string name=""){
+        if(!Online||bench)return;
         ClientWebSocket ws=socket;
-        byte[] bytes=Encoding.UTF8.GetBytes(JsonUtility.ToJson(new EventData{action=action,seq=++seq,round=state.round,weapon=weapon,marker=marker}));
+        byte[] bytes=Encoding.UTF8.GetBytes(JsonUtility.ToJson(new EventData{action=action,name=name,seq=++seq,round=state.round,weapon=weapon,marker=marker}));
         await gate.WaitAsync();
         try{
             if(ws==socket)await ws.SendAsync(new ArraySegment<byte>(bytes),WebSocketMessageType.Text,true,CancellationToken.None);
@@ -127,7 +139,7 @@ public class Link:MonoBehaviour {
     public void Leave(){
         StopAllCoroutines();CloseSocket();
         if(token!=null)StartCoroutine(Request("/leave",null));
-        token=null;state=null;busy=false;error=null;
+        token=null;state=null;busy=Gone=false;error=null;
     }
     void OnDestroy(){CloseSocket();}
 }

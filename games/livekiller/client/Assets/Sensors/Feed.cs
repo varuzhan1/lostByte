@@ -9,11 +9,14 @@ using UnityEngine.Android;
 [RequireComponent(typeof(Camera))]
 public sealed partial class Feed : MonoBehaviour
 {
-    public bool Live { get { return (Spatial || stream != null && stream.isPlaying) && Time.realtimeSinceStartup - lastFrame < .6f; } }
+    // The preview on a computer has no printed tags: PreviewStand moves one through the virtual hall.
+    public bool Simulated, StandVisible, StandLocked;
+    public Vector2 TagPoint { get; private set; }      // place of the tag in the picture, -1..1
+    public bool Live { get { return Simulated || (Spatial || stream != null && stream.isPlaying) && Time.realtimeSinceStartup - lastFrame < .6f; } }
     public bool Denied { get; private set; }
-    public bool Calibrated { get { return track.Calibrated; } }
-    public bool Visible { get { return Live && track.Visible(Time.realtimeSinceStartup); } }
-    public bool Locked { get { return Live && track.Locked(Time.realtimeSinceStartup); } }
+    public bool Calibrated { get { return Simulated ? opponent != 0 : track.Calibrated; } }
+    public bool Visible { get { return Simulated ? StandVisible : Live && track.Visible(Time.realtimeSinceStartup); } }
+    public bool Locked { get { return Simulated ? StandLocked : Live && track.Locked(Time.realtimeSinceStartup); } }
     public float Light { get; private set; } = .5f;
     public int Opponent
     {
@@ -38,7 +41,7 @@ public sealed partial class Feed : MonoBehaviour
     readonly TagTrack track = new TagTrack();
     Task<Sample> pending;
 
-    struct Sample { public TagReading Tag; public float Level; }
+    struct Sample { public TagReading Tag; public float Level; public int Width, Height; }
 
     void Awake()
     {
@@ -65,6 +68,7 @@ public sealed partial class Feed : MonoBehaviour
     public void StartFeed()
     {
         wanted = true;
+        if (Simulated) return;
         if (!paused && !starting && !Spatial && stream == null && isActiveAndEnabled)
             StartCoroutine(Open());
     }
@@ -100,7 +104,8 @@ public sealed partial class Feed : MonoBehaviour
         starting = false;
         foreach (var device in WebCamTexture.devices)
         {
-            if (device.isFrontFacing) continue;
+            // Phones use only the rear camera; a computer often calls its only camera a front one.
+            if (device.isFrontFacing && Application.isMobilePlatform) continue;
             stream = new WebCamTexture(device.name, 960, 540, 30);
             background.mainTexture = stream;
             stream.Play();
@@ -167,6 +172,7 @@ public sealed partial class Feed : MonoBehaviour
                 var frame = pending.Result;
                 Light = Mathf.Lerp(Light, frame.Level, .23f);
                 track.Push(frame.Tag, pendingTime, now);
+                if (frame.Tag.Visible) TagPoint = new Vector2(frame.Tag.X*2/frame.Width-1, frame.Tag.Y*2/frame.Height-1) * (stream != null && stream.videoRotationAngle == 180 ? -1 : 1);
             }
             pending = null;
             if (stream == null) pixels = null;
@@ -216,7 +222,7 @@ public sealed partial class Feed : MonoBehaviour
             try
             {
                 var tag = id == 0 ? default(TagReading) : provider.Read(luma,nw,nh,id,contrast);
-                return new Sample { Tag = tag, Level = total/(255f*nw*nh) };
+                return new Sample { Tag = tag, Level = total/(255f*nw*nh), Width = nw, Height = nh };
             }
             finally { Array.Clear(luma,0,luma.Length); }
         });

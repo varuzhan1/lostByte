@@ -5,7 +5,7 @@ using UnityEngine;
 public class WeaponImport : AssetPostprocessor
 {
     bool Ours => assetPath.Contains("/Resources/Weapons/");
-    public override uint GetVersion() => 3;
+    public override uint GetVersion() => 4;
     void OnPreprocessModel()
     {
         if(!Ours) return;
@@ -31,6 +31,20 @@ public class WeaponImport : AssetPostprocessor
             c.loopTime=c.name=="Idle";
         }
         m.clipAnimations=clips;
+    }
+    // Recorded shots: ready in memory before the first use, loaded in the background.
+    void OnPreprocessAudio()
+    {
+        if(!assetPath.Contains("/Resources/Audio/LK-W")) return;
+        var a=(AudioImporter)assetImporter;
+        a.forceToMono=true;
+        a.loadInBackground=true;
+        var s=a.defaultSampleSettings;
+        s.loadType=AudioClipLoadType.DecompressOnLoad;
+        s.compressionFormat=AudioCompressionFormat.Vorbis;
+        s.quality=.7f;
+        s.preloadAudioData=true;
+        a.defaultSampleSettings=s;
     }
     void OnPreprocessTexture()
     {

@@ -41,7 +41,7 @@ public static class BuildArena {
         var root=new GameObject("Arena Camera",typeof(Camera),typeof(AudioListener));
         root.tag="MainCamera";
         root.AddComponent<Arena>().config=config;
-        foreach(string shader in new[]{"OrbitAlloy","OrbitGlow","ArenaBackdrop","WeaponSurface"}){
+        foreach(string shader in new[]{"OrbitAlloy","OrbitGlow","ArenaBackdrop","WeaponSurface","ArenaHall"}){
             Shader s=Resources.Load<Shader>(shader);
             if(!s||ShaderUtil.ShaderHasError(s)) throw new BuildFailedException(shader);
         }
@@ -57,18 +57,21 @@ public static class BuildArena {
     public static void Android(){Build(BuildTarget.Android,"arena.apk");}
     public static void IOS(){Build(BuildTarget.iOS,"ios");}
     // Screenshots of the real game for the App Store, see Capture/Shots.cs. This player is never shipped.
-    public static void Shots(){
+    public static void Shots()=>Desktop("shots/Shots.exe",false,"LK_CAPTURE");
+    // The owner's check on a computer: everything of the game plus diagnostics, a simulated tag and a bot for the duel, see Preview.cs.
+    public static void Preview()=>Desktop("preview/LiveKillerPreview.exe",true,"LK_CAPTURE","LK_PREVIEW");
+    static void Desktop(string file,bool full,params string[] defines){
         Prepare();
-        var config=AssetDatabase.LoadAssetAtPath<GameConfig>(Preset);      // what the player sees must match the iPhone release
-        config.duel=config.diagnostics=false;config.environment="production";EditorUtility.SetDirty(config);
+        var config=AssetDatabase.LoadAssetAtPath<GameConfig>(Preset);
+        config.duel=config.diagnostics=full;config.environment=full?"local":"production";EditorUtility.SetDirty(config);
         var settings=new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]);
         settings.FindProperty("activeInputHandler").intValue=2;settings.ApplyModifiedPropertiesWithoutUndo();
         AssetDatabase.SaveAssets();
-        PlayerSettings.fullScreenMode=FullScreenMode.Windowed;PlayerSettings.runInBackground=true;PlayerSettings.resizableWindow=false;
+        PlayerSettings.fullScreenMode=FullScreenMode.Windowed;PlayerSettings.runInBackground=true;PlayerSettings.resizableWindow=full;
         PlayerSettings.defaultScreenWidth=1434;PlayerSettings.defaultScreenHeight=660;
         var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
-            target=BuildTarget.StandaloneWindows64,scenes=new[]{Scene},locationPathName=Path.GetFullPath(Path.Combine(Application.dataPath,"../../builds/shots/Shots.exe")),
-            extraScriptingDefines=new[]{"LK_CAPTURE"}
+            target=BuildTarget.StandaloneWindows64,scenes=new[]{Scene},locationPathName=Path.GetFullPath(Path.Combine(Application.dataPath,"../../builds",file)),
+            extraScriptingDefines=defines,options=full?BuildOptions.Development:BuildOptions.None      // plain http to the local server is allowed only in development builds
         });
         if(report.summary.result!=BuildResult.Succeeded)throw new BuildFailedException(report.summary.result.ToString());
     }

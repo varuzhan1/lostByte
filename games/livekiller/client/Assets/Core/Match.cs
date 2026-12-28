@@ -12,8 +12,7 @@ public class Emitter {
     public Emitter(string name,int energy,int damage,int ticks,FireMode trigger=FireMode.Tap) {
         title=name; cost=energy; power=damage; cooldown=ticks; mode=trigger;
     }
-    // The duel server knows three weapons: these are their places in Defaults.
-    public static readonly int[] Duel={0,9,1};
+    // The duel server uses the same places and numbers: Room.DUEL.
     public static Emitter[] Defaults() {
         return new [] {
             new Emitter("Vesper",12,20,36),new Emitter("Marshal",22,40,78),

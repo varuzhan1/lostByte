@@ -92,9 +92,75 @@ static class Harness {
         Check(peaks.Max()/peaks.Min()<1.25f,"recoil depends on FPS");
     }
     static void Audio(string folder){
-        Boot();var clips=(AudioClip[])typeof(Foley).GetField("clips",F).GetValue(arena.GetComponent<Foley>());
-        foreach(var c in clips.Concat((AudioClip[])typeof(Foley).GetField("guns",F).GetValue(arena.GetComponent<Foley>()))){float peak=c.data.Max(Math.Abs),step=0;for(int i=1;i<c.data.Length;i++)step=Math.Max(step,Math.Abs(c.data[i]-c.data[i-1]));
-            Console.WriteLine($"{c.name}: {c.data.Length/(float)c.rate:F2}s peak {peak:F2} edges {c.data[0]:F3} {c.data[^1]:F3}");Check(c.data.All(float.IsFinite)&&peak<=1,"clip "+c.name);}
+        Boot();var manager=arena.GetComponent<GameAudioManager>();
+        foreach(var c in (AudioClip[])typeof(GameAudioManager).GetField("effects",F).GetValue(manager)){float peak=c.data.Max(Math.Abs);Check(c.data.All(float.IsFinite)&&peak<=.95f&&peak>.05f,"clip "+c.name);if(!c.name.Contains("Bed"))Check(Math.Abs(c.data[0])<.05f&&Math.Abs(c.data[^1])<.05f,"click at the edge of "+c.name);}
+        // Recordings: ten weapons, three takes, no clipping, no click at the ends, every one different.
+        var prints=new List<double[]>();
+        for(int w=1;w<=10;w++)for(int k=1;k<=3;k++){
+            var d=Wav($"client/Assets/Resources/Audio/LK-W{w:00}_{k}.wav",out int rate);float peak=d.Max(Math.Abs);
+            Check(rate==44100&&d.Length>rate*.5&&peak<=.94f&&peak>.4f,$"shot {w}/{k} peak {peak}");Check(Math.Abs(d[0])<.02f&&Math.Abs(d[^1])<.01f,"edge of shot "+w);
+            Check(d.Zip(d.Skip(1),(x,y)=>Math.Abs(x)>=.929f&&Math.Abs(y)>=.929f?1:0).Sum()<40,"clipped shot "+w);
+            var e=new double[24];for(int i=0;i<24;i++)e[i]=Math.Sqrt(d.Skip(i*900).Take(900).Sum(x=>x*x));double n=Math.Sqrt(e.Sum(x=>x*x));prints.Add(e.Select(x=>x/n).Concat(d.Take(6000).Select((x,i)=>(double)x*.05)).ToArray());
+        }
+        for(int i=0;i<30;i++)for(int j=0;j<i;j++)Check(prints[i].Zip(prints[j],(x,y)=>(x-y)*(x-y)).Sum()>1e-4,$"same sound {i} {j}");
+        for(int w=0;w<10;w++)for(int c=1;c<10;c++){var d=EquipmentSound.Generate(w,(EquipmentSound.Cue)c);float peak=d.Max(Math.Abs);Check(d.All(float.IsFinite)&&peak<.95f&&peak>.1f&&Math.Abs(d[^1])<.01f,$"handling {w} {c} {peak}");
+            for(int v=0;v<w;v++){var o=EquipmentSound.Generate(v,(EquipmentSound.Cue)c);Check(!d.SequenceEqual(o),"same handling sound");}}
+        // The pool never grows, important sounds win, categories and mute work, handling sounds stop at a switch.
+        var pool=(AudioSourcePool)typeof(GameAudioManager).GetField("pool",F).GetValue(manager);
+        for(int i=0;i<200;i++){manager.player.Fire(i%10);manager.opponent.Fire((i+3)%10,new Vector3(3,0,4),i%2==0);Stub.Frame(1/60f);}
+        Check(pool.voices.Length==AudioSourcePool.Size&&manager.Voices<=AudioSourcePool.Size,"pool");
+        Run(3);Check(manager.Voices==0,"voices end");
+        manager.opponent.Fire(4,new Vector3(3,0,4),true);var heard=pool.voices.First(v=>Time.time<v.until);Check(heard.source.spatialBlend==1&&heard.muffle.enabled&&heard.place.position.x==3&&heard.bus==Bus.Opponent,"spatial sound");
+        Run(3);manager.player.Fire(4);Check(pool.voices.Where(v=>Time.time<v.until).All(v=>v.source.spatialBlend==0&&!v.muffle.enabled),"own sound is not spatial");
+        Run(3);float loud=manager.VolumeOf(Bus.Player);SoundSettings.Set(Bus.Player,.3f);Check(manager.VolumeOf(Bus.Player)<loud&&manager.VolumeOf(Bus.Opponent)>0,"separate volume");
+        SoundSettings.mute=true;manager.player.Fire(2);Check(manager.Voices==0,"mute");SoundSettings.mute=false;SoundSettings.Set(Bus.Player,.9f);
+        manager.player.Reload(3);Check(manager.Voices==1,"reload sound");manager.player.Switch(4);Check(pool.voices.Count(v=>Time.time<v.until)==1&&pool.voices.First(v=>Time.time<v.until).cue==EquipmentSound.Cue.Switch,"a switch cuts the reload");
+        Run(2);Check(!Stub.sounds.Skip(Stub.sounds.Count-1).Any(n=>n.Contains("Complete")),"a cut reload is not completed");
+        int before=Stub.sounds.Count;manager.player.Reload(3);Run(1.3f);Check(Stub.sounds.Skip(before).Count(n=>n.Contains("Complete"))==1,"reload completes once");
+        // Room profiles
+        Run(2);SoundSettings.space=Chamber.LargeRoom;Run(.1f);before=manager.Voices;manager.player.Fire(5);int echo=manager.Voices;SoundSettings.space=Chamber.Neutral;Run(3);manager.player.Fire(5);Check(echo==manager.Voices+1,"early reflection "+echo);
+        // Repeated and late network events
+        var events=new AudioEventDispatcher();events.Begin(0);int played=0;foreach(long id in new long[]{0,3,3,3,5,4,5,9,9,2})if(events.Once(id))played++;Check(played==3&&events.Dropped==2,"events "+played+" "+events.Dropped);
+        // Haptics: four levels, no merging
+        var tap=new HapticFeedbackController{level=0};Check(!tap.Play(Haptic.Heavy),"haptics off");tap.level=3;int felt=0;for(int i=0;i<60;i++){if(tap.Play(Haptic.Light))felt++;Stub.Frame(1/60f);}Check(felt>5&&felt<=15,"haptic pace "+felt);
+        for(int l=1;l<4;l++)Check(HapticFeedbackController.Power(Haptic.Heavy,l)>HapticFeedbackController.Power(Haptic.Heavy,l-1),"haptic level");
+        Console.WriteLine(checks+" audio checks passed");
+    }
+    static float[] Wav(string file,out int rate){var b=File.ReadAllBytes(file);rate=BitConverter.ToInt32(b,24);Check(BitConverter.ToInt16(b,22)==1&&BitConverter.ToInt16(b,34)==16,"wav "+file);var d=new float[(b.Length-44)/2];for(int i=0;i<d.Length;i++)d[i]=BitConverter.ToInt16(b,44+i*2)/32768f;return d;}
+    // The client side of a duel: snapshots arrive ten times a second with a changing delay, like over the air.
+    static void Duel(){
+        foreach(int fps in new[]{30,60,120}){
+            Boot();Run(1.4f);Click("Площадка");Click("Включать в матчах");arena.config.duel=true;
+            var net=Get<Link>("net");var feed=Get<Feed>("feed");feed.Simulated=true;net.bench=true;feed.StandVisible=true;feed.StandLocked=false;Set("consent",true);
+            typeof(Arena).GetMethod("OpenDuel",F).Invoke(arena,null);typeof(Arena).GetMethod("StartCalibrated",F).Invoke(arena,null);Check(Page=="Network","duel page "+Page);
+            var r=new System.Random(fps);long server=0;var queue=new List<(float at,Snapshot s)>();float next=0;var now=new Snapshot{code="123456",phase="LOBBY",stage="CALIBRATION",me=1,players=2,hp=100,enemyHp=100,maxHp=100,targetWins=2,energy=100,enemyOnline=true,round=1,roundNumber=1,history="",name="",enemyName="Player 2"};float end=0;
+            void Send(){server+=100;var c=(Snapshot)typeof(object).GetMethod("MemberwiseClone",F).Invoke(now,null);c.serverMs=server;c.ms=(int)(Math.Max(0,end-Time.time)*1000);queue.Add((Time.time+.02f+(float)r.NextDouble()*.06f,c));}
+            var digits=new List<int>();float goSeen=-1;int gos=0;
+            void Play(float seconds){for(int i=0;i<seconds*fps;i++){
+                if(Time.time>=next){next=Time.time+.1f;Send();}
+                foreach(var q in queue.Where(q=>q.at<=Time.time).ToArray()){queue.Remove(q);if(net.state==null||q.s.serverMs>net.state.serverMs){net.state=q.s;typeof(Link).GetField("last",F).SetValue(net,Time.time);}}
+                int t=Get<int>("tick");bool was=Get<bool>("started");Stub.Frame(1f/fps);if(Get<int>("tick")!=t&&Get<int>("tick")>0)digits.Add(Get<int>("tick"));if(!was&&Get<bool>("started")){gos++;goSeen=Time.time;}}}
+            Play(.5f);Check(Page=="Lobby","lobby");now.calibrated=now.enemyCalibrated=true;now.stage="READY";Play(.4f);Check(Stub.gui.Any(g=>g.text=="Готов"),"ready button");
+            void Count(){now.phase=now.stage="COUNTDOWN";end=Time.time+3;digits.Clear();gos=0;float start=end;
+                Play(2.6f);Check(Page=="Game","countdown shows the arena "+Page);int fired=Stub.sounds.Count(n=>n.Contains("Fire"));typeof(Arena).GetMethod("Trigger",F).Invoke(arena,null);Check(Stub.sounds.Count(n=>n.Contains("Fire"))==fired,"no action before the start");
+                Play(.4f);now.phase="PLAY";now.stage="ROUND_ACTIVE";end=start+60;Play(.3f);
+                Check(digits.SequenceEqual(new[]{3,2,1}),"digits "+string.Join(",",digits));Check(gos==1&&Math.Abs(goSeen-start)<.03f+2f/fps,"start moment "+(goSeen-start));}
+            Count();Check(Get<int>("hp")==100,"hp");
+            // A shot of the rival repeated in many snapshots is heard once.
+            Run(1);int shots0=Stub.sounds.Count(n=>n.Contains("W3 Fire"));now.enemyWeapon=2;now.enemyShotId=7;now.hp=91;Play(1);Check(Stub.sounds.Count(n=>n.Contains("W3 Fire"))-shots0==1,"rival's shot "+(Stub.sounds.Count(n=>n.Contains("W3 Fire"))-shots0));Check(Get<int>("hp")==91,"damage");
+            // Losing the rival stops the actions; the picture explains it.
+            now.stage="DISCONNECTED";Play(.4f);Check(Stub.gui.Any(g=>g.text!=null&&g.text.Contains("Соперник потерял связь")),"lost rival");now.stage="ROUND_ACTIVE";Play(.3f);
+            now.phase="BREAK";now.stage="ROUND_FINISHED";now.roundWinner=1;now.wins=1;now.history="1";end=Time.time+2;Play(1);Check(Stub.gui.Any(g=>g.text=="РАУНД ЗА ТОБОЙ"),"round won");Check(Get<int>("result")==1,"result");
+            now.round=2;now.roundNumber=2;now.hp=100;now.roundWinner=0;Count();Check(Get<int>("result")==0&&Get<int>("hp")==100,"clean round");
+            now.phase="BREAK";now.roundWinner=0;now.overtime=true;Play(.5f);Check(Stub.gui.Any(g=>g.text=="НИЧЬЯ"),"draw");now.round=3;Count();
+            now.phase="END";now.stage="MATCH_FINISHED";now.winner=1;now.wins=2;now.enemyWins=1;now.history="1,2,1";now.hits=9;now.shots=12;now.score=205;now.elapsedMs=95000;Play(.4f);
+            Check(Page=="Result"&&Stub.gui.Any(g=>g.text=="ПОБЕДА"),"victory");Check(Stub.gui.Any(g=>g.text!=null&&g.text.Contains("9 / 12")&&g.text.Contains("75%")&&g.text.Contains("1:35")),"statistics");Check(Stub.gui.Any(g=>g.text=="Реванш"),"rematch");
+            now.ready=true;now.stage="REMATCH_PENDING";Play(.3f);Check(Stub.gui.Any(g=>g.text!=null&&g.text.Contains("Отменить")),"cancel a rematch");
+            now.ready=false;now.round=4;now.roundNumber=1;now.wins=now.enemyWins=now.winner=now.hits=now.shots=now.score=0;now.history="";now.overtime=false;Count();Check(Page=="Game"&&Get<int>("hits")==0&&Get<int>("score")==0,"new match is clean");
+            now.phase="END";now.winner=2;now.enemyWins=2;now.history="2,2";typeof(Link).GetProperty("Gone").SetValue(net,true);Play(.3f);Check(Stub.gui.Any(g=>g.text=="ПОРАЖЕНИЕ")&&!Stub.gui.Any(g=>g.text=="Реванш"),"no rematch with a player who left");
+            Click("Главное меню");Check(Page=="Home"&&net.state==null,"menu");
+        }
+        Console.WriteLine(checks+" duel checks passed");
     }
     // Writes the current frame: world-space triangles for Blender and the interface as a PNG.
     static void Export(string path){
@@ -120,7 +186,7 @@ static class Harness {
     }
     static void Main(string[] a){
         CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
-        if(a[0]=="play")Play();else if(a[0]=="balance")Balance();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
+        if(a[0]=="play")Play();else if(a[0]=="balance")Balance();else if(a[0]=="duel")Duel();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
         else{
             Directory.CreateDirectory(a[1]);
             for(int w=0;w<10;w++){Boot();Start(true);Set("weapon",w);Get<Match>("solo").weapon=w;Bot(3.2f,60,()=>false);Run(.7f);Export(a[1]+"/weapon"+w);}

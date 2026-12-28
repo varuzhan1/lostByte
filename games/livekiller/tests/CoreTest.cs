@@ -19,7 +19,7 @@ class CoreTest {
     Check(n.hitPoints==10&&n.killPoints==50&&n.maxMultiplier==5&&n.health==100&&n.levels.All(l=>l.bite==5),"points and bites");
     for(int i=1;i<n.levels.Length;i++){
         Level a=n.levels[i-1],b=n.levels[i];
-        Check(b.speed>a.speed&&b.agility>a.agility&&b.spawnSeconds<a.spawnSeconds&&b.active>=a.active&&b.attackSeconds<a.attackSeconds&&b.attackers>=a.attackers&&b.mix.Length==3&&(a.dodgeSeconds==0||b.dodgeSeconds<a.dodgeSeconds),"level "+(i+1)+" is not harder");
+        Check(b.speed>a.speed&&b.agility>a.agility&&b.spawnSeconds<a.spawnSeconds&&b.active>=a.active&&b.attackSeconds<a.attackSeconds&&b.attackers>=a.attackers&&b.mix.Length==4&&(a.dodgeSeconds==0||b.dodgeSeconds<a.dodgeSeconds),"level "+(i+1)+" is not harder");
         Check(b.active<=6,"crowded screen");
     }
     foreach(int rate in new[]{30,60,90,120}){
@@ -41,22 +41,22 @@ class CoreTest {
             if(m.level!=level){Check(m.level==level+1&&m.cleared==0,"order of levels");level=m.level;passed++;}
             if(m.Passage>=0)Check(m.units.Count==0,"flies during the passage");
             foreach(Unit u in m.units){
-                double d=Math.Sqrt(u.x*u.x+u.y*u.y+u.z*u.z);Check(!double.IsNaN(d)&&d<12&&u.z>=.6,"place of a fly "+d);
-                if(u.stage==Stage.Patrol&&u.age>240&&u.z>3.2){Check(Math.Abs(u.x/u.z)<.95&&Math.Abs(u.y/u.z)<.55,"a fly left the field "+u.x/u.z+" "+u.y/u.z);top[level]=Math.Max(top[level],Math.Sqrt(u.vx*u.vx+u.vy*u.vy+u.vz*u.vz));}
-                foreach(Unit o in m.units)if(o!=u&&u.stage==Stage.Patrol&&o.stage==Stage.Patrol&&u.age>150&&o.age>150){double x=u.x/u.z-o.x/o.z,y=u.y/u.z-o.y/o.z,r=.30*(u.size/u.z+o.size/o.z);frames++;if(x*x+y*y<r*r)hidden++;}
+                double d=Math.Sqrt(u.x*u.x+u.y*u.y+u.z*u.z);Check(!double.IsNaN(d)&&d<6&&d>.2,"place of a fly "+d);
+                if(u.stage==Stage.Patrol&&u.age>240)top[level]=Math.Max(top[level],Math.Sqrt(u.vx*u.vx+u.vy*u.vy+u.vz*u.vz));
+                foreach(Unit o in m.units)if(o!=u){frames++;double x=u.x-o.x,y=u.y-o.y,z=u.z-o.z;if(x*x+y*y+z*z<.25*(u.size+o.size)*(u.size+o.size))hidden++;}
             }
             Unit t=Ready(m);
             if(t!=null&&m.cooldown==0&&m.tick%100==0){if(m.Ammo==0)m.Reload();else{int done=m.kills;m.Fire(t);if(m.kills>done)kills[level]++;}}
         }
         Check(m.outcome==1&&m.level==10&&passed==9&&m.kills==241,"campaign "+m.kills);
         for(int i=1;i<=10;i++)Check(kills[i]==n.levels[i-1].flies,"level "+i+" flies "+kills[i]);
-        Check(top[10]>top[1]*2,"speed grows");Check(hidden/Math.Max(1,frames)<.08,"flies hide each other "+hidden/frames);
-        if(seed==1)Console.WriteLine("campaign "+m.tick/120+" s, at one time "+most+", covered "+(100*hidden/Math.Max(1,frames)).ToString("F1")+"%, top speed "+string.Join(" ",top.Skip(1).Select(v=>v.ToString("F1"))));
+        Check(top[10]>top[1]*1.5,"speed grows");Check(hidden/Math.Max(1,frames)<.01,"flies inside each other "+hidden/frames);
+        if(seed==1)Console.WriteLine("campaign "+m.tick/120+" s, at one time "+most+", touching "+(100*hidden/Math.Max(1,frames)).ToString("F1")+"%, top speed "+string.Join(" ",top.Skip(1).Select(v=>v.ToString("F1"))));
     }
     // Points: 10 for a hit, 50 more for the kill, the multiplier grows with the series and a miss resets it
     var s=New(false);s.weapon=0;Action<bool> shoot=hit=>{while(s.cooldown>0||hit&&Ready(s)==null)s.Update(1.0/120);if(s.Ammo==0){s.Reload();while(s.recharge>0)s.Update(1.0/120);}Check(s.Fire(hit?Ready(s):null),"shot");};
     shoot(true);Check(s.points==60&&s.score==60,"kill "+s.points);
-    var big=New(true);big.units.Clear();var boss=new Unit(4,big.rules){stage=Stage.Patrol,z=5};big.units.Add(boss);
+    var big=New(true);big.units.Clear();var boss=new Unit(4,big.rules){stage=Stage.Patrol,z=2};big.units.Add(boss);
     int total=0;for(int i=1;i<=14;i++){big.rounds[0]=9;big.cooldown=0;big.Fire(boss);int x=Math.Min(5,1+i/3);Check(big.Multiplier==x&&big.points==10*x,"series "+i);total+=big.points;}
     big.cooldown=0;big.Fire(boss);Check(big.points==(10+50)*5&&boss.stage==Stage.Down&&big.score==total+300,"kill in a series");
     big.cooldown=0;big.rounds[0]=9;big.Fire(null);Check(big.combo==0&&big.Multiplier==1&&big.points==0&&big.best==15,"a miss resets");

@@ -22,6 +22,7 @@ public struct Vector3 {
     public static Vector3 operator+(Vector3 a,Vector3 b)=>new Vector3(a.x+b.x,a.y+b.y,a.z+b.z);public static Vector3 operator-(Vector3 a,Vector3 b)=>new Vector3(a.x-b.x,a.y-b.y,a.z-b.z);public static Vector3 operator-(Vector3 a)=>a*-1;
     public static Vector3 operator*(Vector3 a,float f)=>new Vector3(a.x*f,a.y*f,a.z*f);public static Vector3 operator*(float f,Vector3 a)=>a*f;public static Vector3 operator/(Vector3 a,float f)=>a*(1/f);
     public static float Dot(Vector3 a,Vector3 b)=>a.x*b.x+a.y*b.y+a.z*b.z;public static Vector3 Cross(Vector3 a,Vector3 b)=>new Vector3(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);
+    public static Vector3 ClampMagnitude(Vector3 v,float m)=>v.magnitude>m?v*(m/v.magnitude):v;
     public static Vector3 Lerp(Vector3 a,Vector3 b,float t){t=Mathf.Clamp01(t);return a+(b-a)*t;}
     public static float Distance(Vector3 a,Vector3 b)=>(a-b).magnitude;public static Vector3 Scale(Vector3 a,Vector3 b)=>new Vector3(a.x*b.x,a.y*b.y,a.z*b.z);
     // The formula Unity documents for SmoothDamp (Game Programming Gems 4, 1.10).
@@ -46,6 +47,8 @@ public struct Quaternion {
     public static Quaternion FromToRotation(Vector3 a,Vector3 b){a=a.normalized;b=b.normalized;float d=Vector3.Dot(a,b);if(d<-.99999f)return AngleAxis(180,Math.Abs(a.x)<.9f?Vector3.Cross(a,Vector3.right):Vector3.Cross(a,Vector3.up));
         var c=Vector3.Cross(a,b);return N(new Quaternion(c.x,c.y,c.z,1+d));}
     public static Quaternion LookRotation(Vector3 f){f=f.normalized;float yaw=MathF.Atan2(f.x,f.z)*Mathf.Rad2Deg,pitch=-MathF.Asin(f.y)*Mathf.Rad2Deg;return Euler(pitch,yaw,0);}
+    public static Quaternion LookRotation(Vector3 f,Vector3 up){f=f.normalized;var r=Vector3.Cross(up,f).normalized;var u=Vector3.Cross(f,r);var a=LookRotation(f);var au=a*Vector3.up;
+        return AngleAxis(MathF.Atan2(Vector3.Dot(f,Vector3.Cross(au,u)),Vector3.Dot(au,u))*Mathf.Rad2Deg,f)*a;}
     public Vector3 eulerAngles{get{var f=this*Vector3.forward;var u=this*Vector3.up;var r=this*Vector3.right;float W(float a)=>(a%360+360)%360;
         return new Vector3(W(-MathF.Asin(Math.Clamp(f.y,-1,1))*Mathf.Rad2Deg),W(MathF.Atan2(f.x,f.z)*Mathf.Rad2Deg),W(MathF.Atan2(r.y,u.y)*Mathf.Rad2Deg));}}
 }
@@ -111,7 +114,7 @@ public enum LightType{Directional}public class Light:Behaviour {public LightType
 public class AudioListener:Behaviour {}
 public class AudioClip:Object {public float[] data;public int rate;public static AudioClip Create(string n,int len,int ch,int hz,bool s)=>new AudioClip{name=n,data=new float[len],rate=hz};public float length=>data.Length/(float)rate;public bool SetData(float[] d,int o){data=(float[])d.Clone();return true;}}
 public enum AudioRolloffMode{Logarithmic}public class AudioLowPassFilter:Behaviour {public float cutoffFrequency;}public enum AudioReverbPreset{Livingroom,Auditorium,Plain}public class AudioReverbFilter:Behaviour {public AudioReverbPreset reverbPreset;}
-public class AudioSource:Behaviour {public AudioClip clip;public float volume=1,panStereo,pitch=1,spatialBlend,dopplerLevel,minDistance,maxDistance,spread;public AudioRolloffMode rolloffMode;public bool bypassListenerEffects;public void PlayDelayed(float t)=>Play();public bool loop,isPlaying,playOnAwake;public void Play(){isPlaying=true;Stub.sounds.Add(clip.name);}public void Stop()=>isPlaying=false;}
+public class AudioSource:Behaviour {public AudioClip clip;public float volume=1,panStereo,pitch=1,spatialBlend,dopplerLevel,minDistance,maxDistance,spread;public AudioRolloffMode rolloffMode;public bool bypassListenerEffects;public void PlayDelayed(float t)=>Play();public bool loop,isPlaying,playOnAwake;public float time;public void Play(){isPlaying=true;if(!loop)Stub.sounds.Add(clip.name);}public void Stop()=>isPlaying=false;}
 public class Mesh:Object {
     public Vector3[] vertices=new Vector3[0];public int[] triangles=new int[0];public Color32[] colors32=new Color32[0];public Vector2[] uv;public Vector3[] normals;
     public void SetVertices(List<Vector3> v)=>vertices=v.ToArray();public void SetColors(List<Color32> v)=>colors32=v.ToArray();public void SetNormals(List<Vector3> v)=>normals=v.ToArray();public void SetTriangles(List<int> v,int s)=>triangles=v.ToArray();
@@ -121,7 +124,8 @@ public class MeshFilter:Component {public Mesh sharedMesh;}
 public class Renderer:Component {public bool enabled=true,receiveShadows;public Material sharedMaterial;public Rendering.ShadowCastingMode shadowCastingMode;}
 public class MeshRenderer:Renderer {}
 // The harness has no models: the rig then keeps its empty anchor, and only the code around it is checked.
-public class SkinnedMeshRenderer:Renderer {public Mesh sharedMesh;public bool updateWhenOffscreen;public void BakeMesh(Mesh m,bool scale){}}
+public enum SkinQuality{Bone1,Bone2,Bone4}public struct LOD {public LOD(float h,Renderer[] r){}}public class LODGroup:Component {public Vector3 localReferencePoint;public float size;public void SetLODs(LOD[] l){}}
+public class SkinnedMeshRenderer:Renderer {public SkinQuality quality;public Bounds localBounds;public Mesh sharedMesh;public bool updateWhenOffscreen;public void BakeMesh(Mesh m,bool scale){}}
 public enum WrapMode{Loop,Once}public enum AnimationCullingType{AlwaysAnimate}public class AnimationState {public float speed,length=1,time;}
 public class Animation:Behaviour {public bool playAutomatically;public AnimationCullingType cullingType;public AnimationState this[string n]=>new AnimationState();public bool Play(string n)=>true;public void Stop(string n){}public void Stop(){}public void Sample(){}public void CrossFade(string n,float t){}public bool IsPlaying(string n)=>false;}
 public struct Bounds {public Vector3 center,size;public Bounds(Vector3 c,Vector3 s){center=c;size=s;}public void Encapsulate(Vector3 p){}}

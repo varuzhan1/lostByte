@@ -24,10 +24,12 @@ public partial class Arena {
         foreach(bool russian in new[]{true,false}){
             if(only>=0&&args[only+1]!=(russian?"ru":"en-US"))continue;
             ru=russian;lang=ru?"ru":"en-US";taken.Clear();consent=false;weapon=0;Directory.CreateDirectory(Path.Combine(folder,lang));
-            if(Array.IndexOf(args,"-rooms")>=0){yield return Rooms(args[Array.IndexOf(args,"-rooms")+1]);continue;}
+            if(Array.IndexOf(args,"-rooms")>=0){OwnAll();yield return Rooms(args[Array.IndexOf(args,"-rooms")+1]);continue;}
             if(Array.IndexOf(args,"-story")>=0){yield return Chapter();continue;}
+            if(Array.IndexOf(args,"-new")>=0){yield return Fresh();continue;}
+            OwnAll();
             weapon=4;page=Page.Home;while(!rig.Shows(4))yield return null;yield return new WaitForSeconds(1);yield return Snap("home");
-            for(int i=0;i<config.weapons.Length;i++){weapon=i;page=Page.Gear;while(!rig.Shows(i))yield return null;yield return new WaitForSeconds(1.2f);yield return Snap("gear");}
+            for(int i=0;i<config.weapons.Length;i++){weapon=viewing=i;page=Page.Gear;while(!rig.Shows(i))yield return null;yield return new WaitForSeconds(1.2f);yield return Snap("gear");}
             // For checking the layout, not for the store
             foreach(var p in new[]{Page.Options,Page.Credits}){page=p;yield return new WaitForSeconds(.6f);yield return Snap("page");}
             weapon=5;yield return Play(false);
@@ -36,41 +38,56 @@ public partial class Arena {
         }
         Debug.Log("SHOTS DONE");Application.Quit();
     }
+    void OwnAll(){foreach(var q in story.quests)if(!progress.Has(story,Story.Gun(q.unlock)))progress.medals.Add(new Medal{id=q.id,stars=1});}
+    IEnumerator Picture(string name){yield return new WaitForEndOfFrame();yield return new WaitForEndOfFrame();var image=ScreenCapture.CaptureScreenshotAsTexture(2);File.WriteAllBytes(Path.Combine(folder,lang,name+".png"),image.EncodeToPNG());Destroy(image);}
+    // A fly that is held in its place by the camera man.
+    Unit Hang(int kind,float x,float y,float z,float vx=0,float vy=0,float vz=0,Stage stage=Stage.Patrol){
+        var u=new Unit(kind,solo.rules){x=x,y=y,z=z,vx=vx,vy=vy,vz=vz,age=200,stage=stage};solo.units.Add(u);return u;
+    }
+    IEnumerator Hold(float seconds){for(float t=0;t<seconds;t+=Time.deltaTime){DrawUnits();bloodClock+=Time.deltaTime;yield return null;}}
     // Flies over pictures of real rooms: the picture is drawn before everything else, exactly as the camera does it on a phone.
     IEnumerator Rooms(string from){
-        quest=null;weapon=8;StartSolo(true);bare=true;Photo=true;levelAt=-99;
-        var plain=new Material(Resources.Load<Shader>("OrbitAlloy"));
-        yield return new WaitForSeconds(.5f);
+        OwnAll();quest=null;weapon=Emitter.Swatter;StartSolo(true);bare=Photo=true;levelAt=-99;yield return new WaitForSeconds(.5f);
         foreach(string file in Directory.GetFiles(from,"*.png")){
             var t=new Texture2D(2,2);t.LoadImage(File.ReadAllBytes(file));
             var buffer=new UnityEngine.Rendering.CommandBuffer();buffer.Blit(t,UnityEngine.Rendering.BuiltinRenderTextureType.CameraTarget);
             view.AddCommandBuffer(UnityEngine.Rendering.CameraEvent.BeforeForwardOpaque,buffer);
-            string name=Path.GetFileNameWithoutExtension(file);
-            foreach(string mode in new[]{"none","old","new"}){
-                ClearUnits();solo.units.Clear();
-                if(mode!="none")for(int i=0;i<6;i++){
-                    float z=new[]{2.6f,4,5.8f,8,4.2f,5.4f}[i];
-                    solo.units.Add(new Unit(new[]{1,2,3,1,2,3}[i],solo.rules){x=new[]{-.42f,-.17f,.02f,.17f,.36f,.55f}[i]*z*1.1f,y=new[]{.1f,.26f,.12f,.27f,.12f,.27f}[i]*z,z=z,age=200,stage=Stage.Patrol});
-                }
-                DrawUnits();
-                if(mode=="old")foreach(var pair in actors)foreach(var r in pair.Value.GetComponentsInChildren<MeshRenderer>())if(r.sharedMaterial.shader.name=="Orbit/Insect")r.sharedMaterial=plain;
-                yield return new WaitForEndOfFrame();yield return new WaitForEndOfFrame();
-                var image=ScreenCapture.CaptureScreenshotAsTexture(1);File.WriteAllBytes(Path.Combine(folder,lang,name+"-"+mode+".png"),image.EncodeToPNG());Destroy(image);
-                if(mode=="old"){ClearUnits();foreach(var stack in pool)while(stack.Count>0)Destroy(stack.Pop());}
-            }
+            ClearUnits();solo.units.Clear();
+            Hang(0,-.45f,.10f,.95f,.9f,0,-.2f);Hang(1,-.30f,.42f,1.4f,-.8f,.1f,-.6f);Hang(2,.10f,.18f,1.1f,-.5f,0,-.9f);Hang(3,.55f,.30f,1.3f,.3f,.2f,-.8f);Hang(1,.55f,.65f,2.4f,-1,0,0);Hang(3,-.95f,.30f,2.5f,.6f,0,.4f);
+            yield return Hold(.8f);yield return Picture("room-"+Path.GetFileNameWithoutExtension(file));
             view.RemoveCommandBuffer(UnityEngine.Rendering.CameraEvent.BeforeForwardOpaque,buffer);
         }
-        // The lens of a phone: the weapon must stand exactly as with the lens of the computer.
-        ClearUnits();solo.units.Clear();
-        for(int w=0;w<config.weapons.Length;w++){
-            weapon=w;solo.weapon=w;while(!rig.Shows(w))yield return null;yield return new WaitForSeconds(1);
-            foreach(string mode in new[]{"wide","loose","phone"}){
-                if(mode=="wide")view.ResetProjectionMatrix();else view.projectionMatrix=Matrix4x4.Perspective(35,view.aspect,.02f,100);
-                Loose=mode=="loose";yield return null;yield return new WaitForEndOfFrame();
-                var image=ScreenCapture.CaptureScreenshotAsTexture(1);File.WriteAllBytes(Path.Combine(folder,lang,"lens"+w+"-"+mode+".png"),image.EncodeToPNG());Destroy(image);
-            }
-        }
-        view.ResetProjectionMatrix();Loose=Photo=bare=false;
+        ClearUnits();solo.units.Clear();Photo=bare=false;
+    }
+    // What is new for the player: the first level with the swatter, distances, a hit, the closed arsenal, the reward.
+    IEnumerator Fresh(){
+        progress=new Progress{version=Progress.Version};weapon=viewing=Emitter.Swatter;chosen=0;
+        page=Page.Home;while(!rig.Shows(weapon))yield return null;yield return new WaitForSeconds(1);yield return Picture("01-home");
+        page=Page.Story;yield return new WaitForSeconds(.4f);yield return Picture("02-campaign");
+        page=Page.Gear;yield return new WaitForSeconds(1);yield return Picture("03-arsenal-swatter");
+        viewing=8;while(!rig.Shows(8))yield return null;yield return new WaitForSeconds(1);yield return Picture("04-arsenal-locked");
+        quest=story.quests[0];weapon=viewing=Emitter.Swatter;StartSolo(true);yield return new WaitForSeconds(1);yield return Picture("05-level1-title");
+        bare=true;levelAt=-99;
+        void Clear(){ClearUnits();solo.units.Clear();}
+        Clear();Hang(0,.15f,.25f,3,.8f,0,-.3f);yield return Hold(.9f);yield return Picture("06-far");
+        Clear();Hang(0,.10f,.12f,1.4f,.7f,.1f,-.5f);yield return Hold(.9f);yield return Picture("07-middle");
+        Clear();Hang(0,.02f,.06f,.55f,.3f,.1f,-.4f);yield return Hold(.9f);yield return Picture("08-near");
+        Clear();Hang(0,-.05f,.08f,.42f,0,-.2f,-2.4f,Stage.Attack);yield return Hold(.6f);yield return Picture("09-attack");
+        Clear();Hang(0,-.5f,.2f,1.2f,.8f,0,-.2f);Hang(1,.3f,.35f,1.5f,-.7f,.1f,-.2f);Hang(0,.75f,.1f,1.9f,-.9f,0,0);Hang(3,-.2f,.5f,2.2f,.3f,.1f,-.9f);Hang(2,.05f,.05f,1.7f,.3f,0,-1);yield return Hold(.9f);yield return Picture("10-several");
+        // One real blow: the net comes down on the fly.
+        Clear();Match.Net(.8,out double x,out double y,out double z);var u=Hang(0,(float)x,(float)y,(float)z,.4f,0,-.6f);yield return Hold(.5f);
+        rig.Swing();yield return Hold(.05f);yield return Picture("11-swing");yield return Hold(.7f);rig.Swing();Time.captureFramerate=60;for(int i=0;i<13;i++){DrawUnits();yield return null;}
+        u.stage=Stage.Down;Wound(u,new Vector3((float)u.x,(float)u.y,(float)u.z),10,true);rig.Contact();solo.units.Remove(u);yield return null;DrawUnits();yield return Picture("12-hit");
+        yield return Hold(.12f);yield return Picture("13-blood");yield return Hold(.55f);yield return Picture("14-blood-fades");Time.captureFramerate=0;yield return Hold(2);
+        // Every kind near the eye, with the shader of the game.
+        OwnAll();
+        for(int k=0;k<7;k++){Clear();float s=(float)new Unit(k,solo.rules).size;Hang(k,-s*.25f,k==5?-.1f:.02f,s*2.1f,k==6?.3f:.55f,.05f,-.8f);yield return Hold(1.1f);yield return Picture("kind-"+k);}
+        Clear();bare=false;
+        quest=story.quests[0];hits=6;shots=8;hp=90;solo.outcome=1;score=70;Finish(1);yield return new WaitForSeconds(.4f);yield return Picture("15-result");
+        reward=0;rewardAt=Time.unscaledTime+99;while(!rig.Shows(0)){page=Page.Reward;rewardFrom=Time.unscaledTime;opened=false;yield return null;}
+        ShowReward();yield return new WaitForSeconds(.8f);yield return Picture("16-reward-closed");yield return new WaitForSeconds(.55f);yield return Picture("17-reward-opens");yield return new WaitForSeconds(1);yield return Picture("18-reward");
+        weapon=0;reward=-1;chosen=1;quest=story.quests[1];StartSolo(true);yield return new WaitForSeconds(1);yield return Picture("19-level2-title");
+        ExitGame();quest=null;
     }
     // The story: the page of the chapter, then every mission; the bot waits a little so that the flies can sit down.
     IEnumerator Chapter(){
@@ -128,7 +145,7 @@ public partial class Arena {
         yield return new WaitForSeconds(1.2f);yield return Snap("result");
     }
     IEnumerator Snap(string name){
-        taken.TryGetValue(name,out int n);if(n>=(name=="gear"?10:6))yield break;taken[name]=n+1;
+        taken.TryGetValue(name,out int n);if(n>=(name=="gear"?11:6))yield break;taken[name]=n+1;
         yield return new WaitForEndOfFrame();
         var image=ScreenCapture.CaptureScreenshotAsTexture(2);File.WriteAllBytes(Path.Combine(folder,lang,name+n+".png"),image.EncodeToPNG());Destroy(image);
     }

@@ -9,9 +9,9 @@ class StoryTest {
  static void Check(bool ok,string label){checks++;if(!ok)throw new Exception("story: "+label);}
  static T Read<T>(string name){return new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<T>(File.ReadAllText("client/Assets/Resources/"+name+".json"));}
  static Balance numbers=Read<Balance>("Balance");
- static Mission New(Quest q,int seed,List<Surface> room=null){return new Mission(q,Emitter.Defaults(),numbers,room,seed);}
+ static Mission New(Quest q,int seed,List<Surface> room=null){return new Mission(q,Emitter.Arsenal(),numbers,room,seed);}
  static Mission Play(Quest q,int seed,double aim,double pause,Action<Mission> watch=null){
-    var r=new Random(seed);var m=New(q,seed);m.weapon=q.number<3?0:4;double next=1;
+    var r=new Random(seed);var m=New(q,seed);int k=Story.Gun(q.unlock);m.weapon=k<=0?Emitter.Swatter:new[]{0,1,2,3,4}.Where(g=>g<k).Last();if(m.Swings)return Swat(m,seed,aim,pause,watch);double next=1;
     while(!m.done&&m.tick<120*600){
         m.Update(1/60.0);if(watch!=null)watch(m);
         double t=m.tick/120.0;if(t<next)continue;next=t+pause*(.7+.6*r.NextDouble());
@@ -21,17 +21,39 @@ class StoryTest {
     }
     return m;
  }
+ // A player with the swatter who never leaves the place: turns to the nearest fly and strikes when it is near.
+ // aim: how well the swing is directed; pause: how late it comes.
+ static Mission Swat(Mission m,int seed,double aim,double pause,Action<Mission> watch){
+    var r=new Random(seed);double yaw=0,pitch=0,next=0;
+    while(!m.done&&m.tick<120*600){
+        var a=m.units.Where(u=>u.stage!=Stage.Spawn).OrderBy(u=>u.stage==Stage.Attack?0:u.stage==Stage.Warn?1:u.x*u.x+u.y*u.y+u.z*u.z+2).FirstOrDefault();
+        if(a!=null){
+            double wy=Math.Atan2(a.x,a.z),wp=Math.Atan2(a.y,Math.Sqrt(a.x*a.x+a.z*a.z)),turn=Math.Atan2(Math.Sin(wy-yaw),Math.Cos(wy-yaw)),most=(.8+2.4*aim)/60;
+            yaw+=Math.Max(-most,Math.Min(most,turn));pitch+=Math.Max(-most,Math.Min(most,wp-pitch));
+        }
+        double cy=Math.Cos(yaw),sy=Math.Sin(yaw),cp=Math.Cos(pitch),sp=Math.Sin(pitch);
+        m.lens=.55;m.Stand(0,0,0,1/60.0);m.Face(cy,0,-sy,-sy*sp,cp,-cy*sp,sy*cp,sp,cy*cp);
+        double t=m.tick/120.0;
+        if(a!=null&&t>=next){
+            double x=a.x,y=a.y,z=a.z,d=Math.Sqrt(x*x+y*y+z*z),along=(x*sy*cp+y*sp+z*cy*cp)/d;
+            if(d<1.35&&along>.96){m.Fire(null);next=t+pause*(.6+.8*r.NextDouble());}
+        }
+        m.Update(1/60.0);m.blows.Clear();if(watch!=null)watch(m);
+    }
+    return m;
+ }
  public static void Run(){
     var story=Read<Story>("Story");
     Check(story.quests.Select(q=>q.id).Distinct().Count()==story.quests.Length,"names of the missions");
     foreach(var q in story.quests){
-        Check(q.en!=""&&q.ru!=""&&q.briefEn!=""&&q.briefRu!=""&&q.id==q.chapter+"-"+q.number&&q.level.bite==5&&q.level.mix.Length==3,"texts of "+q.id);
+        Check(q.en!=""&&q.ru!=""&&q.briefEn!=""&&q.briefRu!=""&&q.id==q.chapter+"-"+q.number&&q.level.bite==5&&q.level.mix.Length==4,"texts of "+q.id);
         int rests=0,phases=0;var rested=new HashSet<Unit>();
         Action<Mission> watch=x=>{
                 int flies=0;foreach(var u in x.units)if(u.kind<Mission.Nest)flies++;
                 if(flies>q.level.active)Check(false,"crowd in "+q.id+" "+flies);
                 checks++;foreach(var u in x.units){
-                    double d=Math.Sqrt(u.x*u.x+u.y*u.y+u.z*u.z);if(double.IsNaN(d)||d>=13||u.z<.6)Check(false,"place in "+q.id+" "+d);
+                    double d=Math.Sqrt(u.x*u.x+u.y*u.y+u.z*u.z);if(double.IsNaN(d)||d>=5||d<.2)Check(false,"place in "+q.id+" "+d);
+                    if(u.stage!=Stage.Spawn&&(Math.Abs(u.x)>3.21||Math.Abs(u.z)>3.21||u.y<-1.66||u.y>1.36))Check(false,"behind the wall in "+q.id+" "+u.stage+" "+u.x+" "+u.y+" "+u.z);
                     if(u.stage==Stage.Rest&&u.kind<Mission.Nest&&u.age-u.since>60){
                         if(rested.Add(u))rests++;var s=x.room[u.place];
                         // Exactly on its surface: the distance to the plane is zero.
@@ -42,7 +64,7 @@ class StoryTest {
                 phases=Math.Max(phases,x.phase);
             };
         // A quiet player who only looks: the flies must sit down and take off again.
-        for(int seed=1;seed<=3;seed++){var calm=New(q,seed);while(calm.tick<120*40){calm.Update(1/60.0);calm.hp=100;watch(calm);}}
+        for(int seed=1;seed<=3;seed++){var calm=New(q,seed);while(calm.tick<120*60){calm.Update(1/60.0);calm.hp=100;watch(calm);}}
         for(int seed=1;seed<=6;seed++){
             var m=Play(q,seed,.9,.34,watch);
             phases=Math.Max(phases,m.phase);
@@ -63,7 +85,7 @@ class StoryTest {
         var small=New(q,2,new List<Surface>{new Surface(Place.Floor,new[]{0,-1.2,2.5},new[]{.6,0,0},new[]{0,0,.5})});
         for(int i=0;i<60*30;i++)small.Update(1/60.0);
     }
-    var queen=New(story.quests.First(q=>q.goal=="boss"),1);while(queen.tick<360)queen.Update(1/60.0);
+    var queen=New(story.quests.First(q=>q.goal=="boss"),1);queen.weapon=0;while(queen.tick<360)queen.Update(1/60.0);
     var e=queen.boss;e.open=false;int full=e.hp;queen.Fire(e);Check(full-e.hp==(int)Math.Round(20*queen.quest.shell),"closed shell "+(full-e.hp));
     queen.cooldown=0;e.open=true;full=e.hp;queen.Fire(e);Check(full-e.hp==20,"open shell "+(full-e.hp));
     foreach(var p in new[]{new{n="new",aim=.35,pause=.95},new{n="average",aim=.55,pause=.62},new{n="good",aim=.75,pause=.45}}){
@@ -77,7 +99,7 @@ class StoryTest {
     var js=new System.Web.Script.Serialization.JavaScriptSerializer();
     Func<string,Progress> read=s=>js.Deserialize<Progress>(s);Func<Progress,string> write=p=>js.Serialize(p);
     string path=Path.Combine(Path.GetTempPath(),"lk-progress-"+System.Diagnostics.Process.GetCurrentProcess().Id+".json");
-    var done=Progress.Load(path,read);Check(done.version==1&&done.xp==0&&done.Rank==1&&done.Open(story.quests,0)&&!done.Open(story.quests,1),"first run");
+    var done=Progress.Load(path,read);Check(done.version==2&&done.xp==0&&done.Rank==1&&done.Open(story.quests,0)&&!done.Open(story.quests,1),"first run");
     var won=Play(story.quests[0],1,.9,.34);Check(done.Add(won)&&done.Open(story.quests,1)&&!done.Open(story.quests,2)&&done.xp==won.Xp,"victory opens the next mission");
     Check(done.Save(path,write)&&done.Save(path,write)&&Progress.Load(path,read).Stars("1-1")==won.Stars,"save");
     foreach(string bad in new[]{"","{","{\"version\":99}","{\"version\":1,\"xp\":-5}"}){File.WriteAllText(path,bad);Check(Progress.Load(path,read).Stars("1-1")==won.Stars,"the copy after "+bad);}

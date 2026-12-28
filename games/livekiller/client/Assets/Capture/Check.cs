@@ -14,8 +14,30 @@ public partial class Arena {
         Directory.CreateDirectory(folder);SoundSettings.mute=true;QualitySettings.vSyncCount=0;Application.targetFrameRate=60;
         yield return new WaitForSeconds(2);
         Texture2D shot=null;
-        IEnumerator Grab(string name){yield return new WaitForEndOfFrame();if(shot)Destroy(shot);shot=ScreenCapture.CaptureScreenshotAsTexture(1);if(name!=null)File.WriteAllBytes(Path.Combine(folder,name+".png"),shot.EncodeToPNG());}
+        // Hidden desktop windows can have an entirely black swap chain. Render both real
+        // camera passes to a shared target. No IMGUI or store screenshots in this test.
+        IEnumerator Grab(string name){
+            yield return new WaitForEndOfFrame();
+            if(!shot)shot=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+            var arms=rig.GetComponentInParent<Camera>();
+            var prior=RenderTexture.active;
+            var target=RenderTexture.GetTemporary(shot.width,shot.height,24);
+            try{
+                view.targetTexture=target;
+                arms.targetTexture=target;
+                view.Render();
+                if(arms.enabled)arms.Render();
+                RenderTexture.active=target;
+                shot.ReadPixels(new Rect(0,0,shot.width,shot.height),0,0);
+                shot.Apply();
+            }finally{
+                view.targetTexture=null;arms.targetTexture=null;
+                RenderTexture.active=prior;RenderTexture.ReleaseTemporary(target);
+            }
+            if(name!=null)File.WriteAllBytes(Path.Combine(folder,name+".png"),shot.EncodeToPNG());
+        }
         var grounds=new[]{new Color(.93f,.93f,.90f),new Color(.03f,.03f,.04f),new Color(.20f,.62f,.28f)};
+        foreach(var q in story.quests)if(!progress.Has(story,Story.Gun(q.unlock)))progress.medals.Add(new Medal{id=q.id,stars=1});      // in memory only
         weapon=0;StartSolo(false);
         for(int i=0;i<config.weapons.Length;i++){
             StartSolo(false);if(i>0)Next();      // a fresh minute for every model
@@ -31,6 +53,38 @@ public partial class Arena {
                 else for(int k=0;k<p.Length;k++){bool a=Same(first[k],firstGround),b=Same(p[k],c);if(a)open++;if(a!=b)wrong++;}
                 if(i==5)File.WriteAllBytes(Path.Combine(folder,"ground"+Array.IndexOf(grounds,g)+".png"),shot.EncodeToPNG());
             }
+            if(open==first.Length*2||open==0)throw new Exception("Missing silhouette "+i);
+            if(i==6){
+                yield return Grab("Dune");
+                var fly=Forge.Insect(0);
+                fly.transform.position=view.transform.TransformPoint(new Vector3(0,0,4));
+                fly.transform.rotation=view.transform.rotation;
+                fly.GetComponent<Fly>().Wake(0);
+                foreach(var bg in new[]{Color.white,Color.black,new Color(.8f,.93f,1),new Color(.11f,.07f,.04f),Color.gray}){
+                    view.backgroundColor=bg;
+                    yield return Grab("fly-"+ColorUtility.ToHtmlStringRGB(bg));
+                }
+                Destroy(fly);
+            }
+            // Exercise AR-like asymmetric projection and motion with the pose frozen.
+            var pose=view.transform;
+            var savedPos=pose.position;var savedRot=pose.rotation;
+            var savedProjection=view.projectionMatrix;
+            var pass=rig.GetComponentInParent<Camera>();
+            if(pass==view||pass.clearFlags!=CameraClearFlags.Depth||(pass.cullingMask&view.cullingMask)!=0)
+                throw new Exception("First person pass");
+            foreach(var skin in rig.GetComponentsInChildren<SkinnedMeshRenderer>())
+                if(skin.quality!=SkinQuality.Bone4||(pass.cullingMask&(1<<skin.gameObject.layer))==0)
+                    throw new Exception("Skin settings "+skin.name);
+            var anchor=pass.WorldToViewportPoint(rig.muzzle.position);
+            for(int step=0;step<=12;step++){
+                pose.SetPositionAndRotation(Vector3.right*step,Quaternion.Euler(step*30,step*60,step*90));
+                var lens=savedProjection;lens.m02=.21f;lens.m12=-.13f;view.projectionMatrix=lens;
+                if((pass.WorldToViewportPoint(rig.muzzle.position)-anchor).sqrMagnitude>1e-8f ||
+                   (view.WorldToViewportPoint(rig.ShotOrigin(view))-anchor).sqrMagnitude>1e-6f)
+                    throw new Exception("Viewmodel drift "+i);
+            }
+            pose.SetPositionAndRotation(savedPos,savedRot);view.ResetProjectionMatrix();
             Time.timeScale=1;enabled=true;hall.gameObject.SetActive(true);
             Debug.Log($"CHECK W{i+1:00} background: {wrong} of {open} open pixels differ");
             readyAt=0;Trigger();yield return new WaitForSeconds(.05f);yield return Grab($"W{i+1:00}-2fire");yield return new WaitForSeconds(.9f);

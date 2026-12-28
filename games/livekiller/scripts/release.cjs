@@ -104,9 +104,10 @@ async function runTests(){
   const first=[run('pipeline',process.execPath,['--test','scripts/ios.test.cjs','scripts/release.test.cjs']),backend()];
   if(win&&exists(csc))first.push(legacy('core','core.exe',['client/Assets/Core/Balance.cs','client/Assets/Core/Match.cs','client/Assets/Core/Mission.cs','client/Assets/Core/Progress.cs','tests/CoreTest.cs','tests/StoryTest.cs']),legacy('layouts','touch.exe',['client/Assets/TouchLayout.cs','tests/TouchChecks.cs'],432));
   else skipped.push('core, layouts: Windows csc');
-  if(roslyn)first.push(run('client',bash(),['scripts/harness.sh','play']));else skipped.push('client, sound, duel, link: Roslyn package, see scripts/harness.sh');
+  // The first part compiles the client, the others use the same file side by side.
+  if(roslyn)first.push(run('rig',bash(),['scripts/harness.sh','rigs']));else skipped.push('client, sound, duel, link: Roslyn package, see scripts/harness.sh');
   results.push(...await Promise.all(first));
-  if(roslyn)results.push(...await Promise.all([run('sound',bash(),['scripts/harness.sh','audio']),run('duel',bash(),['scripts/harness.sh','duel']),link()]));
+  if(roslyn)results.push(...await Promise.all([...Object.entries({client:'play',rules:'rules',story:'missions',space:'space',arsenal:'arms',sound:'audio',duel:'duel'}).map(([name,part])=>run(name,bash(),['scripts/harness.sh',part])),link()]));
   skipped.push('Unity player and iPhone: only on a Mac and a device');
   for(const r of results)console.log((r.ok?'PASS ':'FAIL ')+r.name+(r.ok?'':'\n'+r.text.slice(-1500)));
   for(const s of skipped)console.log('SKIP '+s);

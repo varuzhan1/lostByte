@@ -55,7 +55,7 @@ class CoreTest {
     var strong=Emitter.Defaults();strong[0]=new Emitter("Test",12,1000,36);var o=new Match(true,strong);
     while(!o.done){o.Update(1.0/120);if(o.wave==8&&o.units.Count>1)throw new Exception("helpers of a destroyed boss");if(o.units.Count>0&&o.units[0].stage==Stage.Patrol)o.Fire(o.units[0]);if(o.energy<12)o.Reload();}
     Check(o.outcome==1,"boss in one shot");
-    // No drone hides another one: every mix of kinds, a minute of flight; the boss with late helpers
+    // No fly hides another one: every mix of kinds, a minute of flight; the boss with late helpers
     int covered=0,sets=0;
     for(int wave=1;wave<=5;wave+=2)for(int n=2;n<=4;n++)for(int mix=0;mix<Math.Pow(3,n);mix++){
         var u=new Unit[n];for(int i=0,m=mix;i<n;i++,m/=3)u[i]=new Unit(1+m%3,i,n,wave);
@@ -65,7 +65,7 @@ class CoreTest {
         var u=new[]{new Unit(4,0,1,8),new Unit(1,0,2,8),new Unit(1,1,2,8)};u[1].offset=-3.7;u[2].offset=3.7;
         covered+=Covered(u,8,late);sets++;
     }
-    Check(covered==0,"drones overlap: "+covered);Console.WriteLine(sets+" formations without overlap");
+    Check(covered==0,"flies overlap: "+covered);Console.WriteLine(sets+" formations without overlap");
     var t=new Match(false,Emitter.Defaults());
     t.weapon=9;Check(t.Begin()&&!t.Fire(null),"early");
     t.Begin(); for(int i=0;i<72;i++)t.Update(1.0/120);

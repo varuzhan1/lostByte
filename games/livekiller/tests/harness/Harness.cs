@@ -18,7 +18,7 @@ static class Harness {
     }
     static void Start(bool waves){
         Run(1.4f);if(Page=="Safety")Click("Площадка","Area checked");if(Page=="Permissions")Click("Играть без камеры","Play without camera");
-        Click(waves?"Атака дронов":"Тренировка",waves?"Drone survival":"Training");Click("Готов","Ready");Check(Page=="Game","game did not start: "+Page);
+        Click(waves?"Атака мух":"Тренировка",waves?"Fly swarm":"Training");Click("Готов","Ready");Check(Page=="Game","game did not start: "+Page);
     }
     // Follows the nearest unit with one finger and fires with another, like a player would.
     static void Bot(float seconds,int fps,Func<bool> stop){

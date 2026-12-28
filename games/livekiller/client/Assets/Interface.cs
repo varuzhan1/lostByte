@@ -139,13 +139,14 @@ public partial class Arena {
         case Page.Home:
             Header(config.title);
             if(Row(0,T("01     Training","01     Тренировка"),true))Calibrate(false);
-            if(Row(1,T("02     Drone survival","02     Атака дронов")))Calibrate(true);
+            if(Row(1,T("02     Fly swarm","02     Атака мух")))Calibrate(true);
             if(config.duel){
                 if(Row(2,T("03     Duel","03     Дуэль")))OpenDuel();
             }else if(Row(2,T("Controls","Управление")))page=Page.Controls;
             if(Row(3,config.weapons[weapon].title))page=Page.Gear;
             if(Btn(new Rect(50,385,158,48),T("Profile","Профиль")))page=Page.Profile;
             if(Btn(new Rect(215,385,165,48),T("Settings","Настройки")))page=Page.Options;
+            if(Btn(new Rect(640,385,272,48),consent?T("Camera: on","Камера: включена"):T("Camera: off","Камера: выключена")))CameraChoice(!consent);
             Label(new Rect(480,145,430,38),T("LOADOUT    /    ","СНАРЯЖЕНИЕ    /    ")+config.weapons[weapon].title,19,cyan);break;
         case Page.Gear:
             Header(T("Loadout","Снаряжение"));
@@ -256,7 +257,7 @@ public partial class Arena {
         if(Row(3,T("Privacy policy","Конфиденциальность")))page=Page.Privacy;
         if(Row(4,T("3D model authors","Авторы 3D-моделей")))page=Page.Credits;
         SoundSettings.Set(Bus.Master,Slide(T("Sound","Звук"),SoundSettings.Get(Bus.Master),0));
-        fx=Slide(T("Flashes","Вспышки"),fx,1);
+        fx=Slide(T("Flashes and blood","Вспышки и кровь"),fx,1);
         if(Btn(new Rect(456,267,456,50),T("Sound and haptics","Звук и вибрация"))){Save();page=Page.Sound;}
         if(Btn(new Rect(456,398,192,49),T("Camera","Камера"))){Save();page=Page.Permissions;}
         if(Btn(new Rect(745,398,167,49),T("Save","Сохранить"),true)){Save();page=Page.Home;}

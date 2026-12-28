@@ -70,7 +70,7 @@ public class Match {
     public int weapon, recharge, cooldown,charge=-1;
     public bool done;
     public const int Rate=120,Waves=8,Heal=20;
-    // The last wave is the boss; it calls two drones when half of its armour is gone.
+    // The last wave is the boss; it calls two flies when half of its health is gone.
     static readonly int[][] Plan={new[]{1,1},new[]{2,1,3},new[]{1,1,1,1},new[]{3,2,1,3},new[]{2,2,1},new[]{3,1,1,3},new[]{2,3,2,3},new[]{4}};
     bool called;
     double pending;

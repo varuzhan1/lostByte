@@ -44,7 +44,8 @@ public sealed partial class Feed {
         int id=++run;
         var manager=XRGeneralSettings.Instance?.Manager;
         if(!manager)yield break;
-        if(!manager.isInitializationComplete)yield return manager.InitializeLoader();
+        // Not as a nested coroutine: an exception inside one would leave the camera waiting for ever, without the plain picture as a fallback.
+        if(!manager.isInitializationComplete)try{manager.InitializeLoaderSync();}catch(System.Exception e){Debug.LogWarning("ARKit: "+e.GetType().Name);}
         if(!manager.activeLoader||id!=run||paused||!wanted)yield break;
         if(ARSession.state==ARSessionState.None)yield return ARSession.CheckAvailability();
         if(ARSession.state==ARSessionState.Unsupported||id!=run||paused||!wanted)yield break;

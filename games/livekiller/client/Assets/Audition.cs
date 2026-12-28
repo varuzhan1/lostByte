@@ -11,7 +11,7 @@ public partial class Arena {
     static readonly string[,] rooms={{"Neutral","Нейтрально"},{"Small room","Малая комната"},{"Large room","Большой зал"},{"Open space","Открытое место"}};
     string Room=>rooms[(int)SoundSettings.space,ru?1:0];
     void NextRoom()=>SoundSettings.space=(Chamber)(((int)SoundSettings.space+1)%4);
-    static readonly string[,] buses={{"Master","Общая громкость"},{"My weapon","Моё оружие"},{"Rival's weapon","Оружие соперника"},{"Hall","Фон зала"},{"Menu","Меню"},{"Drones","Дроны"},{"Signals","Сигналы"},{"Victory","Победа"},{"Defeat","Поражение"}};
+    static readonly string[,] buses={{"Master","Общая громкость"},{"My weapon","Моё оружие"},{"Rival's weapon","Оружие соперника"},{"Hall","Фон зала"},{"Menu","Меню"},{"Flies","Мухи"},{"Signals","Сигналы"},{"Victory","Победа"},{"Defeat","Поражение"}};
     void SoundPage(){
         Header(T("Sound and haptics","Звук и вибрация"));
         for(int i=0;i<SoundSettings.Buses;i++){

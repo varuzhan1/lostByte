@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using UnityEngine;
 using Cue=EquipmentSound.Cue;
 
-public enum Bus { Master, Player, Opponent, Environment, Interface, Drone, Notice, Victory, Defeat }
+public enum Bus { Master, Player, Opponent, Environment, Interface, Fly, Notice, Victory, Defeat }
 public enum Chamber { Neutral, SmallRoom, LargeRoom, OpenSpace }
-public enum Fx { Click, Tick, Go, Hit, Hurt, Drone, Shield, Heal, RoundWon, RoundLost, Draw, Victory, Defeat, Joined, Bed }
+public enum Fx { Click, Tick, Go, Hit, Hurt, Fly, Shield, Heal, RoundWon, RoundLost, Draw, Victory, Defeat, Joined, Bed }
 
 // Volumes of the categories. The microphone is never used: the room is chosen by the player.
 public static class SoundSettings {
@@ -207,8 +207,8 @@ public sealed class GameAudioManager:MonoBehaviour {
         if(!rival)Emit(profile.Get(Cue.Mechanical),bus,.16f,1,null,false,1,.03f,Cue.Mechanical,true);
         if(environment.Echo>0)Emit(clip,bus,gain*environment.Echo,1,at,true,pitch*.99f,environment.Delay,cue,true);
     }
-    static Bus Of(Fx fx)=>fx==Fx.Click?Bus.Interface:fx==Fx.Drone?Bus.Drone:fx==Fx.Shield?Bus.Player:fx==Fx.Victory||fx==Fx.RoundWon?Bus.Victory:fx==Fx.Defeat||fx==Fx.RoundLost?Bus.Defeat:Bus.Notice;
-    public void Play(Fx fx,Vector3? at=null)=>Emit(effects[(int)fx],Of(fx),.8f,fx==Fx.Drone?1:4,at);
+    static Bus Of(Fx fx)=>fx==Fx.Click?Bus.Interface:fx==Fx.Fly?Bus.Fly:fx==Fx.Shield?Bus.Player:fx==Fx.Victory||fx==Fx.RoundWon?Bus.Victory:fx==Fx.Defeat||fx==Fx.RoundLost?Bus.Defeat:Bus.Notice;
+    public void Play(Fx fx,Vector3? at=null)=>Emit(effects[(int)fx],Of(fx),.8f,fx==Fx.Fly?1:4,at);
     public void Silence(bool rival)=>pool.Stop(v=>v.gun&&v.cue!=Cue.Fire&&v.cue!=Cue.Mechanical&&v.bus==(rival?Bus.Opponent:Bus.Player));
     public void Bed(bool on){
         bed.volume=SoundSettings.Gain(Bus.Environment);
@@ -253,14 +253,24 @@ public static class EffectSound {
             data=new float[rate];
             for(int i=0;i<rate;i++){double p=2*Math.PI*i/rate;data[i]=(float)(.05*Math.Sin(55*p)*(1+.3*Math.Sin(p))+.03*Math.Sin(82*p)+.012*Math.Sin(165*p)*(1+.5*Math.Sin(2*p)));}
             return data;
-        }else{
-            // Falling pulse of a drone, a rising shield, a dull hit on the player.
-            float length=fx==Fx.Hurt?.26f:fx==Fx.Shield?.42f:.30f;data=new float[(int)(length*rate)];double phase=0,low=0;
+        }else if(fx==Fx.Fly){
+            // The buzz of a fly that darts at the player: a rough wing tone, rising and passing by.
+            data=new float[(int)(.46f*rate)];double wing=0,air=0;
             for(int i=0;i<data.Length;i++){
-                float t=(float)i/data.Length;double hz=fx==Fx.Hurt?130*(1-.5*t):fx==Fx.Shield?240+520*t*t:1150*Math.Exp(-t*3.2)+120;
+                double t=(double)i/data.Length,s=(double)i/rate;
+                wing+=2*Math.PI*(196+58*Math.Sin(Math.PI*Math.Min(1,t*1.25))-46*t+7*Math.Sin(2*Math.PI*31*s))/rate;
+                double tone=0;for(int k=1;k<=9;k++)tone+=Math.Sin(k*wing+k*k*.4)/Math.Pow(k,.8);
+                air+=((random.NextDouble()*2-1)-air)*.3;
+                data[i]=(float)((tone*.4+air*.12)*(.72+.28*Math.Sin(2*Math.PI*27*s))*Math.Min(1,t*9)*Math.Pow(1-t,.8));
+            }
+        }else{
+            // A rising shield, a dull hit on the player.
+            float length=fx==Fx.Hurt?.26f:.42f;data=new float[(int)(length*rate)];double phase=0,low=0;
+            for(int i=0;i<data.Length;i++){
+                float t=(float)i/data.Length;double hz=fx==Fx.Hurt?130*(1-.5*t):240+520*t*t;
                 phase+=2*Math.PI*hz/rate;low+=((random.NextDouble()*2-1)-low)*(fx==Fx.Hurt?.10:.35);
                 double tone=Math.Sin(phase)+.35*Math.Sin(phase*(fx==Fx.Shield?1.5:2.02));
-                data[i]=(float)((tone*(fx==Fx.Hurt?.5:.42)+low*(fx==Fx.Hurt?1.6*Math.Exp(-t*9):fx==Fx.Drone?.5*Math.Exp(-t*7):.05))*Math.Min(1,i/60.0)*(1-t)*(1-t));
+                data[i]=(float)((tone*(fx==Fx.Hurt?.5:.42)+low*(fx==Fx.Hurt?1.6*Math.Exp(-t*9):.05))*Math.Min(1,i/60.0)*(1-t)*(1-t));
             }
         }
         float peak=.001f;foreach(float v in data)peak=Mathf.Max(peak,Mathf.Abs(v));

@@ -1,10 +1,10 @@
 {
   "draft": true,
   "ageRating": {
-    "cartoonOrFantasyViolence": "Часто, стрельба по виртуальным дронам",
-    "gunsOrOtherWeapons": "Часто, реалистично выглядящее огнестрельное оружие с вымышленными названиями, только против виртуальных машин",
+    "cartoonOrFantasyViolence": "Часто, стрельба по огромным виртуальным мухам",
+    "gunsOrOtherWeapons": "Часто, реалистично выглядящее огнестрельное оружие с вымышленными названиями, только против виртуальных насекомых",
     "realisticViolence": false,
-    "bloodOrGore": false,
+    "bloodOrGore": "Брызги крови при попадании в муху, отключаются в настройках",
     "chat": false,
     "userGeneratedContent": false,
     "gambling": false,

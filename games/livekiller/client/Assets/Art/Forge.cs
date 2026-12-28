@@ -6,14 +6,15 @@ using static UnityEngine.Mathf;
 // Vertex alpha encodes the finish: fabric, coated alloy, polished metal, luminous.
 public static class Forge
 {
-    static readonly Color32 Dark = new Color32(22,30,46,94), Steel = new Color32(81,99,120,153),
-        Ivory = new Color32(207,221,226,88), Rubber = new Color32(28,36,50,12),
-        Amber = new Color32(255,122,42,100), Black = new Color32(8,13,20,80);
-    static readonly Color32[] Flux = { Glow(32,227,255), Glow(255,157,23), Glow(190,100,255) };
+    static readonly Color32 Hair = new Color32(16,15,18,20), Eye = new Color32(150,22,18,128), Limb = new Color32(30,26,27,60);
+    // Thorax and the second colour of the belly: house fly, green bottle, horsefly, bluebottle, the boss.
+    static readonly Color32[] Coat = { new Color32(74,76,84,70), new Color32(28,150,72,182), new Color32(128,84,44,64), new Color32(34,78,186,186), new Color32(46,30,34,104) };
+    static readonly Color32[] Band = { new Color32(150,136,108,60), new Color32(12,82,58,176), new Color32(36,24,20,70), new Color32(14,28,84,180), new Color32(206,84,22,110) };
+    static readonly Color32 Ember = Glow(255,157,23), Acid = Glow(166,236,60);
     static Color32 Glow(byte r, byte g, byte b) => new Color32(r,g,b,255);
     static Vector3 V(float x,float y,float z) => new Vector3(x,y,z);
     static Quaternion Q(float x=0,float y=0,float z=0) => Quaternion.Euler(x,y,z);
-    static Material surface, additive;
+    static Material surface, additive, veil;
     static Material GetMaterial(ref Material m,string name)
     {
         if (!m) m = new Material(Resources.Load<Shader>(name));
@@ -63,25 +64,31 @@ public static class Forge
         {
             Pod(color,(a+b)*.5f,w,h,(b-a).magnitude,Quaternion.FromToRotation(Vector3.forward,b-a),sides,taper);
         }
-        public void Arc(Color32 paint,Vector3 at,float radius,float thick,float start=0,float span=360,Quaternion? axis=null)
+        // An ellipsoid along z; the rings of the second colour make the striped belly.
+        public void Ball(Color32 paint,Vector3 at,Vector3 radius,Quaternion rotation,int n=18,int rings=12,Color32? stripe=null)
         {
-            Quaternion rot=axis??Quaternion.identity;
-            int n=Max(6,CeilToInt(Abs(span)/8));
-            int startIndex=p.Count;
-            const int sides=8;
-            for(int i=0;i<=n;i++)
+            int first=p.Count;
+            for(int k=1;k<rings;k++)
             {
-                float a=(start+span*i/n)*Deg2Rad;
-                Vector3 radial=V(Cos(a),Sin(a),0);
-                for(int j=0;j<sides;j++)
+                float b=PI*k/rings, r=Sin(b);
+                for(int i=0;i<n;i++)
                 {
-                    float b=2*PI*j/sides;
-                    p.Add(at+rot*(radial*(radius+thick*Cos(b))+Vector3.forward*thick*Sin(b)));
-                    c.Add(paint);
-                    if(i==0) continue;
-                    int s=startIndex+i*sides+j,l=startIndex+i*sides+(j+1)%sides;
-                    Quad(s-sides,s,l,l-sides);
+                    float a=2*PI*i/n;
+                    p.Add(at+rotation*V(Cos(a)*r*radius.x,Sin(a)*r*radius.y,-Cos(b)*radius.z));
+                    c.Add(stripe.HasValue&&k%3==0?stripe.Value:paint);
+                    if(k==1) continue;
+                    int j=first+(k-1)*n+i, next=first+(k-1)*n+(i+1)%n;
+                    Quad(j-n,next-n,next,j);
                 }
+            }
+            int front=p.Count;
+            p.Add(at+rotation*V(0,0,-radius.z));c.Add(paint);
+            p.Add(at+rotation*V(0,0,radius.z));c.Add(paint);
+            int last=first+(rings-2)*n;
+            for(int i=0;i<n;i++)
+            {
+                Triangle(front,first+(i+1)%n,first+i);
+                Triangle(front+1,last+i,last+(i+1)%n);
             }
         }
         readonly List<Vector3> normals=new List<Vector3>();
@@ -150,67 +157,103 @@ public static class Forge
         return tr;
     }
 
-    // Drones share immutable meshes. Do not destroy them with individual units.
-    static readonly Mesh[] hulls = new Mesh[5], fins = new Mesh[5];
-    public static GameObject Drone(int kind)
+    // Flies share immutable meshes. Do not destroy them with individual units.
+    static readonly Mesh[] hulls = new Mesh[5];
+    static Mesh wing;
+    public static GameObject Insect(int kind)
     {
-        var root=Group(null,"Orbit "+kind);
-        Transform mesh,wheel;
-        if(hulls[kind]&&fins[kind])
-        {
-            mesh=Attach(root,hulls[kind]);
-            wheel=Attach(mesh,fins[kind]);
-        }
+        var root=Group(null,"Fly "+kind);
+        Transform mesh;
+        if(hulls[kind]) mesh=Attach(root,hulls[kind]);
         else
         {
-            BuildDrone(kind,root,out mesh,out wheel);
+            mesh=BuildFly(kind,root);
             hulls[kind]=mesh.GetComponent<MeshFilter>().sharedMesh;
-            fins[kind]=wheel.GetComponent<MeshFilter>().sharedMesh;
         }
         mesh.localScale=Vector3.one*.001f;
-        wheel.gameObject.AddComponent<OrbitSpin>().speed=kind==0?35:-84;
+        var fly=root.gameObject.AddComponent<Fly>();
+        fly.kind=kind;fly.body=mesh;fly.left=Wing(mesh,-1);fly.right=Wing(mesh,1);
         return root.gameObject;
     }
-    static void BuildDrone(int kind,Transform root,out Transform mesh,out Transform wheel)
+    static Transform BuildFly(int kind,Transform root)
     {
         var body=new Shell();
-        var vanes=new Shell();
-        var light=kind==0?Flux[0]:kind==1?Flux[1]:kind==2?Glow(255,64,89):kind==3?Flux[2]:Glow(255,35,112);
-        body.Pod(Dark,V(0,0,32),423,406,295,Q(),12,.77f);
-        body.Pod(Steel,V(0,0,-96),360,360,96,Q(),16);
-        body.Pod(Black,V(0,0,-147),299,299,88,Q(),24);
-        body.Arc(light,V(0,0,-175),143,9);
-        body.Pod(light,V(0,0,-190),133,115,60,Q(),16);
-        if(kind==0)
+        Color32 coat=Coat[kind], band=Band[kind];
+        // The head is at -z, towards the player.
+        body.Ball(band,V(0,-28,268),V(168,152,238),Q(-7),20,15,coat);
+        body.Ball(coat,V(0,8,0),V(158,150,184),Q(),20,12);
+        body.Ball(Limb,V(0,-8,-196),V(112,100,74),Q(),16,10);
+        for(int s=-1;s<=1;s+=2)
         {
-            body.Arc(Ivory,Vector3.zero,380,23);
-            for(int i=0;i<4;i++)
-                vanes.Arc(light,Vector3.zero,465,19,i*90,61);
-        }
-        else
-        {
-            int wings=kind==1?2:kind==2?3:kind==3?6:8;
-            for(int i=0;i<wings;i++)
+            body.Ball(Eye,V(s*77,20,-222),V(71,90,64),Q(0,s*24,s*-12),18,12);
+            body.Link(Limb,V(s*22,34,-258),V(s*40,78,-312),13,13,.4f,6);
+            body.Ball(Limb,V(s*98,58,118),V(20,20,28),Q(),8,6);
+            for(int i=0;i<3;i++)
             {
-                var rot=Q(0,0,360f*i/wings);
-                body.Pod(kind==4?Amber:Ivory,rot*V(189,0,-43),97,142,215,rot,8,.72f);
-                body.Link(Steel,rot*V(144,0,0),rot*V(379,0,38),82,61);
-                body.Pod(Dark,rot*V(359,0,35),163,182,180,rot,12);
-                body.Arc(light,rot*V(359,0,-54),62,12);
-                body.Pod(Black,rot*V(359,0,-58),79,79,28,rot,12);
-                vanes.Arc(kind==3?light:Steel,Vector3.forward*151,469,18,360f*i/wings,270f/wings);
-                vanes.Arc(light,Vector3.forward*141,438,7,360f*i/wings,220f/wings);
+                float z=-88+i*88, reach=i==1?1.1f:1;
+                Vector3 hip=V(s*84,-104,z), knee=V(s*232*reach,-66,z+(i-1)*96), shin=V(s*286*reach,-236,z+(i-1)*150), foot=V(s*322*reach,-262,z+(i-1)*182);
+                body.Link(Limb,hip,knee,34,34,.62f,8);
+                body.Link(Limb,knee,shin,22,22,.55f,8);
+                body.Link(Limb,shin,foot,13,13,.6f,6);
             }
         }
-        mesh=body.Bake(root,"Hull");
-        wheel=vanes.Bake(mesh,"Stabilizer");
+        body.Link(Limb,V(0,-70,-222),V(0,-154,-262),32,32,.7f,8);
+        body.Ball(Limb,V(0,-160,-265),V(29,16,25),Q(),10,6);
+        // Bristles on the back and the belly
+        for(int i=0;i<30;i++)
+        {
+            float a=(28+124*((i*.618f)%1))*Deg2Rad, z=i<16?-130+17*i:150+20*(i-16);
+            float r=(i<16?152:142)*Sqrt(Max(.12f,1-(i<16?z*z/36000:(z-268)*(z-268)/60000)));
+            Vector3 dir=V(Cos(a),Sin(a),.55f), from=V(Cos(a)*r,Sin(a)*r+(i<16?6:-24),z);
+            body.Link(Hair,from,from+dir*(kind==4?86:60),7,7,.2f,5);
+        }
+        return body.Bake(root,"Body");
+    }
+    // One transparent wing with dark veins, 1 mm thick in spirit: a flat fan drawn from both sides.
+    static readonly Vector2[] Outline = { new Vector2(0,-16),new Vector2(120,-62),new Vector2(270,-74),new Vector2(400,-38),new Vector2(468,34),new Vector2(452,112),new Vector2(366,172),new Vector2(236,184),new Vector2(112,138),new Vector2(30,62) };
+    static Transform Wing(Transform body,int side)
+    {
+        if(!wing)
+        {
+            var p=new List<Vector3>();var c=new List<Color32>();var t=new List<int>();
+            p.Add(V(230,0,50));c.Add(new Color32(206,220,226,92));
+            foreach(var o in Outline) { p.Add(V(o.x,0,o.y));c.Add(p.Count%3==0?new Color32(176,214,232,112):new Color32(222,214,196,104)); }
+            for(int i=1;i<=Outline.Length;i++) { t.Add(0);t.Add(i);t.Add(i%Outline.Length+1); }
+            var vein=new Color32(46,34,30,210);
+            void Line(Vector2 a,Vector2 b,float w)
+            {
+                Vector2 n=new Vector2(a.y-b.y,b.x-a.x);n*=w/n.magnitude;int k=p.Count;
+                foreach(var q in new[]{a-n,a+n,b+n,b-n}) { p.Add(V(q.x,0,q.y));c.Add(vein); }
+                t.Add(k);t.Add(k+1);t.Add(k+2);t.Add(k);t.Add(k+2);t.Add(k+3);
+            }
+            for(int i=0;i<Outline.Length;i++) Line(Outline[i],Outline[(i+1)%Outline.Length],i<4?6:2.4f);
+            foreach(int i in new[]{3,4,5,6,7}) Line(new Vector2(14,10),Outline[i],3);
+            Line(new Vector2(250,-14),new Vector2(236,96),2.4f);Line(new Vector2(338,12),new Vector2(330,116),2.4f);
+            wing=new Mesh { name="Wing" };
+            wing.SetVertices(p);wing.SetColors(c);wing.uv=new Vector2[p.Count];wing.SetTriangles(t,0);wing.RecalculateBounds();
+        }
+        var root=Group(body,side<0?"Left wing":"Right wing");
+        root.localPosition=V(side*78,112,-18);
+        var o2=Group(root,"Membrane");
+        o2.localScale=new Vector3(side,1,1);o2.localRotation=Q(0,side*24,0);
+        o2.gameObject.AddComponent<MeshFilter>().sharedMesh=wing;
+        var renderer=o2.gameObject.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial=GetMaterial(ref veil,"OrbitVeil");
+        renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+        return root;
     }
 
     static readonly Color32 Tracer=Glow(255,196,104);
-    public static void Shot(Vector3 from,Vector3 to,bool enemy,float intensity,bool hit)
+    public static void Shot(Vector3 from,Vector3 to,bool enemy,float intensity,bool hit,bool insect=false)
     {
         if(intensity<=0) return;
         var fx=OrbitPulse.Take();
-        fx.Launch(from,to,enemy,intensity,hit,enemy?Flux[1]:Tracer,GetMaterial(ref additive,"OrbitGlow"));
+        fx.Launch(from,to,enemy,intensity,hit,insect?Acid:enemy?Ember:Tracer,GetMaterial(ref additive,"OrbitGlow"));
+    }
+    // Only flies bleed; a duel between people has no blood. The effects setting at zero turns it off.
+    public static void Bleed(Vector3 at,Vector3 view,float size,bool kill,float intensity)
+    {
+        if(intensity<=0) return;
+        Blood.Take().Launch(at,view.normalized,size,kill,intensity,GetMaterial(ref veil,"OrbitVeil"));
     }
 }

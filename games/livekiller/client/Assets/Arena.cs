@@ -24,6 +24,7 @@ public partial class Arena:MonoBehaviour {
     Quaternion neutral,prev;
     readonly Dictionary<Unit,GameObject> actors=new Dictionary<Unit,GameObject>();
     readonly List<Unit> removed=new List<Unit>();
+    readonly List<Fly> falling=new List<Fly>();
     readonly Stack<GameObject>[] pool=new Stack<GameObject>[5];
     Vector3 endpoint;
     bool registered;
@@ -83,18 +84,22 @@ public partial class Arena:MonoBehaviour {
     void ClearUnits(){
         foreach(var pair in actors){pair.Value.SetActive(false);pool[pair.Key.kind].Push(pair.Value);}
         actors.Clear();
+        foreach(var fly in falling)fly.Finish();
+        falling.Clear();
     }
     void DrawUnits(){
         removed.Clear();
         foreach(var pair in actors)if(pair.Key.stage==Stage.Down){
-            removed.Add(pair.Key);lastAttack.Remove(pair.Key);pair.Value.SetActive(false);pool[pair.Key.kind].Push(pair.Value);
+            removed.Add(pair.Key);lastAttack.Remove(pair.Key);
+            var fly=pair.Value.GetComponent<Fly>();fly.Fall(pool[pair.Key.kind]);falling.Add(fly);
         }
         foreach(var u in removed)actors.Remove(u);
+        for(int i=falling.Count-1;i>=0;i--)if(!falling[i].Falling)falling.RemoveAt(i);
         foreach(Unit u in solo.units){
             GameObject go;
             if(!actors.TryGetValue(u,out go)){
-                go=pool[u.kind].Count>0?pool[u.kind].Pop():Forge.Drone(u.kind);
-                go.SetActive(true);actors.Add(u,go);
+                go=pool[u.kind].Count>0?pool[u.kind].Pop():Forge.Insect(u.kind);
+                go.SetActive(true);go.GetComponent<Fly>().Wake((float)(u.offset*1.7+u.kind));actors.Add(u,go);
             }
             Transform tr=go.transform;
             tr.position=new Vector3((float)u.x,(float)u.y,(float)u.z);
@@ -102,7 +107,7 @@ public partial class Arena:MonoBehaviour {
             tr.localScale=Vector3.one*(float)u.size*Mathf.Min(1,u.age/35f);
             if(u.stage==Stage.Warn)lastAttack[u]=u.next;
             if(lastAttack.TryGetValue(u,out int attack)&&u.age>=attack){
-                lastAttack.Remove(u);Forge.Shot(tr.position,transform.forward*.48f,true,Effects,false);sound.Play(Fx.Drone,tr.position);
+                lastAttack.Remove(u);Forge.Shot(tr.position,transform.forward*.48f,true,Effects,false,true);sound.Play(Fx.Fly,tr.position);
             }
         }
     }
@@ -166,12 +171,13 @@ public partial class Arena:MonoBehaviour {
         readyAt=Time.time+gun.cooldown/120f+(duel?Slack:0);
         endpoint=duel&&feed.Visible?RivalPlace(true):target==null?view.ViewportPointToRay(new Vector3(.5f,.5f,0)).GetPoint(9):actors[target].transform.position;
         registered=duel?feed.Locked:solo.hits>previousHits;
+        if(!duel&&registered)Forge.Bleed(endpoint,endpoint-transform.position,(float)target.size,target.stage==Stage.Down,Effects);
         Pulse();
         if(gun.mode==FireMode.Burst){bursts=2;Invoke(nameof(Echo),.075f);}
     }
     void Echo(){if(page!=Page.Game||config.weapons[weapon].mode!=FireMode.Burst)return;Pulse();if(--bursts>0)Invoke(nameof(Echo),.075f);}
     void Pulse(){
-        rig.Fire();sound.player.Fire(weapon);Feel(weapon==1||weapon>=6?Haptic.Heavy:Haptic.Light);Forge.Shot(rig.muzzle.position,endpoint,false,Effects,registered);
+        rig.Fire();sound.player.Fire(weapon);Feel(weapon==1||weapon>=6?Haptic.Heavy:Haptic.Light);Forge.Shot(rig.muzzle.position,endpoint,false,Effects,duel&&registered);
     }
     void Next(){
         if(Reloading&&duel)return;

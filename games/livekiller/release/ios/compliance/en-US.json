@@ -1,10 +1,10 @@
 {
   "draft": true,
   "ageRating": {
-    "cartoonOrFantasyViolence": "Frequent, shooting at virtual drones",
-    "gunsOrOtherWeapons": "Frequent, realistic-looking firearms with fictional names, used only against virtual machines",
+    "cartoonOrFantasyViolence": "Frequent, shooting at giant virtual flies",
+    "gunsOrOtherWeapons": "Frequent, realistic-looking firearms with fictional names, used only against virtual insects",
     "realisticViolence": false,
-    "bloodOrGore": false,
+    "bloodOrGore": "Blood splashes when a fly is hit; can be turned off in Settings",
     "chat": false,
     "userGeneratedContent": false,
     "gambling": false,

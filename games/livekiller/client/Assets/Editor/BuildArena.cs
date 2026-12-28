@@ -41,7 +41,7 @@ public static class BuildArena {
         var root=new GameObject("Arena Camera",typeof(Camera),typeof(AudioListener));
         root.tag="MainCamera";
         root.AddComponent<Arena>().config=config;
-        foreach(string shader in new[]{"OrbitAlloy","OrbitGlow","ArenaBackdrop","WeaponSurface","ArenaHall"}){
+        foreach(string shader in new[]{"OrbitAlloy","OrbitGlow","OrbitVeil","ArenaBackdrop","WeaponSurface","ArenaHall"}){
             Shader s=Resources.Load<Shader>(shader);
             if(!s||ShaderUtil.ShaderHasError(s)) throw new BuildFailedException(shader);
         }

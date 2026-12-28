@@ -87,6 +87,8 @@ internal class AppleRelease {
         var project=new PBXProject();
         string pbx=PBXProject.GetPBXProjectPath(path);
         project.ReadFromFile(pbx);
+        // Unity leaves ARKit out without a word when UNITY_XR_ARKIT_LOADER_ENABLED is missing in a command-line build.
+        if(!File.ReadAllText(pbx).Contains("libUnityARKit.a"))throw new BuildFailedException("ARKit library is not in the Xcode project");
         string app=project.GetUnityMainTargetGuid();
         string framework=project.GetUnityFrameworkTargetGuid();
         foreach(string t in new[]{app,framework}){

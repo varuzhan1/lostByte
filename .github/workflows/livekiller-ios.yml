@@ -64,13 +64,17 @@ jobs:
           sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9.]*;/CURRENT_PROJECT_VERSION = $GITHUB_RUN_NUMBER;/" builds/ios/Unity-iPhone.xcodeproj/project.pbxproj
           find builds/ios -name '*.sh' -exec chmod +x {} +
           # The ARKit package asks for the old linker (-ld64), which crashes in Xcode 26: the current one is used.
-          sed -i '' -e '/^[[:space:]]*"-ld64",$/d' -e 's/= "-ld64";/= "";/' builds/ios/Unity-iPhone.xcodeproj/project.pbxproj
+          # TOOLCHAIN_DIR points to the Metal tools there, so the Swift libraries of ARKit are taken from the main toolchain.
+          sed -i '' -e '/^[[:space:]]*"-ld64",$/d' -e 's/= "-ld64";/= "";/' \
+            -e 's#$(TOOLCHAIN_DIR)/usr/lib/swift#$(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift#g' builds/ios/Unity-iPhone.xcodeproj/project.pbxproj
           if grep -n -- '-ld64' builds/ios/Unity-iPhone.xcodeproj/project.pbxproj; then echo '::error::The old linker is still selected'; exit 1; fi
       - name: Select Xcode with the iOS 26 SDK or newer
         run: |
           app=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)
           test -n "$app" || { echo "::error::Xcode 26 or newer is missing on this runner"; exit 1; }
           sudo xcode-select -s "$app"; xcodebuild -version
+          swift="$app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos"
+          for lib in 50 51 56 Concurrency DynamicReplacements Packs; do ls "$swift/libswiftCompatibility$lib.a"; done
       - name: Archive without signing
         run: |
           target=(-project builds/ios/Unity-iPhone.xcodeproj)

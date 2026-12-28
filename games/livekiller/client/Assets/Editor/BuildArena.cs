@@ -41,7 +41,7 @@ public static class BuildArena {
         var root=new GameObject("Arena Camera",typeof(Camera),typeof(AudioListener));
         root.tag="MainCamera";
         root.AddComponent<Arena>().config=config;
-        foreach(string shader in new[]{"OrbitAlloy","OrbitGlow","ArenaBackdrop"}){
+        foreach(string shader in new[]{"OrbitAlloy","OrbitGlow","ArenaBackdrop","WeaponSurface"}){
             Shader s=Resources.Load<Shader>(shader);
             if(!s||ShaderUtil.ShaderHasError(s)) throw new BuildFailedException(shader);
         }
@@ -56,6 +56,22 @@ public static class BuildArena {
     public static void Smoke(){Prepare();PlayCheck.Begin();}
     public static void Android(){Build(BuildTarget.Android,"arena.apk");}
     public static void IOS(){Build(BuildTarget.iOS,"ios");}
+    // Screenshots of the real game for the App Store, see Capture/Shots.cs. This player is never shipped.
+    public static void Shots(){
+        Prepare();
+        var config=AssetDatabase.LoadAssetAtPath<GameConfig>(Preset);      // what the player sees must match the iPhone release
+        config.duel=config.diagnostics=false;config.environment="production";EditorUtility.SetDirty(config);
+        var settings=new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]);
+        settings.FindProperty("activeInputHandler").intValue=2;settings.ApplyModifiedPropertiesWithoutUndo();
+        AssetDatabase.SaveAssets();
+        PlayerSettings.fullScreenMode=FullScreenMode.Windowed;PlayerSettings.runInBackground=true;PlayerSettings.resizableWindow=false;
+        PlayerSettings.defaultScreenWidth=1434;PlayerSettings.defaultScreenHeight=660;
+        var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
+            target=BuildTarget.StandaloneWindows64,scenes=new[]{Scene},locationPathName=Path.GetFullPath(Path.Combine(Application.dataPath,"../../builds/shots/Shots.exe")),
+            extraScriptingDefines=new[]{"LK_CAPTURE"}
+        });
+        if(report.summary.result!=BuildResult.Succeeded)throw new BuildFailedException(report.summary.result.ToString());
+    }
     static void Build(BuildTarget target,string name){
         if(EditorUserBuildSettings.activeBuildTarget!=target)throw new BuildFailedException("Pass -buildTarget "+target);
         Prepare();

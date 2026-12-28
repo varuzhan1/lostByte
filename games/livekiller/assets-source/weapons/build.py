@@ -5,6 +5,7 @@ import bpy, kit, mats
 from mathutils import Vector
 MODULES = ['guns_a', 'guns_b', 'guns_c']
 def gun(code):
+    if os.environ.get('LK_OLD') != '1': import real; return real.gun(code)
     bpy.ops.wm.read_factory_settings(use_empty=True); kit.parts.clear(); kit.use('Body'); kit.Q = {'W01': 3, 'W04': 1, 'W02': 1}.get(code, 0); mats.library()
     for m in MODULES:
         try: mod = __import__(m)

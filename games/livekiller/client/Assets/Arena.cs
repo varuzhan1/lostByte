@@ -5,7 +5,7 @@ using Rift;
 [RequireComponent(typeof(Camera),typeof(AudioListener))]
 public partial class Arena:MonoBehaviour {
     public GameConfig config;
-    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Gear, Options, Controls, Privacy, Profile, Diagnostics, Network, Lobby, Game, Pause, Result }
+    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Gear, Options, Controls, Privacy, Credits, Profile, Diagnostics, Network, Lobby, Game, Pause, Result }
     Page page;
     Camera view;
     Texture2D launchIcon;
@@ -17,7 +17,7 @@ public partial class Arena:MonoBehaviour {
     Match solo;
     Snapshot snap {get{return net.state;}}
     bool duel,aim,gyro,dragging,held,consent;
-    float chargeAt=-1,readyAt,flashAt,hitAt,inspect,tilt,yaw,average,boot;
+    float chargeAt=-1,readyAt,flashAt,hitAt,tilt,yaw,average,boot;
     int weapon,round=-1,previousHp,previousHits,lastSecond,bursts;
     Vector2 lastPointer,velocity;
     Quaternion neutral,prev;
@@ -38,8 +38,8 @@ public partial class Arena:MonoBehaviour {
         sound=gameObject.AddComponent<Foley>();
         key=new GameObject("Aurora").AddComponent<Light>();key.type=LightType.Directional;
         key.transform.rotation=Quaternion.Euler(48,-32,0);
-        RenderSettings.ambientLight=new Color(.38f,.45f,.57f);
-        rig=Forge.MakeRig(transform);
+        RenderSettings.ambientLight=new Color(.24f,.27f,.32f);
+        rig=Rig.Make(transform);
         for(int i=0;i<5;i++)pool[i]=new Stack<GameObject>();
         LoadOptions();view.backgroundColor=colors[0];
         boot=Time.unscaledTime;Input.multiTouchEnabled=true;
@@ -97,7 +97,7 @@ public partial class Arena:MonoBehaviour {
             tr.localScale=Vector3.one*(float)u.size*Mathf.Min(1,u.age/35f);
             if(u.stage==Stage.Warn)lastAttack[u]=u.next;
             if(lastAttack.TryGetValue(u,out int attack)&&u.age>=attack){
-                lastAttack.Remove(u);Forge.Shot(tr.position,transform.forward*.48f,1,Effects,false);Sfx(7,tr.position.x/5);
+                lastAttack.Remove(u);Forge.Shot(tr.position,transform.forward*.48f,true,Effects,false);Sfx(7,tr.position.x/5);
             }
         }
     }
@@ -159,24 +159,24 @@ public partial class Arena:MonoBehaviour {
         var gun=config.weapons[weapon];
         if(Time.time<readyAt||!duel&&solo.recharge>0)return;
         if(energy<gun.cost){dryAt=Time.time+.8f;readyAt=Time.time+.25f;Sfx(13);return;}
-        if(weapon==1&&(chargeAt<0||Time.time-chargeAt<.62f||Time.time-chargeAt>3.9f))return;
+        if(gun.mode==FireMode.Hold&&(chargeAt<0||Time.time-chargeAt<.62f||Time.time-chargeAt>3.9f))return;
         Unit target=Sight();
         if(duel){
             if(!net.Online||!feed.Live||!feed.Calibrated)return;
-            net.Send("fire",weapon,feed.Locked?feed.Opponent:0);
+            net.Send("fire",System.Array.IndexOf(Emitter.Duel,weapon),feed.Locked?feed.Opponent:0);
         }else if(!solo.Fire(target))return;
         readyAt=Time.time+gun.cooldown/120f;
         endpoint=target==null?view.ViewportPointToRay(new Vector3(.5f,.5f,0)).GetPoint(9):actors[target].transform.position;
         registered=duel?feed.Locked:solo.hits>previousHits;
         Pulse();
-        if(weapon==2){bursts=2;Invoke(nameof(Echo),.075f);}
+        if(gun.mode==FireMode.Burst){bursts=2;Invoke(nameof(Echo),.075f);}
     }
-    void Echo(){if(page!=Page.Game||weapon!=2)return;Pulse();if(--bursts>0)Invoke(nameof(Echo),.075f);}
+    void Echo(){if(page!=Page.Game||config.weapons[weapon].mode!=FireMode.Burst)return;Pulse();if(--bursts>0)Invoke(nameof(Echo),.075f);}
     void Pulse(){
-        rig.Fire();Sfx(weapon+1);Forge.Shot(rig.muzzle.position,endpoint,weapon,Effects,registered);
+        rig.Fire();sound.Gun(weapon,volume);Forge.Shot(rig.muzzle.position,endpoint,false,Effects,registered);
     }
     void Next(){
-        weapon=(weapon+1)%config.weapons.Length;chargeAt=-1;held=false;
+        weapon=duel?Emitter.Duel[(System.Array.IndexOf(Emitter.Duel,weapon)+1)%Emitter.Duel.Length]:(weapon+1)%config.weapons.Length;chargeAt=-1;held=false;
         if(solo!=null){solo.weapon=weapon;solo.charge=-1;}Sfx(11);
     }
     void Pause(){
@@ -203,7 +203,7 @@ public partial class Arena:MonoBehaviour {
             if(launchIcon)Resources.UnloadAsset(launchIcon);
             launchIcon=null;
         }
-        if(duel)Sync();
+        if(duel){if(System.Array.IndexOf(Emitter.Duel,weapon)<0)weapon=0;Sync();}
         if(duel&&page==Page.Game&&net.error!=null)Pause();
         if(page==Page.Game&&consent){
             if(feed.Live)lastLive=Time.unscaledTime;
@@ -218,10 +218,11 @@ public partial class Arena:MonoBehaviour {
         playing=page==Page.Game;
         if(playing&&(!duel||net.Online&&feed.Live)){
             Look();
-            if(fire&&!held&&weapon==1&&energy>=config.weapons[1].cost&&Time.time>=readyAt){
+            var mode=config.weapons[weapon].mode;
+            if(fire&&!held&&mode==FireMode.Hold&&energy>=config.weapons[weapon].cost&&Time.time>=readyAt){
                 if(duel||solo.Begin()){chargeAt=Time.time;if(duel)net.Send("charge",1);}
             }
-            if(!held&&fire&&weapon!=1||held&&!fire&&weapon==1)Trigger();
+            if(mode==FireMode.Hold?held&&!fire:fire&&(!held||mode==FireMode.Auto))Trigger();
             if(!fire)chargeAt=-1;held=fire;
             if(!duel){
                 solo.Update(Time.deltaTime);DrawUnits();
@@ -234,9 +235,9 @@ public partial class Arena:MonoBehaviour {
             if(hp>previousHp)healAt=Time.time+1.6f;
             previousHp=hp;previousHits=hits;
         }
-        bool show=page==Page.Game||page==Page.Gear||page==Page.Result||page==Page.Home;
+        bool stand=page==Page.Gear||page==Page.Home,show=page==Page.Game||page==Page.Result||stand;
         rig.gameObject.SetActive(show);
-        if(show)rig.Pose(weapon,aim&&playing,chargeAt>=0,solo!=null&&solo.recharge>0,page==Page.Gear||inspect>Time.time,fx,velocity,Mathf.Clamp01((hitAt-Time.time)*4),result);
+        if(show)rig.Pose(weapon,aim&&playing,chargeAt>=0,solo!=null&&solo.recharge>0,stand,fx,velocity,Mathf.Clamp01((hitAt-Time.time)*4),result);
         key.intensity=Mathf.Lerp(key.intensity,feed.Live ? .6f+feed.Light:1.1f,Time.deltaTime*3);
         sound.Bed(playing,volume*.55f);
         if(page==Page.Game&&config.diagnostics&&Time.unscaledTime>=sampleAt){CaptureStats();sampleAt=Time.unscaledTime+.75f;}

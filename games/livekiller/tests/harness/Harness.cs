@@ -52,7 +52,7 @@ static class Harness {
         Application.RaiseLowMemory();Run(1);Check(Page=="Game","memory warning");
         Stub.Call(arena,"Pause");Click("Выйти","Leave");Check(Page=="Home","leave");
         // Every menu page opens and has a way back
-        foreach(var (open,back) in new[]{("Профиль|Profile","НАЗАД|BACK"),("Настройки|Settings","Сохранить|Save"),("Pulse|V-01","НАЗАД|BACK")}){Click(open.Split('|'));Check(Page!="Home","page "+open);Click(back.Split('|'));Check(Page=="Home","back from "+open);}
+        foreach(var (open,back) in new[]{("Профиль|Profile","НАЗАД|BACK"),("Настройки|Settings","Сохранить|Save"),("Vesper","НАЗАД|BACK")}){Click(open.Split('|'));Check(Page!="Home","page "+open);Click(back.Split('|'));Check(Page=="Home","back from "+open);}
         // Camera denied: the game explains it and continues without the camera
         Boot();Run(1.4f);Click("Площадка");Click("Включать в матчах");Click("Тренировка");Run(1);Check(Page=="CameraIssue","denied camera: "+Page);Click("Продолжить без камеры");Check(Page=="Game","play without camera");
         Rigs();Console.WriteLine(checks+" checks passed");
@@ -93,7 +93,7 @@ static class Harness {
     }
     static void Audio(string folder){
         Boot();var clips=(AudioClip[])typeof(Foley).GetField("clips",F).GetValue(arena.GetComponent<Foley>());
-        foreach(var c in clips){float peak=c.data.Max(Math.Abs),step=0;for(int i=1;i<c.data.Length;i++)step=Math.Max(step,Math.Abs(c.data[i]-c.data[i-1]));
+        foreach(var c in clips.Concat((AudioClip[])typeof(Foley).GetField("guns",F).GetValue(arena.GetComponent<Foley>()))){float peak=c.data.Max(Math.Abs),step=0;for(int i=1;i<c.data.Length;i++)step=Math.Max(step,Math.Abs(c.data[i]-c.data[i-1]));
             Console.WriteLine($"{c.name}: {c.data.Length/(float)c.rate:F2}s peak {peak:F2} edges {c.data[0]:F3} {c.data[^1]:F3}");Check(c.data.All(float.IsFinite)&&peak<=1,"clip "+c.name);}
     }
     // Writes the current frame: world-space triangles for Blender and the interface as a PNG.
@@ -123,9 +123,9 @@ static class Harness {
         if(a[0]=="play")Play();else if(a[0]=="balance")Balance();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
         else{
             Directory.CreateDirectory(a[1]);
-            for(int w=0;w<3;w++){Boot();Start(true);Set("weapon",w);Get<Match>("solo").weapon=w;Bot(3.2f,60,()=>false);Run(.7f);Export(a[1]+"/weapon"+w);}
+            for(int w=0;w<10;w++){Boot();Start(true);Set("weapon",w);Get<Match>("solo").weapon=w;Bot(3.2f,60,()=>false);Run(.7f);Export(a[1]+"/weapon"+w);}
             for(int k=0;k<5;k++){Boot();Start(true);var m=Get<Match>("solo");m.units.Clear();var u=new Unit(k,0,1,1){next=100000};m.units.Add(u);Run(1.5f);arena.transform.rotation=Quaternion.LookRotation(new Vector3((float)u.x,(float)u.y,(float)u.z));Export(a[1]+"/unit"+k);}
-            Boot();Run(1.4f);Click("Площадка");Click("Играть без камеры");Run(1);Export(a[1]+"/home");Click("V-01");Run(1);Export(a[1]+"/gear");Click("НАЗАД");
+            Boot();Run(1.4f);Click("Площадка");Click("Играть без камеры");Run(1);Export(a[1]+"/home");Click("Vesper");Run(1);Export(a[1]+"/gear");Click("НАЗАД");
             Click("Настройки");Run(.1f);Export(a[1]+"/options");Click("Конфиденциальность");Run(.1f);Export(a[1]+"/privacy");
         }
     }

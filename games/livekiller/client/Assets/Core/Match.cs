@@ -2,15 +2,25 @@ using System;
 using System.Collections.Generic;
 
 namespace Rift {
+// Tap: one shot per press. Auto: fires while held. Burst: three rounds, one hit. Hold: steady the aim for 0.6 s, release to fire.
+public enum FireMode { Tap, Auto, Burst, Hold }
 [Serializable]
 public class Emitter {
     public string title;
     public int cost, power, cooldown;
-    public Emitter(string name,int energy,int damage,int ticks) {
-        title=name; cost=energy; power=damage; cooldown=ticks;
+    public FireMode mode;
+    public Emitter(string name,int energy,int damage,int ticks,FireMode trigger=FireMode.Tap) {
+        title=name; cost=energy; power=damage; cooldown=ticks; mode=trigger;
     }
+    // The duel server knows three weapons: these are their places in Defaults.
+    public static readonly int[] Duel={0,9,1};
     public static Emitter[] Defaults() {
-        return new [] {new Emitter("V-01 Pulse",12,20,36),new Emitter("Nova Arc",35,45,108),new Emitter("Ion Burst",22,27,78)};
+        return new [] {
+            new Emitter("Vesper",12,20,36),new Emitter("Marshal",22,40,78),
+            new Emitter("Hornet",6,9,17,FireMode.Auto),new Emitter("Prism",5,8,15,FireMode.Auto),
+            new Emitter("Sable",9,15,28,FireMode.Auto),new Emitter("Ranger",15,24,46,FireMode.Burst),
+            new Emitter("Dune",14,24,44),new Emitter("Warden",17,27,52,FireMode.Burst),
+            new Emitter("Bulwark",26,45,90),new Emitter("Sentinel",35,70,108,FireMode.Hold)};
     }
 }
 
@@ -119,7 +129,7 @@ public class Match {
         charge=tick;return true;
     }
     public bool Fire(Unit target){
-        if(weapon==1&&(charge<0||tick-charge<72||tick-charge>480)) {charge=-1;return false;}
+        if(guns[weapon].mode==FireMode.Hold&&(charge<0||tick-charge<72||tick-charge>480)) {charge=-1;return false;}
         if(!Begin())return false;
         charge=-1;
         Emitter gun=guns[weapon];
@@ -128,8 +138,9 @@ public class Match {
             combo=0;return true;
         }
         flash=18;hits++;combo++;best=Math.Max(combo,best);
-        score+=10*Math.Min(combo,5);
-        target.hp-=gun.power; target.flinch=24;
+        // Points follow the damage done, so a fast weapon does not earn more than a slow one.
+        score+=(int)Math.Round(Math.Min(target.hp,gun.power)*.5*Math.Min(combo,5));
+        target.hp-=gun.power; if(target.flinch==0)target.flinch=24;
         if(target.kind==4&&!called&&target.hp>0&&target.hp<=target.full/2){
             called=true;
             for(int i=0;i<2;i++){

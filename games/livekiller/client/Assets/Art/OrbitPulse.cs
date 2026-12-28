@@ -14,7 +14,7 @@ public sealed class OrbitPulse : MonoBehaviour
     Color tint;
     float strength, age, width;
     bool impact;
-    int mode;
+    bool beam;
 
     internal static OrbitPulse Take()
     {
@@ -51,19 +51,19 @@ public sealed class OrbitPulse : MonoBehaviour
         renderer.receiveShadows=false;
     }
 
-    internal void Launch(Vector3 from,Vector3 to,int weapon,float intensity,bool hit,Color color,Material mat)
+    internal void Launch(Vector3 from,Vector3 to,bool beam,float intensity,bool hit,Color color,Material mat)
     {
         start=from;
         end=to;
         age=0;
-        mode=weapon;
+        this.beam=beam;
         impact=hit;
         strength=Mathf.Clamp01(intensity);
         tint=color;
         normal=(end-start).normalized;
         side=Vector3.Cross(normal,Vector3.up).normalized;
         if(side.sqrMagnitude<.01f) side=Vector3.right;
-        width=weapon==1?.038f:weapon==0?.022f:.015f;
+        width=beam?.038f:.011f;
         GetComponent<MeshRenderer>().sharedMaterial=mat;
         gameObject.SetActive(true);
         for(int i=2;i<Ribbons;i++)
@@ -86,7 +86,7 @@ public sealed class OrbitPulse : MonoBehaviour
     {
         float travel=Mathf.Clamp01(age*19+.21f);
         Vector3 front=Vector3.Lerp(start,end,travel);
-        Vector3 back=Vector3.Lerp(start,end,mode==1?0:Mathf.Clamp01(age*15-.55f));
+        Vector3 back=Vector3.Lerp(start,end,beam?0:Mathf.Clamp01(age*15-.55f));
         float fade=1-age*7;
         Ribbon(0,back,front,side*width,fade);
         Ribbon(1,back,front,Vector3.Cross(side,normal)*width,fade);

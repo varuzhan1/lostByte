@@ -29,7 +29,7 @@ sealed class DesktopLab:Form {
         if(e.KeyCode==Keys.Escape){m=null;return;}
         if(e.KeyCode==Keys.P){pause=!pause;m.charge=-1;}
         if(pause)return;
-        if(e.KeyValue>=49&&e.KeyValue<=51){m.weapon=e.KeyValue-49;m.charge=-1;}
+        if(e.KeyValue>=48&&e.KeyValue<=57){m.weapon=(e.KeyValue+1)%10;m.charge=-1;}
         if(e.KeyCode==Keys.R)m.Reload();
         if(e.KeyCode==Keys.Space)m.Shield();
     }
@@ -50,11 +50,11 @@ sealed class DesktopLab:Form {
         Track(e);
         if(m==null||m.done){Start(pointer.X>=540);return;}
         if(pause)return;
-        if(m.weapon==1)m.Begin();else Fire();
+        if(m.guns[m.weapon].mode==FireMode.Hold)m.Begin();else Fire();
     }
     protected override void OnMouseUp(MouseEventArgs e){
         Track(e);
-        if(m!=null&&!pause&&m.weapon==1&&m.charge>=0)Fire();
+        if(m!=null&&!pause&&m.guns[m.weapon].mode==FireMode.Hold&&m.charge>=0)Fire();
     }
     void Title(Graphics g,string value,float x,float y,int size,Color color){
         using(var f=new Font("Segoe UI",size,FontStyle.Bold,GraphicsUnit.Pixel))
@@ -112,10 +112,10 @@ sealed class DesktopLab:Form {
             Title(g,"HP   "+m.hp+"      EN   "+(int)m.energy+"      "+m.guns[m.weapon].title,35,58,23,Color.White);
             Title(g,m.survival?"WAVE   "+m.wave+" / "+Match.Waves:(60-m.tick/120)+" s    "+m.hits+" / 10",515,58,23,cyan);
             Title(g,"SCORE   "+m.score,832,58,23,Color.White);
-            Title(g,pause?"PAUSED    /    P":m.recharge>0?"RECHARGING":m.barrier>0?"SHIELD":m.charge>=0?(m.tick-m.charge>=72?"RELEASE":"CHARGING"):"",403,482,23,cyan);
+            Title(g,pause?"PAUSED    /    P":m.recharge>0?"RELOADING":m.barrier>0?"SHIELD":m.charge>=0?(m.tick-m.charge>=72?"RELEASE":"CHARGING"):"",403,482,23,cyan);
             Ring(g,pointer,12,m.flash>0?amber:Color.White,2);Ring(g,pointer,2,cyan,2);
         }
-        Title(g,"1   Pulse      2   Nova (hold)      3   Burst        R   Recharge        Space   Shield        P   Pause        Esc   Menu",37,555,18,Color.White);
+        Title(g,"1 - 9   Weapons      0   Sentinel (hold)        R   Reload        Space   Shield        P   Pause        Esc   Menu",37,555,18,Color.White);
     }
     [STAThread] static void Main(string[] args){
         Application.EnableVisualStyles();

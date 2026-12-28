@@ -49,7 +49,7 @@ public struct Quaternion {
     public Vector3 eulerAngles{get{var f=this*Vector3.forward;var u=this*Vector3.up;var r=this*Vector3.right;float W(float a)=>(a%360+360)%360;
         return new Vector3(W(-MathF.Asin(Math.Clamp(f.y,-1,1))*Mathf.Rad2Deg),W(MathF.Atan2(f.x,f.z)*Mathf.Rad2Deg),W(MathF.Atan2(r.y,u.y)*Mathf.Rad2Deg));}}
 }
-public struct Color {public float r,g,b,a;public Color(float x,float y,float z,float w=1){r=x;g=y;b=z;a=w;}public static Color white=>new Color(1,1,1);public static Color yellow=>new Color(1,.92f,.016f);
+public struct Color {public float r,g,b,a;public Color(float x,float y,float z,float w=1){r=x;g=y;b=z;a=w;}public static Color operator+(Color a,Color b)=>new Color(a.r+b.r,a.g+b.g,a.b+b.b,a.a+b.a);public static Color white=>new Color(1,1,1);public static Color yellow=>new Color(1,.92f,.016f);
     public static Color Lerp(Color a,Color b,float t)=>new Color(a.r+(b.r-a.r)*t,a.g+(b.g-a.g)*t,a.b+(b.b-a.b)*t,a.a+(b.a-a.a)*t);}
 public struct Color32 {public byte r,g,b,a;public Color32(byte x,byte y,byte z,byte w){r=x;g=y;b=z;a=w;}
     static byte B(float f)=>(byte)Math.Round(Math.Clamp(f,0,1)*255);public static implicit operator Color32(Color c)=>new Color32(B(c.r),B(c.g),B(c.b),B(c.a));public static implicit operator Color(Color32 c)=>new Color(c.r/255f,c.g/255f,c.b/255f,c.a/255f);}
@@ -69,7 +69,7 @@ public static class Mathf {
 public class Object {
     public string name="";internal bool dead;public static implicit operator bool(Object o)=>!ReferenceEquals(o,null)&&!o.dead;
     public static bool operator==(Object a,Object b)=>(bool)a==(bool)b&&(!(bool)a||ReferenceEquals(a,b));public static bool operator!=(Object a,Object b)=>!(a==b);public override bool Equals(object o)=>ReferenceEquals(this,o);public override int GetHashCode()=>base.GetHashCode();
-    public static void Destroy(Object o){if(!o)return;o.dead=true;if(o is GameObject g){g.transform.SetParent(null,false);Stub.Kill(g);}}public static void DestroyImmediate(Object o)=>Destroy(o);
+    public static void Destroy(Object o){if(!o)return;o.dead=true;if(o is GameObject g){g.transform.SetParent(null,false);Stub.Kill(g);}}public static void DestroyImmediate(Object o)=>Destroy(o);public static T Instantiate<T>(T o,Transform p,bool w)=>o;
 }
 public class ScriptableObject:Object {public static T CreateInstance<T>() where T:new()=>new T();}
 public class Component:Object {
@@ -90,13 +90,13 @@ public class Transform:Component {
     public Vector3 World(Vector3 v){v=localRotation*Vector3.Scale(localScale,v)+localPosition;return parent?parent.World(v):v;}
     public Vector3 position{get=>parent?parent.World(localPosition):localPosition;set{if(parent)throw new Exception("world position of a child");localPosition=value;}}
     public Quaternion rotation{get=>parent?parent.rotation*localRotation:localRotation;set{localRotation=parent?Quaternion.Inverse(parent.rotation)*value:value;}}
-    public Vector3 forward=>rotation*Vector3.forward;public void Rotate(Vector3 a,float d)=>localRotation=localRotation*Quaternion.AngleAxis(d,a);
+    public Vector3 TransformPoint(Vector3 v)=>World(v);public Vector3 InverseTransformPoint(Vector3 v)=>v;public Vector3 forward=>rotation*Vector3.forward;public void Rotate(Vector3 a,float d)=>localRotation=localRotation*Quaternion.AngleAxis(d,a);
 }
 public class GameObject:Object {
     internal List<Component> parts=new List<Component>();public Transform transform{get;}public bool activeSelf=true;public string tag;public bool activeInHierarchy{get{for(var t=transform;t;t=t.parent)if(!t.gameObject.activeSelf)return false;return true;}}
     public GameObject(string n="",params Type[] types){name=n;transform=new Transform{gameObject=this};parts.Add(transform);Stub.objects.Add(this);foreach(var t in types)Add(t);}
     internal Component Add(Type t){var c=(Component)Activator.CreateInstance(t);c.gameObject=this;parts.Add(c);Stub.Call(c,"Awake");return c;}
-    public T AddComponent<T>() where T:Component=>(T)Add(typeof(T));public T GetComponent<T>() where T:class=>parts.OfType<T>().FirstOrDefault();public void SetActive(bool a)=>activeSelf=a;
+    public T AddComponent<T>() where T:Component=>(T)Add(typeof(T));public T GetComponent<T>() where T:class=>parts.OfType<T>().FirstOrDefault();public void SetActive(bool a)=>activeSelf=a;public T[] GetComponentsInChildren<T>(bool all=false) where T:class=>transform.GetComponentsInChildren<T>(all);
 }
 [AttributeUsage(AttributeTargets.Class,AllowMultiple=true)]public class RequireComponent:Attribute {public RequireComponent(params Type[] t){}}
 public class RangeAttribute:Attribute {public RangeAttribute(float a,float b){}}
@@ -119,13 +119,20 @@ public class Mesh:Object {
 public class MeshFilter:Component {public Mesh sharedMesh;}
 public class Renderer:Component {public bool enabled=true,receiveShadows;public Material sharedMaterial;public Rendering.ShadowCastingMode shadowCastingMode;}
 public class MeshRenderer:Renderer {}
+// The harness has no models: the rig then keeps its empty anchor, and only the code around it is checked.
+public class SkinnedMeshRenderer:Renderer {public Mesh sharedMesh;public bool updateWhenOffscreen;public void BakeMesh(Mesh m,bool scale){}}
+public enum WrapMode{Loop,Once}public enum AnimationCullingType{AlwaysAnimate}public class AnimationState {public float speed,length=1,time;}
+public class Animation:Behaviour {public bool playAutomatically;public AnimationCullingType cullingType;public AnimationState this[string n]=>new AnimationState();public bool Play(string n)=>true;public void Stop(string n){}public void Sample(){}public void CrossFade(string n,float t){}public bool IsPlaying(string n)=>false;}
+public struct Bounds {public Vector3 center,size;public Bounds(Vector3 c,Vector3 s){center=c;size=s;}public void Encapsulate(Vector3 p){}}
+public enum TextureFormat{RGBAHalf}public enum CubemapFace{PositiveX}public class Cubemap:Texture {public Cubemap(int s,TextureFormat f,bool m){}public void SetPixels(Color[] c,CubemapFace f,int m){}public void Apply(bool a,bool b){}}
+public class ResourceRequest {public bool isDone=true;public Object asset;}
 public class Shader:Object {}
 public class Texture:Object {public int width=1,height=1;}public class Texture2D:Texture {public static Texture2D whiteTexture=new Texture2D();}
-public class Material:Object {public Texture mainTexture;public Shader shader;public Material(Shader s){shader=s;}public void SetVector(string a,Vector4 b){}public void SetFloat(string a,float b){}}
+public class Material:Object {public Texture mainTexture;public Shader shader;public Material(Shader s){shader=s;}public void SetVector(string a,Vector4 b){}public void SetTexture(string a,Texture b){}public void SetFloat(string a,float b){}}
 public class TextAsset:Object {public string text;}
 public static class Resources {
     public static T Load<T>(string n) where T:Object{if(typeof(T)==typeof(Shader))return (T)(Object)new Shader{name=n};if(typeof(T)==typeof(TextAsset))return (T)(Object)new TextAsset{text=System.IO.File.ReadAllText("client/Assets/Resources/"+n+".txt")};return typeof(T)==typeof(Texture2D)?(T)(Object)new Texture2D{name=n}:null;}
-    public static void UnloadAsset(Object o){}public static object UnloadUnusedAssets()=>null;}
+    public static void UnloadAsset(Object o){}public static ResourceRequest LoadAsync<T>(string n) where T:Object=>new ResourceRequest();public static object UnloadUnusedAssets()=>null;}
 public static class Time {public static float time,deltaTime=1/60f;public static int frameCount;public static float unscaledTime=>time;public static float realtimeSinceStartup=>time;public static float unscaledDeltaTime=>deltaTime;public static float timeScale=1;}
 public enum ScreenOrientation{LandscapeLeft,LandscapeRight}
 public static class SleepTimeout {public const int NeverSleep=-1,SystemSetting=-2;}
@@ -139,9 +146,9 @@ public static class SystemInfo {public static bool supportsGyroscope;public stat
 public enum SystemLanguage{English,Russian}[Flags]public enum UserAuthorization{WebCam}
 public static class Application {public static bool isMobilePlatform=true;public static SystemLanguage systemLanguage=SystemLanguage.Russian;public static string version="1.0.0",identifier="stub";public static int targetFrameRate;public delegate void LowMemoryCallback();public static event LowMemoryCallback lowMemory;public static void RaiseLowMemory()=>lowMemory?.Invoke();
     public static bool HasUserAuthorization(UserAuthorization a)=>false;public static object RequestUserAuthorization(UserAuthorization a)=>null;public static void OpenURL(string s)=>Stub.opened=s;}
-public static class QualitySettings {public static int vSyncCount,antiAliasing;}public static class RenderSettings {public static Color ambientLight;}
+public static class QualitySettings {public static int vSyncCount,antiAliasing;}public static class RenderSettings {public static Color ambientLight;public static Rendering.DefaultReflectionMode defaultReflectionMode;public static Texture customReflectionTexture;public static float reflectionIntensity;}
 public static class PlayerPrefs {public static Dictionary<string,object> d=new Dictionary<string,object>();static T G<T>(string k,T v)=>d.TryGetValue(k,out var o)?(T)o:v;public static int GetInt(string k,int v=0)=>G(k,v);public static float GetFloat(string k,float v=0)=>G(k,v);public static void SetInt(string k,int v)=>d[k]=v;public static void SetFloat(string k,float v)=>d[k]=v;public static bool HasKey(string k)=>d.ContainsKey(k);public static void Save(){}public static void DeleteKey(string k)=>d.Remove(k);}
-public static class Handheld {public static void Vibrate(){}}public static class Debug {public static void LogWarning(object o){}public static void LogException(Exception e)=>throw e;public static void Log(object o){}}
+public static class Handheld {public static void Vibrate(){}}public static class Debug {public static void LogWarning(object o){}public static void LogError(object o){}public static void LogException(Exception e)=>throw e;public static void Log(object o){}}
 public static class ColorUtility {public static bool TryParseHtmlString(string s,out Color c){int v=Convert.ToInt32(s.Substring(1),16);c=new Color32((byte)(v>>16),(byte)(v>>8),(byte)v,255);return true;}}
 public struct WebCamDevice {public bool isFrontFacing;public string name;}
 public class WebCamTexture:Texture {public static WebCamDevice[] devices=new WebCamDevice[0];public bool isPlaying,didUpdateThisFrame,videoVerticallyMirrored;public int videoRotationAngle;public WebCamTexture(string n,int w,int h,int f){}public void Play(){}public void Stop(){}public Color32[] GetPixels32(Color32[] p)=>p;}
@@ -170,7 +177,7 @@ public static class Stub {
         gui.Clear();buttons.Clear();foreach(var g in objects.ToArray())if(!g.dead&&g.activeInHierarchy)foreach(var b in g.parts.OfType<MonoBehaviour>().ToArray())Call(b,"OnGUI");}
 }
 }
-namespace UnityEngine.Rendering {public enum ShadowCastingMode{Off,On}public enum IndexFormat{UInt16,UInt32}}
+namespace UnityEngine.Rendering {public enum DefaultReflectionMode{Skybox,Custom}public enum ShadowCastingMode{Off,On}public enum IndexFormat{UInt16,UInt32}}
 namespace UnityEngine.Networking {
 public class DownloadHandlerBuffer {public string text="";}public class UploadHandlerRaw {public UploadHandlerRaw(byte[] b){}}
 public class UnityWebRequest:IDisposable {public enum Result{Success,Error}public Result result=Result.Error;public long responseCode;public DownloadHandlerBuffer downloadHandler;public UploadHandlerRaw uploadHandler;public int timeout,redirectLimit;public UnityWebRequest(string u,string m){}public void SetRequestHeader(string a,string b){}public object SendWebRequest()=>null;public void Dispose(){}}

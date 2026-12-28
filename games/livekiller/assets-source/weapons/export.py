@@ -1,11 +1,11 @@
 """Game assets: blender -b --factory-startup -P export.py -- ASSET_DIR SHOT_DIR W01 [...]   |   -- hands ASSET_DIR
-Output: FBX (three LODs, gloves, common rig, nine clips), BaseColor / Normal / Mask textures and control pictures."""
+Output: FBX (weapon, gloves, common rig, nine clips), BaseColor / Normal / Mask textures and control pictures."""
 import sys, os, json, math, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import bpy, bmesh, numpy as np, kit, mats, build, hands
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
-SIZE = 2048; FPS = 30
+SIZE = 2048; FPS = 30; VIEWS = ()      # VIEWS: only the first person and the hands
 CAT = {w['id'][3:]: w for w in json.load(open(os.path.join(HERE, 'catalog.json'), encoding='utf-8'))['weapons']}
 R90 = Matrix.Rotation(math.pi/2, 4, 'Z')
 def space(trig):
@@ -18,14 +18,14 @@ def grasp(h, obs):
         k = len(vs); vs += [v.co/kit.S for v in o.data.vertices]; fs += [tuple(k+i for i in p.vertices) for p in o.data.polygons]
     bvh = BVHTree.FromPolygons(vs, fs); (tx, tz), a = h['trigger'], math.radians(h['lean'])
     F = Vector((-math.cos(a), 0, -math.sin(a))); T = Vector((-math.sin(a), 0, math.cos(a)))
-    at = h.get('palm'); r = hands.Hand('R', Vector((at[0], 30, at[1])) if at else Vector((tx, 30, tz))-F*70-T*32, Matrix.Rotation(math.radians(-9), 3, T) @ F, Matrix.Rotation(math.radians(-9), 3, T) @ Vector((0, -1, 0)), (.86, .22, -.46))
+    at = h.get('palm'); r = hands.Hand('R', Vector((at[0], 30, at[1])) if at else Vector((tx, 30, tz))-F*70-T*32, Matrix.Rotation(math.radians(-9), 3, T) @ F, Matrix.Rotation(math.radians(-9), 3, T) @ Vector((0, -1, 0)), h.get('elbow', (.86, .22, -.46)))
     hands.seat(r, bvh, []); hands.close(r, bvh, []); kind, *d = h['left']
     if kind == 'under':
         F2 = Vector((-.42, .90, .02)); l = hands.Hand('L', (d[0], -8, d[1]-14), F2, (0, 0, 1), (.70, -.42, -.58)); caps = []
     elif kind == 'grip':
         l = hands.Hand('L', (d[0]+44, -34, d[1]-28), (-1, 0, -.06), (0, 1, 0), (.72, -.40, -.56)); caps = []
     else:
-        caps = r.solids(); l = hands.Hand('L', Vector((tx+50, -46, tz))-T*52, Matrix.Rotation(math.radians(14), 3, T) @ F, Matrix.Rotation(math.radians(14), 3, T) @ Vector((0, 1, 0)), (.74, -.42, -.52))
+        caps = r.solids(); l = hands.Hand('L', Vector((tx+50, -46, tz))-T*52, Matrix.Rotation(math.radians(14), 3, T) @ F, Matrix.Rotation(math.radians(14), 3, T) @ Vector((0, 1, 0)), (.72, -.40, -.62) if 'elbow' in h else (.74, -.42, -.52))
     hands.seat(l, bvh, caps, 60); hands.close(l, bvh, caps)
     return r, l, bvh
 # ---------- rig ----------
@@ -143,15 +143,16 @@ def baked(name, imgs):
     nm = t.nodes.new('ShaderNodeNormalMap'); L.new(tx[1].outputs[0], nm.inputs[1]); L.new(tx[0].outputs[0], b.inputs['Base Color']); L.new(s.outputs[0], b.inputs['Metallic']); L.new(inv.outputs[0], b.inputs['Roughness']); L.new(nm.outputs[0], b.inputs['Normal']); return m
 def unwrap(ob, margin=.0016):
     bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active = ob; ob.data.uv_layers.new(name='UVMap') if not ob.data.uv_layers else None
+    if 'src' in ob.data.uv_layers: u = ob.data.uv_layers.get('UVMap') or ob.data.uv_layers.new(name='UVMap'); u.active = u.active_render = True      # the pictures of the licensed model stay on their own map until the bake
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=margin, area_weight=.3, correct_aspect=False); bpy.ops.object.mode_set(mode='OBJECT')
 def triangulate(o):
     bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free()
+def triangulate_kept(o):
+    """Triangles with the shading of the source."""
+    m = o.modifiers.new('t', 'TRIANGULATE'); m.keep_custom_normals = True; bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier='t')
 def tris(o): return sum(len(p.vertices)-2 for p in o.data.polygons)
-def lod(src, name, target):
-    o = src.copy(); o.data = src.data.copy(); o.name = o.data.name = name; bpy.context.scene.collection.objects.link(o); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = min(1, target/tris(src)); m.use_collapse_triangulate = True
-    bpy.context.view_layer.objects.active = o; bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.ops.object.modifier_apply(modifier='d'); return o
 def glove_materials():
-    mats.make('glove', (.030, .031, .034), 0, .62, .06, bump=.06, detail=40); mats.make('leather', (.050, .040, .030), 0, .55, .07, bump=.05, scale=14, detail=30); mats.make('fabric', (.040, .045, .040), 0, .85, .05, bump=.09, detail=50)
+    mats.make('glove', (.020, .021, .022), 0, .84, .03, bump=.05, detail=34, vary=.08); mats.make('leather', (.028, .027, .026), 0, .74, .04, bump=.03, scale=14, detail=26, vary=.10); mats.make('fabric', (.030, .034, .030), 0, .92, .02, bump=.05, detail=40, vary=.10)
 REST, PIV, PALM = {}, {}, {}      # PALM: where the support hand meets the magazine
 def gloves(tex=None):
     """Rest mesh of both gloves in metres, one shared atlas."""
@@ -169,27 +170,27 @@ def one(code, out, shots):
     back = {v: k for k, v in moving.items()}; back['Trigger'] = 'trigger'; all_obs = []
     for g, lst in kit.parts.items():
         for o in lst: o.vertex_groups.new(name=back.get(g, 'weapon')).add(range(len(o.data.vertices)), 1, 'REPLACE'); all_obs.append(o)
-    body = hands.join(all_obs, wid+'_LOD0'); triangulate(body); unwrap(body); imgs = bake(body, d, wid, SIZE); body.data.transform(to);     # baked in the scale the materials are made for
+    body = hands.join(all_obs, wid+'_Mesh'); triangulate_kept(body); unwrap(body); imgs = bake(body, d, wid, SIZE); body.data.transform(to)     # baked in the scale the materials are made for
+    if 'src' in body.data.uv_layers: body.data.uv_layers.remove(body.data.uv_layers['src'])
     body.data.materials.clear(); mat = baked(wid, imgs); body.data.materials.append(mat)
     for p in body.data.polygons: p.material_index = 0
-    n0 = tris(body); l1, l2 = lod(body, wid+'_LOD1', min(20000, n0*.5)), lod(body, wid+'_LOD2', min(8500, n0*.2))
     g = gloves(); hd = os.path.join(out, 'Hands'); have = os.path.join(hd, 'LK_Hands_Mask.png')
     if os.path.exists(have): hi_ = [bpy.data.images.load(os.path.join(hd, f'LK_Hands_{k}.png')) for k in ('BaseColor', 'Normal', 'Mask')]; [setattr(i.colorspace_settings, 'name', 'Non-Color') for i in hi_[1:]]; hi_[2].alpha_mode = 'CHANNEL_PACKED'
     else: os.makedirs(hd, exist_ok=True); hi_ = bake(g, hd, 'LK_Hands', 1024)
     g.data.transform(Matrix.Scale(.001/kit.S, 4)); g.data.materials.clear(); g.data.materials.append(baked('LK_Hands', hi_))
     for p in g.data.polygons: p.material_index = 0
-    arm, pose = rig(w, (r, l), M); skins = [body, l1, l2, g]
+    arm, pose = rig(w, (r, l), M); skins = [body, g]
     for o in skins: o.parent = arm; m = o.modifiers.new('rig', 'ARMATURE'); m.object = arm
     ps = Poser(arm, pose, M); acts, H0 = clips(ps, w, M, moving); arm.animation_data.action = acts[0]; sc.frame_set(0)
     bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in [arm, *skins]]
     bpy.ops.export_scene.fbx(filepath=os.path.join(d, wid+'.fbx'), use_selection=True, object_types={'ARMATURE', 'MESH'}, apply_scale_options='FBX_SCALE_ALL', axis_forward='-Z', axis_up='Y', add_leaf_bones=False, use_armature_deform_only=False, mesh_smooth_type='FACE', use_tspace=True, bake_anim=True, bake_anim_use_all_actions=True, bake_anim_use_nla_strips=False, bake_anim_use_all_bones=True, bake_anim_simplify_factor=.2, path_mode='STRIP')
-    info = {'id': wid, 'publicName': w['publicName'], 'lod': [n0, tris(l1), tris(l2)], 'hands': tris(g), 'bones': len(arm.data.bones), 'clips': {a.name: a['frames'] for a in acts}, 'overlapMm': deep}
+    info = {'id': wid, 'publicName': w['publicName'], 'triangles': tris(body), 'hands': tris(g), 'bones': len(arm.data.bones), 'clips': {a.name: a['frames'] for a in acts}, 'overlapMm': deep}
     json.dump(info, open(os.path.join(d, wid+'.json'), 'w', newline='\n'), indent=1)
-    if shots: control(code, shots, body, arm, [l1, l2], g, acts)
+    if shots: control(code, shots, body, arm, g, acts)
     print('ASSET', json.dumps(info), f'{time.time()-t0:.0f}s', flush=True)
-def control(code, out, body, arm, low, g, acts):
+def control(code, out, body, arm, g, acts):
     """Pictures of the finished game asset (baked textures), not of the source model."""
-    sc = bpy.context.scene; [setattr(o, 'hide_render', True) for o in low]; sc.cycles.samples = 28; sc.render.resolution_x, sc.render.resolution_y = 960, 540
+    sc = bpy.context.scene; sc.cycles.samples = 28; sc.render.resolution_x, sc.render.resolution_y = 960, 540
     def lights(k, at, r):
         for o in [o for o in sc.objects if o.type in ('LIGHT', 'CAMERA')]: bpy.data.objects.remove(o)
         warm, cold = (1, .62, .32), (.62, .80, 1)
@@ -198,6 +199,8 @@ def control(code, out, body, arm, low, g, acts):
     def shot(name): sc.render.filepath = os.path.join(out, f'{code}-{name}.png'); bpy.ops.render.render(write_still=True)
     # first person: the camera is the root of the rig
     arm.animation_data.action = acts[0]; sc.frame_set(0); lights('neutral', Vector((0, -.4, -.1)), 1.2); cd = bpy.data.cameras.new('c'); cd.angle = math.radians(62); cd.clip_start = .01; c = bpy.data.objects.new('c', cd); sc.collection.objects.link(c); c.rotation_euler = (math.pi/2, 0, math.pi); sc.camera = c; shot('fp')
+    build.camera(Vector((-.09, -.42, -.18)), (1, -.25, .15), 60, .75, 0, 1); shot('left'); build.camera(Vector((-.09, -.42, -.18)), (-1, -.25, .15), 60, .75, 0, 1); shot('right')
+    if VIEWS: return
     arm.data.pose_position = 'REST'; g.hide_render = True; vs = [v.co for v in body.data.vertices]; lo = Vector([min(v[i] for v in vs) for i in range(3)]); hi = Vector([max(v[i] for v in vs) for i in range(3)]); at = (lo+hi)/2; r = (hi-lo).length
     need = max(hi.y-lo.y, (hi.z-lo.z)*16/9)
     for k in ('neutral', 'warm', 'cold', 'dim', 'back'): lights(k, at, r); build.camera(at, (1, -.62, .42), 70, need, 0, 1.0); shot('q-'+k)
@@ -206,4 +209,5 @@ def control(code, out, body, arm, low, g, acts):
 if __name__ == '__main__':
     a = sys.argv[sys.argv.index('--')+1:]
     if a[0] == '--quick': SIZE = 512; a = a[1:]
+    if a[0] == '--fp': VIEWS = ('fp', 'left'); a = a[1:]
     for c in a[2:]: one(c, a[0], a[1])

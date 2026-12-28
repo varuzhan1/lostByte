@@ -9,6 +9,8 @@ public static class PlayCheck {
     static PlayCheck(){
         EditorApplication.update+=Watch;
         Application.logMessageReceived+=(message,stack,type)=>{
+            // The editor's own search index may throw on a fresh Library. Nothing of the game is in that stack.
+            if(type==LogType.Exception&&stack.Contains("UnityEditor.Search.SearchInit.IndexationOnStartup")&&!stack.Contains("Assets/"))return;
             if(type==LogType.Error||type==LogType.Assert||type==LogType.Exception)failed=true;
         };
     }
@@ -29,7 +31,11 @@ public static class PlayCheck {
                 if(!rig)throw new Exception("Rig");
                 arena.SendMessage("StartSolo",true);
             }
-            if(frames==45){
+            if(frames>=45){
+                // Models load in the background; a missing one runs into the deadline and fails
+                var shown=UnityEngine.Object.FindFirstObjectByType<Rig>();
+                bool ready=false;for(int i=0;shown&&i<10;i++)ready|=shown.Shows(i);
+                if(!ready)return;
                 if(!UnityEngine.Object.FindFirstObjectByType<Rig>()||UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None).Length<4)
                     throw new Exception("Geometry");
                 var barrel=UnityEngine.Object.FindFirstObjectByType<Rig>().muzzle;

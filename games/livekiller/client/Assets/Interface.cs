@@ -24,7 +24,7 @@ public partial class Arena {
         size=Mathf.Clamp(PlayerPrefs.GetFloat("size",1.08f),.95f,1.22f);
         sensitivity=Mathf.Clamp(PlayerPrefs.GetFloat("sensitivity",1),.4f,2.2f);
         quality=Mathf.Clamp(PlayerPrefs.GetInt("quality",3),0,3);
-        weapon=Mathf.Clamp(PlayerPrefs.GetInt("weapon"),0,2);
+        weapon=Mathf.Clamp(PlayerPrefs.GetInt("gun"),0,config.weapons.Length-1);
         consent=PlayerPrefs.GetInt("camera")==1;
         host=config.endpoint??"";
         Apply();
@@ -41,11 +41,15 @@ public partial class Arena {
         PlayerPrefs.SetFloat("sound",volume);PlayerPrefs.SetFloat("ui",uiVolume);
         PlayerPrefs.SetFloat("opacity",opacity);PlayerPrefs.SetFloat("fx",fx);
         PlayerPrefs.SetFloat("lift",lift);PlayerPrefs.SetFloat("size",size);
-        PlayerPrefs.SetFloat("sensitivity",sensitivity);PlayerPrefs.SetInt("weapon",weapon);
+        PlayerPrefs.SetFloat("sensitivity",sensitivity);PlayerPrefs.SetInt("gun",weapon);
         PlayerPrefs.SetFloat("inset",inset);PlayerPrefs.Save();Apply();
     }
     void Layout(){
+#if LK_CAPTURE
+        Rect safe=SafeArea;
+#else
         Rect safe=Screen.safeArea;
+#endif
         scale=TouchLayout.Scale(safe.width,safe.height);
         origin=new Vector2(safe.center.x,Screen.height-safe.center.y)-new Vector2(480,240)*scale;
         pads=new TouchLayout(left,inset,lift,size);
@@ -136,8 +140,9 @@ public partial class Arena {
             Label(new Rect(480,145,430,38),T("LOADOUT    /    ","СНАРЯЖЕНИЕ    /    ")+config.weapons[weapon].title,19,cyan);break;
         case Page.Gear:
             Header(T("Loadout","Снаряжение"));
-            for(int i=0;i<3;i++)if(Row(i,config.weapons[i].title,i==weapon)){weapon=i;inspect=Time.time+2;Save();}
-            Label(new Rect(50,330,355,89),T("Tap pulse  /  Hold Nova 0.7 s and release  /  Tap for a triple burst","Импульс по нажатию  /  Nova — удержи 0,7 с и отпусти  /  Серия из трёх"),18,white);Back();break;
+            for(int i=0;i<config.weapons.Length;i++)if(Btn(new Rect(50+i%2*168,142+i/2*50,162,44),config.weapons[i].title,i==weapon)){weapon=i;Save();}
+            Label(new Rect(50,398,660,49),Handling(config.weapons[weapon]),18,white);Back();break;
+        case Page.Credits: Credits();break;
         case Page.Profile:
             Header(T("Guest   /   Local stats","Гость   /   Статистика"));
             Label(new Rect(50,140,650,190),T("Matches   ","Матчи   ")+PlayerPrefs.GetInt("matches")+T("\nScore   ","\nОчки   ")+PlayerPrefs.GetInt("points")+T("\nAccuracy   ","\nТочность   ")+100*PlayerPrefs.GetInt("hits")/Mathf.Max(1,PlayerPrefs.GetInt("shots"))+"%"+T("\nBest training   ","\nРекорд тренировки   ")+PlayerPrefs.GetInt("best0")+T("\nBest survival   ","\nРекорд выживания   ")+PlayerPrefs.GetInt("best1"),26,white);
@@ -207,6 +212,25 @@ public partial class Arena {
             if(Row(4,T("Main menu","Главное меню")))ExitGame();break;
         }
     }
+    string Handling(Emitter gun)=>gun.mode==FireMode.Auto?T("Automatic: hold to fire","Автоматический огонь: удерживай"):
+        gun.mode==FireMode.Burst?T("Burst: three rounds per tap","Серия: три выстрела по нажатию"):
+        gun.mode==FireMode.Hold?T("Precise: hold for 0.7 s, then release","Точный выстрел: удержи 0,7 с и отпусти"):
+        T("Single: one shot per tap","Одиночный: выстрел по нажатию");
+    // Required by the licence of the models (CC BY 4.0): author, source, licence and a note about changes. The same list is in LICENSES.md.
+    static readonly string[,] authors={
+        {"MarkkuK","g17-pistol-374ba78efdef4151acd626fb82f81369"},{"HYQQM","gameready-colt-python-revolver-3def6e3980e64dfa832f298004ce1b94"},
+        {"Daniel Zamary","hk-mp5-smg-fad0226e1dcf4af180f707a5509d3a4e"},{"Rotuma","p90-82d8b9f1e02b48f9b012698dcfa3352b"},
+        {"suspensy","akmn-8a32337fe2eb4d528f82021d44e13bc8"},{"8sianDude","colt-m4a1-carbine-fa4a73faf4234e5db4066335074a7655"},
+        {"notcplkerry","low-poly-fn-scar-h-12bea6cc5949427590725eee7990c2cc"},{"Dmitriev Evgeny","steyr-aug-a3-62ca412c88a64c0287774496b7f351fc"},
+        {"Urpo","remington-870-shotgun-05a6a02909ee4fcfa5cde3d76cb067f0"},{"ErhanMatur","awm-bacc05ad5c074c9daa3aa7ca02766a6c"}};
+    void Credits(){
+        Header(T("3D model authors","Авторы 3D-моделей"));
+        for(int i=0;i<authors.GetLength(0);i++)
+            if(Btn(new Rect(50+i%2*434,138+i/2*47,426,41),config.weapons[i].title+"   /   "+authors[i,0]))Application.OpenURL("https://sketchfab.com/3d-models/"+authors[i,1]);
+        Label(new Rect(50,378,680,30),T("Licence CC BY 4.0. Changed by LostByte: markings, materials, moving parts.","Лицензия CC BY 4.0. Изменено LostByte: надписи, материалы, подвижные части."),15,white);
+        if(Btn(new Rect(50,412,230,42),T("Licence text","Текст лицензии")))Application.OpenURL("https://creativecommons.org/licenses/by/4.0/");
+        if(Btn(new Rect(745,412,167,42),T("Close","Закрыть")))page=Page.Options;
+    }
     void LoadPolicy(){
         policyPage=0;policyRU=ru;policyPages.Clear();
         var policy=Resources.Load<TextAsset>(ru?"PolicyRU":"PolicyEN");
@@ -236,6 +260,7 @@ public partial class Arena {
         if(Row(1,T("Contrast","Контраст")+(contrast?"  +":"  -")))contrast=!contrast;
         if(Row(2,quality==0?T("Performance","Скорость"):quality==1?T("Balanced","Баланс"):quality==2?T("Quality","Качество"):T("Automatic","Автоматически")))quality=(quality+1)%4;
         if(Row(3,T("Privacy policy","Конфиденциальность")))page=Page.Privacy;
+        if(Row(4,T("3D model authors","Авторы 3D-моделей")))page=Page.Credits;
         volume=Slide(T("Sound","Звук"),volume,0);uiVolume=Slide(T("Menu","Меню"),uiVolume,1);
         fx=Slide(T("Flashes","Вспышки"),fx,2);
         if(Btn(new Rect(456,398,192,49),T("Camera","Камера"))){Save();page=Page.Permissions;}
@@ -291,16 +316,16 @@ public partial class Arena {
         }
         Box(new Rect(c.x-2,c.y-2,4,4),ret);
         if(chargeAt>=0)Box(new Rect(c.x-50,c.y+36,100*Mathf.Clamp01((Time.time-chargeAt)/.65f),6),cyan);
-        if(!duel&&solo.recharge>0)Label(new Rect(c.x-150,c.y+46,300,26),T("Recharging","Заряжается"),17,cyan,true);
+        if(!duel&&solo.recharge>0)Label(new Rect(c.x-150,c.y+46,300,26),T("Reloading","Перезарядка"),17,cyan,true);
         else if(dryAt>Time.time)Label(new Rect(c.x-150,c.y+46,300,26),T("Not enough energy","Не хватает энергии"),17,orange,true);
         else if(healAt>Time.time)Label(new Rect(c.x-150,c.y+46,300,26),T("Wave cleared: +","Волна пройдена: +")+Match.Heal,17,cyan,true);
         Rect fire=BoundsOf(pads.fire);Box(fire,cyan,held?opacity:opacity*.62f);Box(new Rect(fire.x,fire.y,fire.width,4),white,.8f);
-        Label(fire,weapon==1?T("HOLD","УДЕРЖИ"):T("FIRE","ОГОНЬ"),21,ink,true);
+        Label(fire,config.weapons[weapon].mode==FireMode.Hold?T("HOLD","УДЕРЖИ"):T("FIRE","ОГОНЬ"),21,ink,true);
         Pad(pads.aim,T("Aim","Прицел"),cyan,aim);
         Pad(pads.swap,config.weapons[weapon].title,violet);
         if(!duel){
             Pad(pads.center,T("Center","Центр"),cyan);
-            Pad(pads.reload,T("Recharge","Заряд"),violet,false,solo.recharge>0?1-solo.recharge/140f:1);
+            Pad(pads.reload,T("Reload","Перезарядка"),violet,false,solo.recharge>0?1-solo.recharge/140f:1);
             if(solo.survival)Pad(pads.shield,T("Shield","Щит"),cyan,solo.barrier>0,solo.barrier>0?solo.barrier/165f:energy/25f);
         }
         // Editor and desktop checks use the mouse for the same pads.

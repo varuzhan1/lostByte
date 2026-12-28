@@ -1,8 +1,8 @@
 {
   "draft": true,
   "ageRating": {
-    "cartoonOrFantasyViolence": "Часто, виртуальные дроны и энергетические импульсы",
-    "gunsOrOtherWeapons": "Часто, фантастические бластеры",
+    "cartoonOrFantasyViolence": "Часто, стрельба по виртуальным дронам",
+    "gunsOrOtherWeapons": "Часто, реалистично выглядящее огнестрельное оружие с вымышленными названиями, только против виртуальных машин",
     "realisticViolence": false,
     "bloodOrGore": false,
     "chat": false,

@@ -54,7 +54,7 @@ public partial class Arena {
         if(effective==level)return;
         effective=level;
         Application.targetFrameRate=level==0?30:60;
-        QualitySettings.vSyncCount=0;QualitySettings.antiAliasing=level==2?4:0;
+        QualitySettings.vSyncCount=0;QualitySettings.antiAliasing=level==2?4:level==1?2:0;
         feed.scanRate=level==0?6:level==1?9:12;
     }
     void Adapt(){
@@ -81,7 +81,11 @@ public partial class Arena {
     [System.Runtime.InteropServices.DllImport("__Internal")] static extern void LKImpact(int strong);
     void Buzz(bool strong){if(haptic)LKImpact(strong?1:0);}
 #else
-    void Buzz(bool strong){if(haptic&&strong&&Application.isMobilePlatform)Handheld.Vibrate();}
+    void Buzz(bool strong){
+#if UNITY_IOS||UNITY_ANDROID
+        if(haptic&&strong&&Application.isMobilePlatform)Handheld.Vibrate();
+#endif
+    }
 #endif
     void Recharge(){if(solo.Reload())Sfx(4);}
     void Shield(){if(solo.Shield())Sfx(7);}

@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9f40225753184085b5377f286325abb5, type: 3}
+  m_Name: Game
+  m_EditorClassIdentifier: Assembly-CSharp::GameConfig
+  title: LiveKiller
+  duel: 0
+  diagnostics: 0
+  endpoint: 
+  environment: production
+  build: 1
+  palette:
+  - 0B1018
+  - 101C2E
+  - 00E5FF
+  - 765CFF
+  - FF7849
+  - F1F6FF

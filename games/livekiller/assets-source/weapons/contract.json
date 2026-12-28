@@ -1,11 +1,11 @@
 {
   "task": "LK-ART-001",
-  "path": "client/Assets/LiveKiller/Art/Weapons/<ID>/<ID>.fbx",
+  "path": "client/Assets/LiveKiller/Resources/Weapons/<ID>/<ID>.fbx",
   "ids": "LK-W01 ... LK-W10, names in catalog.json (publicName is configurable, reference never goes into the game)",
   "units": "1 unit = 1 m",
-  "axes": "forward +Z, up +Y after import; enable Bake Axis Conversion in the model importer",
+  "axes": "forward +Z, up +Y after import; Editor/WeaponImport.cs sets the importer",
   "origin": "weapon bone = trigger; root = camera position, so clips are ready for first person",
-  "meshes": ["<ID>_LOD0", "<ID>_LOD1", "<ID>_LOD2", "LK_Hands"],
+  "meshes": ["<ID>_Mesh", "LK_Hands"],
   "bones": {
     "rigid": ["root", "weapon", "mag", "slide", "trigger", "cylinder", "hammer"],
     "hands": ["forearm_S", "hand_S", "thumb|index|middle|ring|pinky _1.._3 _S, where S is R or L"],
@@ -17,8 +17,7 @@
     "<ID>_BaseColor": "sRGB",
     "<ID>_Normal": "normal map, OpenGL (Y+)",
     "<ID>_Mask": "linear: R metallic, G occlusion, B detail mask, A smoothness; the same file fits Metallic and Occlusion slots of URP Lit",
-    "size": "2048, use Max Size 1024 in the iPhone override; LK_Hands is 1024"
+    "size": "2048 (mask 1024 on iPhone); LK_Hands is 1024"
   },
-  "lodScreenHeight": [0.45, 0.18, 0.05],
   "rebuild": "blender -b --factory-startup -P export.py -- <Weapons dir> <pictures dir> W01"
 }

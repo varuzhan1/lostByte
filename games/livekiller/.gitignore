@@ -25,3 +25,5 @@
 *.key
 .vs/
 .idea/
+__pycache__/
+/client/Assets/XR/Temp*

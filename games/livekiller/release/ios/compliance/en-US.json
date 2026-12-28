@@ -1,8 +1,8 @@
 {
   "draft": true,
   "ageRating": {
-    "cartoonOrFantasyViolence": "Frequent, virtual drones and energy pulses",
-    "gunsOrOtherWeapons": "Frequent, fictional blasters",
+    "cartoonOrFantasyViolence": "Frequent, shooting at virtual drones",
+    "gunsOrOtherWeapons": "Frequent, realistic-looking firearms with fictional names, used only against virtual machines",
     "realisticViolence": false,
     "bloodOrGore": false,
     "chat": false,

@@ -18,7 +18,7 @@ public struct TouchLayout {
         aim=new Pad(side-w/2,bottom-h*2-6,w,h);
         center=new Pad(side-w/2,bottom-h,w,h);
         shield=new Pad(side-w/2,bottom-h*3-12,w,h);
-        // One row between the thumbs keeps the blaster and both hands visible.
+        // One row between the thumbs keeps the weapon and both hands visible.
         reload=new Pad(480-3-w,bottom-h,w,h);
         swap=new Pad(480+3,bottom-h,w,h);
         pause=new Pad(853,13,89,62);

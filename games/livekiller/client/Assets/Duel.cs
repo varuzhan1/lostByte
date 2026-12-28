@@ -53,6 +53,7 @@ public partial class Arena {
         if(Broken&&lastStage!="DISCONNECTED"){startAt=float.MaxValue;sound.player.Stop();rig.Interrupt();chargeAt=-1;}
         lastStage=snap.stage;
         hp=snap.hp;ammo=snap.ammo!=null&&weapon<snap.ammo.Length?snap.ammo[weapon]:0;shots=snap.shots;hits=snap.hits;score=snap.score;seconds=snap.phase=="PLAY"?Left:0;
+        if(page==Page.Game&&snap.phase=="BREAK")DamageFeedback();
         if(Counting)CountDown();
         else if(snap.phase=="PLAY"&&!started)Go();
         else if(snap.phase=="BREAK"&&shownRound!=round)EndRound();
@@ -82,13 +83,14 @@ public partial class Arena {
     void EndDuel(){
         hp=snap.hp;shots=snap.shots;hits=snap.hits;score=snap.score;reloadUntil=0;
         sound.player.Stop();rig.Interrupt();CancelInvoke(nameof(Echo));wasGone=net.Gone;
+        if(page==Page.Game)DamageFeedback();
         Finish(snap.winner==0?0:snap.winner==snap.me?1:-1);
     }
     // One sound and one flash for each shot of the rival, from the side where the tag is.
     void RivalShot(){
         if(!sound.events.Once(snap.enemyShotId)||snap.phase!="PLAY")return;
         bool seen=feed.Visible;Vector3 at=RivalPlace(seen);
-        sound.opponent.Fire(Mathf.Clamp(snap.enemyWeapon,0,config.weapons.Length-1),at,!seen);
+        sound.opponent.Fire(Mathf.Clamp(snap.enemyWeapon,0,9),at,!seen);
         if(seen&&page==Page.Game)Forge.Shot(at,transform.position+transform.forward*.45f-transform.up*.12f,true,Effects,false);
     }
     Vector3 RivalPlace(bool seen){
@@ -122,7 +124,7 @@ public partial class Arena {
             Label(new Rect(455,209,330,24),T("Server IPv4","IPv4 сервера"),16,cyan);
             host=GUI.TextField(new Rect(455,234,330,44),host,15,field);
         }
-        if(Btn(new Rect(455,161,330,44),T("Weapon:  ","Оружие:  ")+config.weapons[weapon].title)){weapon=(weapon+1)%config.weapons.Length;Save();}
+        if(Btn(new Rect(455,161,330,44),T("Weapon:  ","Оружие:  ")+config.weapons[weapon].title)){weapon=Following(weapon);Save();}
         if(net.busy)Label(new Rect(50,290,600,50),T("Connecting…","Соединение…"),21,orange);
         else if(!feed.Live)Label(new Rect(50,290,600,50),feed.Denied?T("Camera unavailable","Камера недоступна"):T("Waiting for camera","Ожидание камеры"),21,orange);
         else if(host.Trim()=="")Label(new Rect(50,290,800,50),T("The duel server is not set up yet","Сервер дуэли ещё не подключён"),21,orange);
@@ -146,7 +148,7 @@ public partial class Arena {
         else if(snap.ready){if(Btn(new Rect(50,334,330,50),T("Cancel ready","Отменить готовность")))net.Send("unready");}
         else if(snap.calibrated&&snap.enemyCalibrated&&snap.enemyOnline){if(Btn(new Rect(50,334,330,50),T("Ready","Готов"),true)){net.Send("ready");Feel(Haptic.Event);}}
         else Label(new Rect(50,334,440,50),snap.calibrated?T("Waiting for the rival","Ждём соперника"):T("Looking for the tag…","Ищем метку…"),20,cyan);
-        if(!snap.ready&&Btn(new Rect(505,334,330,50),T("Weapon:  ","Оружие:  ")+config.weapons[weapon].title)){weapon=(weapon+1)%config.weapons.Length;Save();}
+        if(!snap.ready&&Btn(new Rect(505,334,330,50),T("Weapon:  ","Оружие:  ")+config.weapons[weapon].title)){weapon=Following(weapon);Save();}
         if(Btn(new Rect(745,398,167,49),T("LEAVE","ВЫЙТИ"))){ExitGame();return;}
 #if LK_PREVIEW
         PreviewLobby();
@@ -170,7 +172,7 @@ public partial class Arena {
         if(!net.Gone&&net.Online&&snap.enemyOnline){
             if(snap.ready){if(Btn(new Rect(50,300,330,48),T("Waiting…  Cancel","Ждём…  Отменить")))net.Send("unready");}
             else if(Btn(new Rect(50,300,330,48),T("Rematch","Реванш"),true))net.Send("rematch");
-            if(!snap.ready&&Btn(new Rect(50,355,330,44),T("Weapon:  ","Оружие:  ")+config.weapons[weapon].title)){weapon=(weapon+1)%config.weapons.Length;Save();}
+            if(!snap.ready&&Btn(new Rect(50,355,330,44),T("Weapon:  ","Оружие:  ")+config.weapons[weapon].title)){weapon=Following(weapon);Save();}
         }
         if(Btn(new Rect(50,406,330,44),T("Main menu","Главное меню")))ExitGame();
     }

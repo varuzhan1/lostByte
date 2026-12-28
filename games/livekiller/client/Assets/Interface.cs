@@ -4,10 +4,10 @@ public partial class Arena {
     readonly Color[] colors=new Color[6];
     Color ink=>colors[0]; Color panel=>colors[1]; Color cyan=>colors[2]; Color violet=>colors[3]; Color orange=>colors[4]; Color white=>colors[5];
     GUIStyle text,field,title;
-    Texture2D plate,plateHot,bar,cross,glow,health,banner,fireArt,fireOn,reloadArt,aimArt,on,pauseArt,stickArt,knob;
+    Texture2D plate,plateHot,bar,cross,glow,health,banner,fireArt,fireOn,reloadArt,aimArt,on,pauseArt,stickArt,knob,lockArt,shackle,drops;
     float scale,opacity,fx,inset;
     Vector2 origin;
-    bool ru,left,motion,contrast;
+    bool ru,left,motion,contrast,Calm;
     int quality;
     string host="",code="";
     int policyPage;
@@ -24,12 +24,12 @@ public partial class Arena {
         size=Mathf.Clamp(PlayerPrefs.GetFloat("size",1.08f),.95f,1.22f);
         sensitivity=Mathf.Clamp(PlayerPrefs.GetFloat("sensitivity",1),.4f,2.2f);
         quality=Mathf.Clamp(PlayerPrefs.GetInt("quality",3),0,3);
-        weapon=Mathf.Clamp(PlayerPrefs.GetInt("gun"),0,config.weapons.Length-1);
+        Calm=PlayerPrefs.GetInt("calm",SystemCalm()?1:0)==1;
         consent=PlayerPrefs.GetInt("camera")==1;
         host=config.endpoint??"";
         Texture2D Art(string name)=>Resources.Load<Texture2D>("Hud/"+name);
         plate=Art("Plate");plateHot=Art("PlateHot");bar=Art("Bar");cross=Art("Cross");glow=Art("Glow");health=Art("Health");banner=Art("Title");
-        fireArt=Art("Fire");fireOn=Art("FireOn");reloadArt=Art("Reload");aimArt=Art("Aim");on=Art("On");pauseArt=Art("Pause");stickArt=Art("Stick");knob=Art("Knob");
+        fireArt=Art("Fire");fireOn=Art("FireOn");reloadArt=Art("Reload");aimArt=Art("Aim");on=Art("On");pauseArt=Art("Pause");stickArt=Art("Stick");knob=Art("Knob");lockArt=Art("Lock");shackle=Art("Shackle");drops=Art("Drops");
         Apply();
     }
     void Apply(){
@@ -44,7 +44,7 @@ public partial class Arena {
         SoundSettings.Save();
         PlayerPrefs.SetFloat("opacity",opacity);PlayerPrefs.SetFloat("fx",fx);
         PlayerPrefs.SetFloat("lift",lift);PlayerPrefs.SetFloat("size",size);
-        PlayerPrefs.SetFloat("sensitivity",sensitivity);PlayerPrefs.SetInt("gun",weapon);
+        PlayerPrefs.SetFloat("sensitivity",sensitivity);PlayerPrefs.SetInt("calm",Calm?1:0);
         PlayerPrefs.SetFloat("inset",inset);PlayerPrefs.Save();Apply();
     }
     void Layout(){
@@ -125,7 +125,7 @@ public partial class Arena {
             field=new GUIStyle(GUI.skin.textField){fontSize=25,alignment=TextAnchor.MiddleCenter};
         }
         GUI.matrix=Matrix4x4.TRS(origin,Quaternion.identity,Vector3.one*scale);
-        if(page!=Page.Game)Box(new Rect(-2000,-1000,5000,3000),ink,page==Page.Lobby||page==Page.Calibration ? .43f:page==Page.Home||page==Page.Gear ? .22f:.87f);
+        if(page!=Page.Game)Box(new Rect(-2000,-1000,5000,3000),ink,page==Page.Lobby||page==Page.Calibration ? .43f:page==Page.Home||page==Page.Gear ? .22f:page==Page.Reward?.30f:.87f);
         if(page==Page.Game){Hud();return;}
         if(duel&&Lost){
             Header(T("Connection failed","Ошибка связи"));
@@ -134,7 +134,7 @@ public partial class Arena {
             if(snap==null&&Row(1,T("Try again","Повторить"),true))net.error=null;
             Back();return;
         }
-        if(page!=Page.Intro&&page!=Page.Lobby&&page!=Page.Result&&Btn(new Rect(812,40,100,42),ru?"EN":"RU")){ru=!ru;Save();}
+        if(page!=Page.Intro&&page!=Page.Lobby&&page!=Page.Result&&page!=Page.Reward&&Btn(new Rect(812,40,100,42),ru?"EN":"RU")){ru=!ru;Save();}
         switch(page){
         case Page.Intro:
             if(launchIcon)GUI.DrawTexture(new Rect(411,55,138,138),launchIcon);
@@ -143,21 +143,14 @@ public partial class Arena {
             Box(new Rect(310,351,340*Mathf.Clamp01((Time.unscaledTime-boot)/1.25f),4),cyan);break;
         case Page.Safety:
             Header(T("Clear your play area","Подготовь площадку"));
-            Label(new Rect(50,135,850,160),T("Play in a clear private space away from roads and stairs. Stay in one spot. Never point the camera at bystanders. Pause if anyone enters or if you feel dizzy.","Выбери свободное место в помещении, вдали от дорог и лестниц. Оставайся на месте. Не направляй камеру на людей. Сделай паузу, если кто-то вошёл или у тебя закружилась голова.")+(config.duel?T(" Use tags on stands with a consenting partner."," Используй метки на подставках с согласия напарника."):""),22,white);
+            Label(new Rect(50,135,850,160),T("Play in a clear private space away from roads and stairs. Turn around freely: the flies are on every side. Watch what is around you and do not walk backwards. Never point the camera at bystanders. Pause if anyone enters or if you feel dizzy.","Выбери свободное место в помещении, вдали от дорог и лестниц. Убедитесь, что вокруг достаточно свободного места. Следите за окружающей обстановкой и не пятьтесь назад. Не направляй камеру на людей. Сделай паузу, если кто-то вошёл или у тебя закружилась голова.")+(config.duel?T(" Use tags on stands with a consenting partner."," Используй метки на подставках с согласия напарника."):""),22,white);
             if(Row(3,T("Area checked","Площадка проверена"),true))page=PlayerPrefs.HasKey("camera")?Page.Home:Page.Permissions;break;
         case Page.Permissions:
             Header(T("Camera access","Доступ к камере"));
             Label(new Rect(50,147,840,120),T("Camera frames stay on this device. During setup for each round you can see your surroundings behind the targets. You can also play without the camera.","Кадры остаются на устройстве. С камерой ты увидишь мишени на фоне реального пространства. Также можно играть без камеры."),22,white);
             if(Row(3,T("Enable for matches","Включать в матчах"),true))CameraChoice(true);
             if(Row(4,T("Play without camera","Играть без камеры")))CameraChoice(false);break;
-        case Page.Calibration:
-            Header(T("Center your view","Настрой обзор"));
-            Label(new Rect(50,135,850,136),!consent||feed.Live?
-                T("Hold the phone level. You aim yourself: turn the phone or use the round stick on the left. Two quick taps on the stick bring the view back to the middle.","Держи телефон ровно. Прицел наводишь только ты: поворотом телефона или круглым джойстиком слева. Два быстрых касания джойстика возвращают обзор в центр."):
-                T("Waiting for camera access…","Ожидание доступа к камере…"),22,white);
-            if(quest!=null&&feed.Spatial)Label(new Rect(50,272,850,30),feed.Surfaces>1?T("Surfaces found: ","Найдено поверхностей: ")+feed.Surfaces:T("Look slowly around: the phone is studying the floor and the walls.","Медленно осмотрись: телефон изучает пол и стены."),18,cyan);
-            if((!consent||feed.Live)&&Row(3,T("Ready","Готов"),true))StartCalibrated();
-            Back();break;
+        case Page.Calibration: Ready();break;
         case Page.CameraIssue:
             Header(T("Camera unavailable","Камера недоступна"));
             Label(new Rect(50,126,855,75),T("Allow camera access in Settings and retry. Solo modes also work without it.","Разреши доступ к камере в настройках и повтори попытку. В одиночных режимах камера необязательна."),20,white);
@@ -173,16 +166,14 @@ public partial class Arena {
             if(Row(1,T("Fly swarm","Атака мух")))Calibrate(true);
             if(Row(2,T("Training","Тренировка")))Calibrate(false);
             if(config.duel&&Btn(new Rect(640,330,272,48),T("Duel","Дуэль")))OpenDuel();
-            if(Row(3,config.weapons[weapon].title))page=Page.Gear;
+            if(Row(3,T("Arsenal:  ","Арсенал:  ")+Called(weapon))){viewing=weapon;page=Page.Gear;}
             if(Btn(new Rect(50,385,158,48),T("Profile","Профиль")))page=Page.Profile;
             if(Btn(new Rect(215,385,165,48),T("Settings","Настройки")))page=Page.Options;
             if(Btn(new Rect(640,385,272,48),consent?T("Camera: on","Камера: включена"):T("Camera: off","Камера: выключена")))CameraChoice(!consent);
-            Label(new Rect(480,145,430,38),T("LOADOUT    /    ","СНАРЯЖЕНИЕ    /    ")+config.weapons[weapon].title,19,cyan);break;
+            Label(new Rect(480,145,430,38),T("LOADOUT    /    ","СНАРЯЖЕНИЕ    /    ")+Called(weapon),19,cyan);break;
         case Page.Story: StoryPage();break;
-        case Page.Gear:
-            Header(T("Loadout","Снаряжение"));
-            for(int i=0;i<config.weapons.Length;i++)if(Btn(new Rect(50+i%2*168,142+i/2*50,162,44),config.weapons[i].title,i==weapon)){weapon=i;Save();}
-            Label(new Rect(50,398,660,49),Handling(config.weapons[weapon]),18,white);Back();break;
+        case Page.Gear: GearPage();break;
+        case Page.Reward: RewardPage();break;
         case Page.Credits: Credits();break;
         case Page.Profile:
             Header(T("Guest   /   Local stats","Гость   /   Статистика"));
@@ -253,7 +244,8 @@ if(mission!=null)MissionResult();else SoloResult();break;
         if(Btn(new Rect(50,378,330,56),T("Play again","Играть заново"),true)){ClearUnits();Calibrate(solo.campaign);}
         if(Btn(new Rect(395,378,250,56),T("Main menu","Главное меню")))ExitGame();
     }
-    string Handling(Emitter gun)=>gun.mode==FireMode.Auto?T("Automatic: hold to fire","Автоматический огонь: удерживай"):
+    string Handling(Emitter gun)=>gun.mode==FireMode.Swing?T("Let the fly come within an arm and strike","Подпусти муху на расстояние руки и бей"):
+        gun.mode==FireMode.Auto?T("Automatic: hold to fire","Автоматический огонь: удерживай"):
         gun.mode==FireMode.Burst?T("Burst: three rounds per tap","Серия: три выстрела по нажатию"):
         gun.mode==FireMode.Hold?T("Precise: hold for 0.7 s, then release","Точный выстрел: удержи 0,7 с и отпусти"):
         T("Single: one shot per tap","Одиночный: выстрел по нажатию");
@@ -304,6 +296,7 @@ if(mission!=null)MissionResult();else SoloResult();break;
         if(Row(4,T("3D model authors","Авторы 3D-моделей")))page=Page.Credits;
         SoundSettings.Set(Bus.Master,Slide(T("Sound","Звук"),SoundSettings.Get(Bus.Master),0));
         fx=Slide(T("Flashes and blood","Вспышки и кровь"),fx,1);
+        if(Btn(new Rect(456,327,456,50),Calm?T("Less motion:  on","Меньше движения:  вкл."):T("Less motion:  off","Меньше движения:  выкл.")))Calm=!Calm;
         if(Btn(new Rect(456,267,456,50),T("Sound and haptics","Звук и вибрация"))){Save();page=Page.Sound;}
         if(Btn(new Rect(456,398,192,49),T("Camera","Камера"))){Save();page=Page.Permissions;}
         if(Btn(new Rect(745,398,167,49),T("Save","Сохранить"),true)){Save();page=Page.Home;}
@@ -375,12 +368,13 @@ if(mission!=null)MissionResult();else SoloResult();break;
         // Bites redden the edges of the screen; weak health makes them pulse.
         float red=hitAt>Time.time?Mathf.Clamp01((hitAt-Time.time)/.35f)*.85f:0;
         if(hp>0&&hp*100<=(duel?snap.maxHp:config.balance.health)*config.balance.lowHealth)red=Mathf.Max(red,.30f+.16f*Mathf.Sin(Time.time*5));
+        Drops();
         if(red>0)Pic(new Rect(-origin.x/scale,-origin.y/scale,Screen.width/scale,Screen.height/scale),glow,new Color(.80f,.07f,.04f,red*(.55f+.45f*Effects)));
         if(!duel)foreach(var pair in actors){
             var u=pair.Key;if(u.stage==Stage.Spawn||u.hp>=u.full&&u.stage!=Stage.Warn&&u.stage!=Stage.Attack)continue;
             Vector3 p=view.WorldToScreenPoint(pair.Value.transform.position);
             if(p.z<=0)continue;
-            var v=Virtual(p);float top=v.y-60*(float)u.size*5.5f/Mathf.Max(3,p.z)-10;
+            var v=Virtual(p);float top=Mathf.Max(96,v.y-240*view.projectionMatrix.m11*(float)u.size*.5f/Mathf.Max(.3f,p.z)-12);
             if(u.hp<u.full)Gauge(new Rect(v.x-24,top,48,5),(float)u.hp/u.full,orange);
             if(u.stage==Stage.Warn||u.stage==Stage.Attack)Shade(new Rect(v.x-20,top-34,40,32),"!",28,orange,true);
         }
@@ -391,16 +385,18 @@ if(mission!=null)MissionResult();else SoloResult();break;
         bool hit=Time.time<flashAt;float wide=hit?31:27;
         Pic(new Rect(c.x-wide,c.y-wide,wide*2,wide*2),cross,hit?orange:white);
         if(duel)DuelOverlay();else {Points();Arrows();if(mission!=null)MissionHud();else LevelBanner();}
+        if(blind&&!duel)Blind();
         if(chargeAt>=0)Gauge(new Rect(c.x-50,c.y+38,100,7),(Time.time-chargeAt)/.65f,cyan);
         var gun=config.weapons[weapon];
         bool empty=ammo<=0&&!Reloading;
-        if(Reloading){Shade(new Rect(c.x-150,c.y+46,300,24),T("Reloading","Перезарядка"),16,white);Gauge(new Rect(c.x-50,c.y+72,100,6),ReloadPart,cyan);}
+        if(Melee){}
+        else if(Reloading){Shade(new Rect(c.x-150,c.y+46,300,24),T("Reloading","Перезарядка"),16,white);Gauge(new Rect(c.x-50,c.y+72,100,6),ReloadPart,cyan);}
         else if(empty)Shade(new Rect(c.x-190,c.y+46,380,26),T("Empty: press reload","Магазин пуст: перезаряди"),dryAt>Time.time?19:16,orange);
         Round(pads.fire,fireArt,held,fireOn);
         if(gun.mode==FireMode.Hold)Shade(new Rect(pads.fire.CX-50,pads.fire.CY+pads.fire.h*.27f,100,20),T("HOLD","УДЕРЖИ"),12,white);
-        Round(pads.aim,aimArt,aim);
-        Round(pads.reload,reloadArt,Reloading||empty&&Mathf.Repeat(Time.time,.7f)<.4f);
-        if(!duel){
+        if(!Melee)Round(pads.aim,aimArt,aim);
+        if(!Melee)Round(pads.reload,reloadArt,Reloading||empty&&Mathf.Repeat(Time.time,.7f)<.4f);
+        if(!duel&&!feed.Spatial){
             Round(pads.stick,stickArt);
             float r=pads.stick.w*.5f,k=r*.52f;
             Pic(new Rect(pads.stick.CX+stick.x*r*.42f-k,pads.stick.CY+stick.y*r*.42f-k,k*2,k*2),knob,new Color(1,1,1,opacity));
@@ -409,7 +405,7 @@ if(mission!=null)MissionResult();else SoloResult();break;
         // Editor and desktop checks use the mouse for the same pads.
         if(Application.isMobilePlatform||Input.touchCount>0)return;
         if(Tap(pads.pause)){Pause();return;}
-        if(Tap(pads.aim))aim=!aim;
+        if(Tap(pads.aim)&&!Melee)aim=!aim;
         if(Tap(pads.swap))Next();
         if(Tap(pads.reload))Recharge();
     }
@@ -417,10 +413,11 @@ if(mission!=null)MissionResult();else SoloResult();break;
     void Magazine(Emitter gun){
         var r=BoundsOf(pads.swap);bool few=ammo*4<=gun.magazine;
         Nine(r,plate,opacity);
+        for(int i=0;i<3;i++)Box(new Rect(r.x+r.width-13,r.y+12+i*6,3,3),cyan,.8f);
+        if(Melee){Label(new Rect(r.x+14,r.y,170,r.height),Called(weapon),15,white);return;}
         Label(new Rect(r.x+14,r.y,96,r.height),gun.title,15,white);
         Title(new Rect(r.x+104,r.y,44,r.height),Say(ammo),23,few?orange:cyan);
         Label(new Rect(r.x+146,r.y+2,46,r.height),Of(gun.magazine),14,white);
-        for(int i=0;i<3;i++)Box(new Rect(r.x+r.width-13,r.y+12+i*6,3,3),cyan,.8f);
     }
     bool Tap(TouchLayout.Pad pad)=>GUI.Button(BoundsOf(pad),GUIContent.none,GUIStyle.none);
 }

@@ -3,7 +3,7 @@ using UnityEngine;
 // The background without a camera. With a camera the real picture is behind the weapon and the hall is switched off.
 public sealed class Hall : MonoBehaviour
 {
-    public static readonly Vector3 Size=new Vector3(17,6.2f,34);
+    public static readonly Vector3 Size=new Vector3(6.4f,3,6.4f);
     Material paint;
     MeshRenderer view;
     Mesh box;
@@ -42,7 +42,7 @@ public sealed class Hall : MonoBehaviour
         view.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         view.receiveShadows=false;
         transform.localScale=Size;
-        transform.localPosition=new Vector3(0,Size.y*.5f-1.65f,8);      // the eye is 1.65 m above the floor
+        transform.localPosition=new Vector3(0,Size.y*.5f-1.65f,0);      // the eye is 1.65 m above the floor; the same room as Surface.Plain
     }
     public void Show(bool on,float bright)
     {

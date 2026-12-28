@@ -1,5 +1,5 @@
 // Original pictures of the HUD: dark glass, gold rings, leaf sprigs, dew and soap bubbles. Own drawing, no pictures of other games.
-// node draw.cjs OUT_DIR   (needs Chrome or Edge; each picture is rendered with a transparent background)
+// node draw.cjs OUT_DIR [NAME ...]   (needs Chrome or Edge; each picture is rendered with a transparent background)
 const fs=require('fs'),os=require('os'),path=require('path'),cp=require('child_process'),url=require('url');
 const out=path.resolve(process.argv[2]||'../../client/Assets/Resources/Hud');
 const browser=['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(fs.existsSync);
@@ -26,6 +26,23 @@ const icon='fill="none" stroke="#f3e6bd" stroke-width="3.4" stroke-linecap="roun
 const box=(w,h,s)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${s}">`;
 const small=i=>`<g>${ring(44,2.6)}${i}</g>`;
 const slab=(x,y,w,h,r)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="url(#slab)" stroke="#1a1408" stroke-opacity=".6" stroke-width="4"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="none" stroke="url(#gold)" stroke-width="2.1"/><rect x="${x+4}" y="${y+4}" width="${w-8}" height="${h-8}" rx="${r-4}" fill="none" stroke="url(#thin)" stroke-width=".7" stroke-opacity=".75"/>`;
+// Eight wet drops on a glass, 4 x 2 cells: thin in the middle, thick at the edge, with a glint; some run down.
+function blood(){
+  let seed=11;const any=(a,b)=>{seed=(seed*16807)%2147483647;return a+(b-a)*seed/2147483647;};
+  let out=`<defs><filter id="wet" x="0" y="0" width="1024" height="512" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency=".022" numOctaves="3" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="17" xChannelSelector="R" yChannelSelector="G" result="d"/>
+<feGaussianBlur in="d" stdDeviation="5" result="b"/><feColorMatrix in="b" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10" result="shape"/>
+<feGaussianBlur in="shape" stdDeviation="7" result="h"/><feColorMatrix in="h" values="0 0 0 0 .30  0 0 0 0 .012  0 0 0 0 .014  0 0 0 -1.5 1.72" result="rim"/><feComposite in="rim" in2="shape" operator="in" result="edge"/>
+<feSpecularLighting in="h" surfaceScale="9" specularConstant="1.0" specularExponent="34" lighting-color="#ffe9e2" result="sp"><feDistantLight azimuth="235" elevation="52"/></feSpecularLighting><feComposite in="sp" in2="shape" operator="in" result="glint"/>
+<feFlood flood-color="#8a0d0e" flood-opacity=".80"/><feComposite in2="shape" operator="in" result="body"/><feMerge><feMergeNode in="body"/><feMergeNode in="edge"/><feMergeNode in="glint"/></feMerge></filter></defs><g filter="url(#wet)" fill="#fff">`;
+  for(let c=0;c<8;c++){
+    const x=c%4*256+128,y=(c>>2)*256+(c%3==1?92:122),r=any(38,56);out+=`<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r*any(.86,1.1)}"/>`;
+    for(let i=0;i<5;i++){const a=any(0,6.283),d=r*any(.75,1.05),q=r*any(.22,.46);out+=`<circle cx="${x+d*Math.cos(a)}" cy="${y+d*Math.sin(a)}" r="${q}"/>`;}
+    for(let i=0;i<7;i++){const a=any(0,6.283),d=Math.min(96,r*any(1.35,2)),q=any(3.5,9);out+=`<circle cx="${x+d*Math.cos(a)}" cy="${y+Math.min(d,82)*Math.sin(a)}" r="${q}"/>`;}
+    if(c%3==1){const dx=any(-14,14),l=any(70,96);out+=`<path d="M ${x+dx-9} ${y+r*.6} L ${x+dx-4} ${y+r*.6+l*.7} L ${x+dx+4} ${y+r*.6+l*.7} L ${x+dx+9} ${y+r*.6} Z"/><circle cx="${x+dx}" cy="${y+r*.6+l*.75}" r="9.5"/>`;}
+  }
+  return out+'</g>';
+}
 const list={
  // the circle of a round button always has the radius 44..46 in a field of 116: see TouchLayout.Art
  Fire:[512,512,'-58 -58 116 116',ring(46,2.5)+dew(-2,-9,21)+dew(-20,16,10.5)+dew(-3,27,6)+sprig],
@@ -43,10 +60,17 @@ const list={
  PlateHot:[192,192,'0 0 96 96',`<rect x="4" y="4" width="88" height="88" rx="16" fill="url(#gold)" fill-opacity=".96" stroke="#fff0c0" stroke-width="2"/><rect x="6" y="6" width="84" height="84" rx="14" fill="#f1d58c" fill-opacity=".45"/>`],
  Bar:[512,48,'0 0 256 24',`<defs><linearGradient id="b" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#e2e2e2"/><stop offset="1" stop-color="#8f8f8f"/></linearGradient></defs><rect width="256" height="24" rx="12" fill="url(#b)"/>`],
  Cross:[256,256,'-32 -32 64 64',`<g fill="none" stroke-linecap="round"><g stroke="#1a1408" stroke-opacity=".5" stroke-width="3.4"><path d="M 0 -27 V -13 M 0 27 V 13 M -27 0 H -13 M 27 0 H 13"/><circle r="17" stroke-dasharray="19.7 7" stroke-dashoffset="-3.5"/></g><g stroke="#fff" stroke-width="1.7"><path d="M 0 -27 V -13 M 0 27 V 13 M -27 0 H -13 M 27 0 H 13"/><circle r="17" stroke-dasharray="19.7 7" stroke-dashoffset="-3.5"/></g></g><circle r="2.6" fill="#1a1408" fill-opacity=".5"/><circle r="1.7" fill="#fff"/>`],
- Glow:[512,256,'0 0 256 128',`<defs><radialGradient id="g" cx=".5" cy=".5" r=".72"><stop offset=".48" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></radialGradient></defs><rect width="256" height="128" fill="url(#g)"/>`]};      // the edges of the screen after a bite
+ Glow:[512,256,'0 0 256 128',`<defs><radialGradient id="g" cx=".5" cy=".5" r=".72"><stop offset=".48" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></radialGradient></defs><rect width="256" height="128" fill="url(#g)"/>`],
+ // the lock of a closed weapon: the bow is a separate picture, it jumps up when the lock opens
+ Shackle:[256,256,'-58 -58 116 116',`<g fill="none" stroke-linecap="butt"><path d="M -17 8 V -22 A 17 17 0 0 1 17 -22 V 8" stroke="#1a1408" stroke-opacity=".65" stroke-width="12.5"/><path d="M -17 8 V -22 A 17 17 0 0 1 17 -22 V 8" stroke="#8f9498" stroke-width="9.6"/><path d="M -19 8 V -22 A 19 19 0 0 1 12 -37" stroke="#f3f6f8" stroke-opacity=".85" stroke-width="2.2"/></g>`],
+ Lock:[256,256,'-58 -58 116 116',`<rect x="-32" y="-8" width="64" height="50" rx="9" fill="#1a1408" fill-opacity=".6"/><rect x="-30" y="-6" width="60" height="46" rx="7.5" fill="url(#gold)"/><rect x="-26" y="-2" width="52" height="38" rx="5" fill="none" stroke="#fff2c6" stroke-opacity=".55" stroke-width="1.2"/><circle cy="12" r="6.6" fill="#20170a"/><path d="M -3 14 L -5 28 H 5 L 3 14 Z" fill="#20170a"/><path d="M -24 1 H 18" stroke="#fff" stroke-opacity=".45" stroke-width="2.4" stroke-linecap="round"/>`],
+ Spot:[512,512,'0 0 256 256',`<defs><radialGradient id="s"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#fff" stop-opacity=".62"/><stop offset=".7" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="256" height="256" fill="url(#s)"/>`],
+ Drops:[1024,512,'0 0 1024 512',blood()]};      // the edges of the screen after a bite
 fs.mkdirSync(out,{recursive:true});
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'hud-'));
+const only=process.argv.slice(3);
 for(const [name,[w,h,v,body]] of Object.entries(list)){
+  if(only.length&&!only.includes(name))continue;
   const page=path.join(tmp,name+'.html');
   fs.writeFileSync(page,`<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block}</style>${box(w,h,v)}${defs}${body}</svg>`);
   const r=cp.spawnSync(browser,['--headless=new','--disable-gpu','--hide-scrollbars','--force-device-scale-factor=1','--default-background-color=00000000','--user-data-dir='+path.join(tmp,'profile'),`--window-size=${w},${h}`,'--screenshot='+path.join(out,name+'.png'),url.pathToFileURL(page).href],{encoding:'utf8'});

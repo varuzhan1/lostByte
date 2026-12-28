@@ -8,10 +8,24 @@ public class Medal { public string id; public int stars,best,plays; }
 // What the player has reached in the story. Stays on the device.
 [Serializable]
 public class Progress {
-    public const int Version=1;
+    public const int Version=2;      // 1: missions and experience; 2: the chosen weapon. An older file is read as it is.
     public int version;
     public int xp;
     public List<Medal> medals=new List<Medal>();
+    public string gun;       // the chosen weapon, LK-W00..10
+    // A weapon belongs to the player when its mission has been won. It is never written separately, so it cannot be lost, given twice or forged by an old choice.
+    public bool Has(Story story,int weapon){
+        if(weapon==Story.Gun(story.first))return true;
+        int i=story.Source(weapon);return i>=0&&Stars(story.quests[i].id)>0;
+    }
+    public int Arsenal(Story story,int weapons){int n=0;for(int i=0;i<weapons;i++)if(Has(story,i))n++;return n;}
+    // The next weapon of the player after this one, in the order of the numbers.
+    public int After(Story story,int weapon,int weapons){
+        for(int i=1;i<weapons;i++)if(Has(story,(weapon+i)%weapons))return (weapon+i)%weapons;
+        return weapon;
+    }
+    // The saved choice, or the first weapon when it is still closed.
+    public int Chosen(Story story){int w=Story.Gun(gun);return w>=0&&Has(story,w)?w:Story.Gun(story.first);}
     public Medal Of(string id){
         foreach(Medal m in medals)if(m.id==id)return m;
         return null;
@@ -40,7 +54,7 @@ public class Progress {
     // A broken file is replaced by the copy of the previous save, never by an error.
     public static Progress Load(string path,Func<string,Progress> read){
         foreach(string file in new[]{path,path+".bak"}){
-            try{if(File.Exists(file)){Progress p=read(File.ReadAllText(file));if(p!=null&&p.Sound)return p;}}catch(Exception){}
+            try{if(File.Exists(file)){Progress p=read(File.ReadAllText(file));if(p!=null&&p.Sound){p.version=Version;return p;}}}catch(Exception){}
         }
         return new Progress{version=Version};
     }

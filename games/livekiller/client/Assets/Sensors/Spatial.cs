@@ -14,8 +14,11 @@ public sealed partial class Feed {
     public bool AllowSpatial=true;
     public bool Spatial {get;private set;}
     public bool Tracking {get;private set;}
-    public Quaternion Attitude {get;private set;}=Quaternion.identity;
-    public Vector3 Moved {get;private set;}      // steps of the player from the place where the view was centred, metres
+    // Why the phone does not know its place: 1 it starts or finds the room again, 2 too fast, 3 nothing to hold on to, 4 dark.
+    public int Trouble {get;private set;}
+    float trackedAt=-99;
+    // A short loss is not shown: the picture of the last moment is still right. A fast turn of the head is not a loss at once.
+    public bool Lost=>Spatial&&!Tracking&&Time.realtimeSinceStartup-trackedAt>(Trouble==2?1.2f:.35f);
 #if UNITY_IOS && !UNITY_EDITOR
     [DllImport("__Internal")] static extern void LKSettings();
     [DllImport("__Internal")] static extern int LKThermal();
@@ -23,24 +26,27 @@ public sealed partial class Feed {
     public void OpenSettings()=>LKSettings();
     GameObject space,sessionObject;
     ARSession session;
+    XROrigin origin;
     ARCameraManager capture;
     ARCameraBackground backdrop;
     ARPlaneManager planes;
     ARAnchorManager anchors;
     ARAnchor centerAnchor;
     bool anchoring,haveBase;
-    Quaternion basis;
-    Vector3 start;
+    Pose start;      // where the game began, in the coordinates of ARKit: only the direction, never the tilt, so the floor stays level
     InputAction rotation;
     InputAction position;
     int run,centerId;
     public XRCameraIntrinsics Intrinsics {get;private set;}
     public bool HasIntrinsics {get;private set;}
+    // The place and the direction of the player become the middle of the game. Called only for a new game or by the button of the player.
     public void Recenter(){
-        centerId++;haveBase=false;Attitude=Quaternion.identity;Moved=Vector3.zero;
+        centerId++;haveBase=false;
         if(centerAnchor&&anchors)anchors.TryRemoveAnchor(centerAnchor);
         centerAnchor=null;
     }
+    // The room could not be recognised after a pause: start with a new map.
+    public void Relearn(){if(Spatial&&session&&!Tracking)session.Reset();Recenter();}
     IEnumerator OpenSpatial(){
         int id=++run;
         var manager=XRGeneralSettings.Instance?.Manager;
@@ -56,7 +62,7 @@ public sealed partial class Feed {
                 var offset=new GameObject("Arena offset");
                 offset.transform.SetParent(space.transform,false);
                 transform.SetParent(offset.transform,false);
-                var origin=space.AddComponent<XROrigin>();
+                origin=space.AddComponent<XROrigin>();origin.CameraYOffset=0;
                 origin.Camera=eye;
                 origin.CameraFloorOffsetObject=offset;
                 origin.RequestedTrackingOriginMode=XROrigin.TrackingOriginMode.NotSpecified;
@@ -77,11 +83,11 @@ public sealed partial class Feed {
             capture.frameReceived+=OnFrame;
             sessionObject.SetActive(true);
             capture.enabled=true;backdrop.enabled=true;
-            planes.enabled=true;anchors.enabled=true;searchUntil=Time.realtimeSinceStartup+45;
+            planes.enabled=true;anchors.enabled=true;searchUntil=Time.realtimeSinceStartup+90;
             rotation=new InputAction("View",InputActionType.Value,"<HandheldARInputDevice>/deviceRotation");
             position=new InputAction("Position",InputActionType.Value,"<HandheldARInputDevice>/devicePosition");
-            rotation.Enable();position.Enable();haveBase=false;
-            Spatial=true;
+            rotation.Enable();position.Enable();trackedAt=Time.realtimeSinceStartup;
+            Spatial=true;Application.onBeforeRender-=Late;Application.onBeforeRender+=Late;
         }catch(System.Exception){CloseSpatial();}
         float timeout=Time.realtimeSinceStartup+5;
         while(id==run&&Spatial&&!Live&&Time.realtimeSinceStartup<timeout)yield return null;
@@ -94,40 +100,60 @@ public sealed partial class Feed {
             Light=Mathf.Lerp(Light,Mathf.Clamp01(frame.lightEstimation.averageBrightness.Value),.18f);
         if(!HasIntrinsics&&capture.TryGetIntrinsics(out var lens)){Intrinsics=lens;HasIntrinsics=true;}
         Tracking=rotation!=null&&ARSession.state==ARSessionState.SessionTracking;
-        if(!Tracking){haveBase=false;return;}
-        Quaternion q=rotation.ReadValue<Quaternion>();
-        if(Quaternion.Dot(q,q)<.5f){Tracking=false;return;}
-        Vector3 at=position==null?Vector3.zero:position.ReadValue<Vector3>();
-        if(!haveBase){basis=Quaternion.Inverse(q);start=at;haveBase=true;}
-        Pose home=Home;
-        Attitude=Quaternion.Inverse(home.rotation)*q;
-        Moved=Vector3.ClampMagnitude(Quaternion.Inverse(home.rotation)*(at-home.position),1.5f);
-        if(position!=null&&!anchoring&&!centerAnchor&&Time.frameCount%30==0)Pin(run,centerId,start,Quaternion.Inverse(basis));
+        if(Tracking)trackedAt=Time.realtimeSinceStartup;
+        var why=ARSession.notTrackingReason;
+        Trouble=Tracking?0:why==NotTrackingReason.ExcessiveMotion?2:why==NotTrackingReason.InsufficientFeatures?3:why==NotTrackingReason.InsufficientLight?4:1;
+        if(!Tracking||!Read(out var now))return;
+        if(!haveBase){
+            Vector3 ahead=now.rotation*Vector3.forward;
+            if(Mathf.Abs(ahead.y)>.9f)ahead=now.rotation*Vector3.up*(ahead.y<0?1:-1);      // the phone looks at the floor or at the ceiling
+            ahead.y=0;start=new Pose(now.position,Quaternion.LookRotation(ahead.normalized,Vector3.up));haveBase=true;
+        }
+        if(!anchoring&&!centerAnchor&&Time.frameCount%30==0)Pin(run,centerId,start);
         // The search is stopped when the room is known: it costs battery and heat.
-        if(planes.enabled&&(planes.trackables.count>=10||Time.realtimeSinceStartup>searchUntil||Thermal>=2))planes.enabled=false;
+        if(planes.enabled&&(planes.trackables.count>=24||Time.realtimeSinceStartup>searchUntil||Thermal>=2))planes.enabled=false;
     }
     float searchUntil;
-    Pose Home=>centerAnchor&&centerAnchor.trackingState==TrackingState.Tracking?new Pose(centerAnchor.transform.position,centerAnchor.transform.rotation):new Pose(start,Quaternion.Inverse(basis));
+    bool Read(out Pose pose){
+        pose=new Pose(Vector3.zero,Quaternion.identity);
+        if(rotation==null||position==null)return false;
+        var q=rotation.ReadValue<Quaternion>();if(Quaternion.Dot(q,q)<.5f)return false;
+        pose=new Pose(position.ReadValue<Vector3>(),q);return true;
+    }
+    // The anchor is a child of the origin, so its local pose is its place on the map of ARKit. The map gets better during the game:
+    // the anchor moves with it and holds the flies where they are in the room.
+    Pose Home=>centerAnchor&&centerAnchor.trackingState==TrackingState.Tracking?new Pose(centerAnchor.transform.localPosition,centerAnchor.transform.localRotation):start;
+    // The world of the game is the room: the origin of ARKit is moved once, then only the camera moves, exactly as the phone does.
+    // No smoothing, no limits, nothing is added to the pose.
+    public bool Drive(){
+        if(!Spatial||!haveBase||!space||!Read(out var now))return false;
+        Pose home=Home;var back=Quaternion.Inverse(Quaternion.Euler(0,home.rotation.eulerAngles.y,0));
+        space.transform.SetPositionAndRotation(back*-home.position,back);
+        transform.localPosition=now.position;transform.localRotation=now.rotation;
+        return true;
+    }
+    void Late(){if(driven)Drive();}
+    public bool driven;      // the game shows the room now
     public int Surfaces=>Spatial&&planes?planes.trackables.count:0;
     // Real planes in the frame of the game. Null while the phone does not know its own place.
     public System.Collections.Generic.List<Rift.Surface> Room(){
         if(!Spatial||!Tracking||!haveBase||!planes)return null;
-        Pose home=Home;var back=Quaternion.Inverse(home.rotation);
         float floor=float.MaxValue;
-        foreach(var p in planes.trackables)if(p.alignment==PlaneAlignment.HorizontalUp)floor=Mathf.Min(floor,p.center.y);
+        foreach(var p in planes.trackables)if(p.alignment==PlaneAlignment.HorizontalUp)floor=Mathf.Min(floor,p.transform.position.y);
         var list=new System.Collections.Generic.List<Rift.Surface>();
         foreach(var p in planes.trackables){
             if(p.subsumedBy||p.extents.x<.15f||p.extents.y<.15f)continue;
-            var kind=p.alignment==PlaneAlignment.HorizontalUp?p.center.y<floor+.25f?Rift.Place.Floor:Rift.Place.Table:p.alignment==PlaneAlignment.HorizontalDown?Rift.Place.Ceiling:Rift.Place.Wall;
-            Vector3 c=back*(p.center-home.position),a=back*(p.transform.right*p.extents.x),b=back*(p.transform.forward*p.extents.y);
+            Vector3 c=p.transform.TransformPoint(new Vector3(p.centerInPlaneSpace.x,0,p.centerInPlaneSpace.y)),a=p.transform.right*p.extents.x,b=p.transform.forward*p.extents.y;
+            var kind=p.alignment==PlaneAlignment.HorizontalUp?c.y<floor+.25f?Rift.Place.Floor:Rift.Place.Table:p.alignment==PlaneAlignment.HorizontalDown?Rift.Place.Ceiling:Rift.Place.Wall;
             list.Add(new Rift.Surface(kind,new double[]{c.x,c.y,c.z},new double[]{a.x,a.y,a.z},new double[]{b.x,b.y,b.z}));
         }
         return list;
     }
-    async void Pin(int id,int center,Vector3 p,Quaternion q){
+    async void Pin(int id,int center,Pose at){
         anchoring=true;
         try{
-            var result=await anchors.TryAddAnchorAsync(new Pose(p,q));
+            // AR Foundation takes the pose in the world of the game and turns it back by the origin.
+            var o=origin.TrackablesParent;var result=await anchors.TryAddAnchorAsync(new Pose(o.TransformPoint(at.position),o.rotation*at.rotation));
             if(!this||!anchors||!result.status.IsSuccess())return;
             if(id==run&&center==centerId&&Spatial)centerAnchor=result.value;
             else if(result.value)anchors.TryRemoveAnchor(result.value);
@@ -135,24 +161,30 @@ public sealed partial class Feed {
         finally{anchoring=false;}
     }
     void CloseSpatial(){
-        run++;
+        run++;Application.onBeforeRender-=Late;
         Spatial=Tracking=HasIntrinsics=false;
         if(!capture)return;
         rotation?.Dispose();position?.Dispose();rotation=position=null;
         capture.frameReceived-=OnFrame;
-        Recenter();
         if(planes)planes.enabled=false;
         if(anchors)anchors.enabled=false;
         if(backdrop)backdrop.enabled=false;
         capture.enabled=false;
         if(sessionObject)sessionObject.SetActive(false);
+        // The place in the room is kept for a return to the same game.
+        if(space){space.transform.SetPositionAndRotation(Vector3.zero,Quaternion.identity);transform.localPosition=Vector3.zero;transform.localRotation=Quaternion.identity;}
         eye.ResetProjectionMatrix();eye.fieldOfView=60;eye.clearFlags=CameraClearFlags.SolidColor;
     }
 #else
     public int Thermal=>0;
     public int Surfaces=>0;
-    public System.Collections.Generic.List<Rift.Surface> Room()=>null;
+    // Without a phone the tests move the camera and give the walls themselves.
+    public System.Collections.Generic.List<Rift.Surface> stand;
+    public System.Collections.Generic.List<Rift.Surface> Room()=>stand;
     public void Recenter(){}
+    public void Relearn(){}
+    public bool driven;
+    public bool Drive()=>Spatial;
     void CloseSpatial(){}
     public void OpenSettings(){
 #if UNITY_ANDROID && !UNITY_EDITOR

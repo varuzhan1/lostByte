@@ -30,8 +30,8 @@ public partial class Arena {
     void AuditionPage(){
         Header(T("Audio preview","Прослушивание"));
         for(int i=0;i<config.weapons.Length;i++)
-            if(Btn(new Rect(50+i%2*142,136+i/2*42,136,37),config.weapons[i].title,i==tried)){if(i!=tried)compared=tried;tried=i;sound.Prepare(i);}
-        Label(new Rect(50,350,290,24),(sound.Recorded(tried)?T("Recorded shots","Записанные выстрелы"):T("Loading…","Загрузка…"))+"    "+sound.Voices+"/"+AudioSourcePool.Size,14,cyan);
+            if(Btn(new Rect(50+i%2*142,136+i/2*36,136,32),Called(i),i==tried)){if(i!=tried)compared=tried;tried=i;sound.Prepare(i);}
+        Label(new Rect(50,350,290,24),(tried==Rift.Emitter.Swatter?T("Made by the game","Создано игрой"):sound.Recorded(tried)?T("Recorded shots","Записанные выстрелы"):T("Loading…","Загрузка…"))+"    "+sound.Voices+"/"+AudioSourcePool.Size,14,cyan);
         const float a=350,w=135,h=37;
         for(int k=0;k<3;k++)if(Btn(new Rect(a+k*142,136,w,h),T("Shot ","Выстрел ")+(k+1)))sound.Take(tried,k);
         if(Btn(new Rect(a+3*142,136,w,h),T("Series","Серия"))){burst=6;burstAt=0;}
@@ -39,7 +39,7 @@ public partial class Arena {
         for(int k=0;k<cues.Length;k++)if(Btn(new Rect(a+k%4*142,178+k/4*42,w,h),CueName(cues[k]))){if(cues[k]==Cue.Reload)sound.player.Reload(tried);else sound.player.Play(tried,cues[k]);}
         if(Btn(new Rect(a,308,277,h),T("Room:  ","Помещение:  ")+Room))NextRoom();
         if(Btn(new Rect(a+284,308,277,h),T("Rival walks around","Соперник вокруг тебя"),orbit>=0))orbit=orbit>=0?-1:0;
-        if(compared>=0&&Btn(new Rect(a,350,561,h),T("Compare:  ","Сравнить:  ")+config.weapons[compared].title+"  /  "+config.weapons[tried].title)){sound.Take(compared,0);compareAt=Time.unscaledTime+1.5f;}
+        if(compared>=0&&Btn(new Rect(a,350,561,h),T("Compare:  ","Сравнить:  ")+Called(compared)+"  /  "+Called(tried))){sound.Take(compared,0);compareAt=Time.unscaledTime+1.5f;}
         if(Btn(new Rect(745,406,167,42),T("BACK","НАЗАД"))){orbit=-1;burst=0;page=Page.Profile;}
     }
     string CueName(Cue c)=>c==Cue.Reload?T("Reload","Перезарядка"):c==Cue.Complete?T("Loaded","Готово"):c==Cue.Empty?T("Empty","Пусто"):c==Cue.Equip?T("Equip","Достать"):c==Cue.Unequip?T("Unequip","Убрать"):c==Cue.Switch?T("Switch","Смена"):c==Cue.Inspect?T("Inspect","Осмотр"):c==Cue.Mechanical?T("Action","Механизм"):T("Material","Материал");

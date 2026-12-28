@@ -5,9 +5,25 @@ using UnityEngine;
 public class WeaponImport : AssetPostprocessor
 {
     bool Ours => assetPath.Contains("/Resources/Weapons/");
-    public override uint GetVersion() => 5;
+    bool Insect => assetPath.Contains("/Resources/Insects/");
+    public override uint GetVersion() => 6;
+    // Flies: only a skeleton, Art/Fly.cs moves it.
     void OnPreprocessModel()
     {
+        if(Insect)
+        {
+            var f=(ModelImporter)assetImporter;
+            f.bakeAxisConversion=true;
+            f.materialImportMode=ModelImporterMaterialImportMode.None;
+            f.importLights=f.importCameras=f.importBlendShapes=f.importVisibility=f.importAnimation=false;
+            f.animationType=ModelImporterAnimationType.None;
+            f.importNormals=ModelImporterNormals.Import;
+            f.importTangents=ModelImporterTangents.CalculateMikk;
+            f.meshCompression=ModelImporterMeshCompression.Off;
+            f.optimizeGameObjects=false;
+            f.isReadable=false;
+            return;
+        }
         if(!Ours) return;
         var m=(ModelImporter)assetImporter;
         m.bakeAxisConversion=true;
@@ -64,7 +80,15 @@ public class WeaponImport : AssetPostprocessor
     void OnPreprocessTexture()
     {
         if(assetPath.Contains("/Resources/Hud/")) { Hud(); return; }
-        if(!Ours) return;
+        if(Insect&&System.IO.Path.GetFileName(assetPath).StartsWith("Wing"))
+        {
+            var w=(TextureImporter)assetImporter;
+            w.sRGBTexture=true; w.alphaSource=TextureImporterAlphaSource.FromInput; w.alphaIsTransparency=true; w.mipmapEnabled=true; w.anisoLevel=4;
+            w.wrapMode=TextureWrapMode.Clamp;
+            w.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name="iPhone",overridden=true,maxTextureSize=1024,format=TextureImporterFormat.ASTC_5x5 });
+            return;
+        }
+        if(!Ours&&!Insect) return;
         var t=(TextureImporter)assetImporter;
         bool normal=assetPath.EndsWith("_Normal.png"), mask=assetPath.EndsWith("_Mask.png");
         t.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
@@ -75,7 +99,7 @@ public class WeaponImport : AssetPostprocessor
         t.anisoLevel=4;
         t.maxTextureSize=2048;
         t.SetPlatformTextureSettings(new TextureImporterPlatformSettings {
-            name="iPhone",overridden=true,maxTextureSize=mask?1024:2048,
+            name="iPhone",overridden=true,maxTextureSize=Insect?1024:mask?1024:2048,
             format=normal?TextureImporterFormat.ASTC_5x5:TextureImporterFormat.ASTC_6x6 });
     }
 }

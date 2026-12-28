@@ -1,68 +1,138 @@
+using System;
 using UnityEngine;
 using System.Collections.Generic;
 
-// Moves one fly: beating wings and a restless body while it lives, a tumbling fall after the last hit.
+// Moves the skeleton of one fly. Everything follows from what the fly really does: the body leans into the acceleration, the belly hangs
+// behind, the legs are folded in flight and stand on a surface, the wings are a blur in the air and lie on the back at rest.
 public sealed class Fly : MonoBehaviour
 {
-    public Transform body, left, right, plateL, plateR;
-    public bool sitting, open;
-    float spread;
+    // A joint and its three axes of the model (right, up, forward) in the space of its parent, so the import of the file does not matter.
+    struct Joint
+    {
+        Transform bone; Quaternion rest; Vector3 x, y, z;
+        public Joint(Transform t, Transform model)
+        {
+            bone=t; rest=t?t.localRotation:Quaternion.identity; x=y=z=Vector3.zero;
+            if(!t) return;
+            var back=Quaternion.Inverse(t.parent.rotation)*model.rotation;
+            x=back*Vector3.right; y=back*Vector3.up; z=back*Vector3.forward;
+        }
+        public void Turn(float a,float b,float c)
+        {
+            if(bone) bone.localRotation=Quaternion.AngleAxis(b,y)*Quaternion.AngleAxis(a,x)*Quaternion.AngleAxis(c,z)*rest;
+        }
+    }
+    public Transform body;
+    public GameObject blur, still;      // the fan of a beating wing; the wing that is seen at rest
+    public bool sitting, open, angry;
+    public Vector3 speed;               // metres in a second, given by the game
     public int kind;
-    const float Life=.85f;
+    const float Life=1.5f, Fade=.35f;
+    Joint head, belly, tail, left, right, plateL, plateR;
+    readonly Joint[] hips=new Joint[6], knees=new Joint[6], feet=new Joint[6];
     Stack<GameObject> home;
-    Vector3 speed;
-    float clock, fall=-1;
+    Vector3 fell, last, push, spin;
+    float clock, fall=-1, settle, spread, hit, floor;
     public bool Falling => fall>=0;
 
-    // The root keeps the place used for aiming; only the body inside it turns.
-    public void Wake(float phase) { fall=-1; clock=phase; sitting=open=false; spread=0; Pose(); }
-    public void Fall(Stack<GameObject> pool)
+    public void Rig(Transform model)
     {
-        home=pool; fall=0;
-        speed=transform.position.normalized*1.2f+Vector3.up*1.1f+Vector3.right*(clock%2<1?.7f:-.7f);
+        body=model;
+        Joint Find(string name) { foreach(var t in model.GetComponentsInChildren<Transform>(true)) if(t.name==name) return new Joint(t,model); return new Joint(null,model); }
+        head=Find("head"); belly=Find("belly"); tail=Find("tail"); left=Find("wing_L"); right=Find("wing_R"); plateL=Find("plate_L"); plateR=Find("plate_R");
+        for(int i=0;i<6;i++) { string n=(i%3+1)+(i<3?"_L":"_R"); hips[i]=Find("hip_"+n); knees[i]=Find("knee_"+n); feet[i]=Find("foot_"+n); }
+    }
+    public void Wake(float phase)
+    {
+        fall=-1; clock=phase; sitting=open=angry=false; spread=settle=hit=0; speed=last=push=Vector3.zero;
+        if(body) { body.localRotation=Quaternion.identity; body.localPosition=Vector3.zero; }
+        Pose(0);
+    }
+    public void Struck() { hit=1; }
+    // The last hit: the wings stop, the body turns over and drops to the floor.
+    public void Fall(Stack<GameObject> pool,Vector3 way,float ground)
+    {
+        home=pool; fall=0; floor=ground;
+        fell=way*.45f+Vector3.up*.55f+new Vector3(Mathf.Sin(clock*7),0,Mathf.Cos(clock*5))*.45f;
+        spin=new Vector3(290+90*Mathf.Sin(clock*3),130*Mathf.Cos(clock*2),240);
     }
     public void Finish()
     {
         if(!Falling) return;
         fall=-1; gameObject.SetActive(false); home.Push(gameObject);
     }
-    void Pose()
+    void Pose(float dt)
     {
-        float t=clock, heavy=kind==4||kind==6?.5f:1;
-        if(kind==5) { body.localRotation=Quaternion.identity; body.localScale=Vector3.one*.001f*(1+.025f*Mathf.Sin(t*4.2f)); return; }
-        if(kind==6)
+        float t=clock;
+        if(!body) return;
+        if(kind==5) { body.localScale=Vector3.one*(1+.018f*Mathf.Sin(t*4.2f)); return; }
+        bool dead=Falling;
+        bool big=kind==4||kind==6;
+        hit=Mathf.MoveTowards(hit,0,dt*4.5f);
+        settle=Mathf.MoveTowards(settle,sitting?1:0,dt*6);
+        spread=Mathf.MoveTowards(spread,open?1:0,dt*3.2f);
+        float air=1-settle;
+        // Acceleration in the frame of the body, smoothed: it leans the body as it leans a helicopter.
+        var turn=Quaternion.Inverse(transform.rotation);
+        if(dt>0) push=Vector3.Lerp(push,Vector3.ClampMagnitude(turn*(speed-last)/dt,14),1-Mathf.Exp(-9*dt));
+        last=speed;
+        var way=turn*speed;
+        float pace=Mathf.Min(1.5f,way.magnitude);
+        if(!dead)
         {
-            spread=Mathf.MoveTowards(spread,open?1:0,Time.deltaTime*3.2f);
-            plateL.localRotation=Quaternion.Euler(-14*spread,-46*spread,-20*spread);
-            plateR.localRotation=Quaternion.Euler(-14*spread,46*spread,20*spread);
+            // Small corrections never stop: a hovering fly is not a picture.
+            float shiver=(big?.5f:1)*air;
+            body.localRotation=Quaternion.Euler(
+                (-9+Mathf.Clamp(push.z*2.6f,-26,26)+pace*4+3.2f*Mathf.Sin(t*5.1f)*shiver)*air,
+                2.6f*Mathf.Sin(t*3.7f+1)*shiver,
+                Mathf.Clamp(-push.x*3.4f,-38,38)*air+4*Mathf.Sin(t*4.3f)*shiver)*Quaternion.Euler(hit*22*Mathf.Sin(t*47),0,hit*28*Mathf.Sin(t*39));
+            body.localPosition=new Vector3(.018f*Mathf.Sin(t*6.7f),.022f*Mathf.Sin(t*8.3f+2),0)*shiver;
         }
-        if(sitting)
+        head.Turn(settle*7*Mathf.Sin(t*1.9f),settle*16*Mathf.Sin(t*.8f)+air*5*Mathf.Sin(t*2.3f),settle*11*Mathf.Max(0,Mathf.Sin(t*1.1f))*Mathf.Sin(t*9));
+        float hang=air*(7-pace*5-Mathf.Clamp(push.z,-6,6));
+        belly.Turn(hang+settle*2*Mathf.Sin(t*2.6f),air*3*Mathf.Sin(t*2.9f),0);
+        tail.Turn(hang*.8f+settle*3*Mathf.Sin(t*2.6f+.5f),air*2*Mathf.Sin(t*2.9f-.6f),0);
+        for(int i=0;i<6;i++)
         {
-            // Wings folded over the back; now and then it cleans them and turns a little.
-            body.localRotation=Quaternion.Euler(0,26*Mathf.Sin(t*.7f)+5*Mathf.Sin(t*6),0);
-            Beat(Mathf.Repeat(t,2.3f)<.25f?14*Mathf.Sin(t*60):4);
-            return;
+            float side=i<3?1:-1, pair=i%3-1, own=Mathf.Sin(t*(3.1f+.37f*i)+i*1.7f);
+            // In the air the legs hang folded and swing back with the speed; an attacking one stretches the front pair forward.
+            float reach=angry&&pair<0?1:0, curl=dead?1.35f:1;
+            float lift=0;
+            // At rest a fly cleans its front legs now and then.
+            if(settle>.9f&&pair<0&&Mathf.Repeat(t,4.2f)<1.3f) lift=1;
+            hips[i].Turn(air*(12*pair+pace*12-34*reach+4*own)-lift*26,-side*(air*(8-10*reach)+lift*(16+7*Mathf.Sin(t*31))),side*(air*(20+3*own)*curl+(1-air)*0));
+            knees[i].Turn(lift*10,0,-side*(air*(46-20*reach+4*own)*curl));
+            feet[i].Turn(air*8*pair,0,side*air*(24-16*reach)*curl);
         }
-        // Head to the player and tilted down: the back, the wings and the striped belly stay visible.
-        body.localRotation=Quaternion.Euler(-27+7*Mathf.Sin(t*2.3f)*heavy,31*Mathf.Sin(t*.9f)+9*Mathf.Sin(t*3.7f)*heavy,9*Mathf.Sin(t*2.9f)*heavy);
-        Beat(Mathf.Sin(t*(kind==4||kind==6?95:140))*34+8);
-    }
-    void Beat(float angle)
-    {
-        if(!left) return;
-        left.localRotation=Quaternion.Euler(0,0,-angle);
-        right.localRotation=Quaternion.Euler(0,0,angle);
+        // About two hundred beats a second cannot be drawn. The eye sees a disc and a wing that seems to stand in different places of it.
+        float beat=dead?0:Mathf.Sin(t*(big?83:97)*6.283f), fold=dead?.35f:settle;
+        float up=air*(beat*(dead?0:46)+(dead?14:4)), back=fold*64+(open?-14:0);
+        float clean=settle>.9f&&Mathf.Repeat(t,5.3f)<.22f?10*Mathf.Sin(t*55):0;
+        left.Turn(fold*3,-back,-up*1f+fold*6+clean);
+        right.Turn(fold*3,back,up*1f-fold*6-clean);
+        bool fan=air>.5f&&!dead;
+        if(blur&&blur.activeSelf!=fan) blur.SetActive(fan);
+        if(still&&still.activeSelf==fan) still.SetActive(!fan);
+        plateL.Turn(-10*spread,-38*spread,34*spread);
+        plateR.Turn(-10*spread,38*spread,-34*spread);
     }
     void Update()
     {
         float dt=Time.deltaTime;
         clock+=dt;
-        if(!Falling) { Pose(); return; }
+        if(!Falling) { Pose(dt); return; }
         fall+=dt;
-        speed+=Vector3.down*9.8f*dt;
-        transform.position+=speed*dt;
-        body.localRotation*=Quaternion.Euler(430*dt,150*dt,290*dt);
-        Beat(52);
+        float ground=floor+transform.localScale.y*.12f;
+        var at=transform.position;
+        if(at.y>ground||fell.y>0)
+        {
+            fell+=Vector3.down*7.5f*dt; at+=fell*dt;
+            if(at.y<ground&&fell.y<0) { at.y=ground; fell=new Vector3(fell.x*.35f,-fell.y*.22f,fell.z*.35f); spin*=.25f; if(fell.y<.25f) { fell=spin=Vector3.zero; } }
+            transform.position=at;
+            body.localRotation*=Quaternion.Euler(spin.x*dt,spin.y*dt,spin.z*dt);
+        }
+        Pose(dt);
+        if(fall>Life-Fade) transform.localScale*=1-Mathf.Min(.9f,dt/(Life-fall+.02f));
         if(fall>=Life) Finish();
     }
 }

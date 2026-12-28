@@ -16,7 +16,7 @@ case "${1:-}" in
     inputs=(client release/ios/config.json release/ios/PrivacyInfo.xcprivacy release/ios/OrbitLaunch.storyboard release/ios/app-icon release/ios/en.lproj release/ios/ru.lproj)
     [ -z "$(git status --porcelain -- "${inputs[@]}")" ] || { echo "Commit the changes of the game first" >&2; exit 1; }
     grep -q "Build Finished, Result: Success" builds/IOS.log || { echo "Run unity.ps1 -Task IOS first" >&2; exit 1; }
-    newer=$(git ls-files -- "${inputs[@]}" | while read -r f; do [ "$f" -nt builds/ios/Info.plist ] && echo "$f"; done | head -3)
+    newer=$(git ls-files -- "${inputs[@]}" | while read -r f; do [ "$f" -nt builds/IOS.log ] && echo "$f"; done | head -3)
     [ -z "$newer" ] || { echo "The export is older than: $newer" >&2; exit 1; }
     stamp > builds/ios/source.txt
     tar -C builds -czf builds/xcode.tgz ios

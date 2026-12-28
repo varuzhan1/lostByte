@@ -60,7 +60,17 @@ public partial class Arena {
             }
             view.RemoveCommandBuffer(UnityEngine.Rendering.CameraEvent.BeforeForwardOpaque,buffer);
         }
-        Photo=bare=false;
+        // The lens of a phone: the weapon must stand exactly as with the lens of the computer.
+        ClearUnits();solo.units.Clear();
+        for(int w=0;w<config.weapons.Length;w++){
+            weapon=w;solo.weapon=w;while(!rig.Shows(w))yield return null;yield return new WaitForSeconds(1);
+            foreach(string mode in new[]{"wide","loose","phone"}){
+                if(mode=="wide")view.ResetProjectionMatrix();else view.projectionMatrix=Matrix4x4.Perspective(35,view.aspect,.02f,100);
+                Loose=mode=="loose";yield return null;yield return new WaitForEndOfFrame();
+                var image=ScreenCapture.CaptureScreenshotAsTexture(1);File.WriteAllBytes(Path.Combine(folder,lang,"lens"+w+"-"+mode+".png"),image.EncodeToPNG());Destroy(image);
+            }
+        }
+        view.ResetProjectionMatrix();Loose=Photo=bare=false;
     }
     // The story: the page of the chapter, then every mission; the bot waits a little so that the flies can sit down.
     IEnumerator Chapter(){

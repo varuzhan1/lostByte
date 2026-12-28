@@ -80,8 +80,14 @@ static class Harness {
         void Press(float seconds){Finger(hold.CX,hold.CY,TouchPhase.Began);Stub.Frame(1/60f);for(int i=0;i<seconds*60;i++){Finger(hold.CX,hold.CY,TouchPhase.Stationary);Stub.Frame(1/60f);}Finger(hold.CX,hold.CY,TouchPhase.Ended);Stub.Frame(1/60f);Input.touches.Clear();Run(.3f);}
         Press(.2f);Check(m.Ammo==full,"a short tap fired the precise weapon");Press(.8f);Check(m.Ammo==full-1,"hold and release "+m.Ammo+" of "+full);Set("weapon",was);m.Choose(was);
         // Bites without any defence: vibration, sound, five points each, then the end.
-        var haptics=Get<HapticFeedbackController>("haptics");int felt=haptics.Count,bit=Stub.sounds.Count(n=>n.Contains("Bite")),had=m.bites;m.hp=100;int hp=100;Run(.05f);bit=Stub.sounds.Count(n=>n.Contains("Bite"));m.score=70;
-        for(int i=0;i<60*60&&m.bites==had;i++)Stub.Frame(1/60f);Stub.Frame(1/60f);Check(m.bites==had+1&&m.hp==hp-5&&Stub.sounds.Count(n=>n.Contains("Bite"))==bit+1&&haptics.Count>felt,"bite");
+        // Five bites in a row, each one is felt and heard. The counters are read in the same frame, so no bite is lost between them.
+        var haptics=Get<HapticFeedbackController>("haptics");int felt=0;
+        for(int n=0;n<5;n++){
+            m.hp=100;Set("previousHp",100);Set("hp",100);int had=m.bites,bit=Stub.sounds.Count(s=>s.Contains("Bite"));felt=haptics.Count;
+            for(int i=0;i<60*60&&m.bites==had;i++)Stub.Frame(1/60f);
+            Check(m.bites==had+1&&m.hp==95&&Stub.sounds.Count(s=>s.Contains("Bite"))==bit+1&&haptics.Count>felt,$"bite {n}: bites {m.bites-had}, hp {m.hp}, sounds {Stub.sounds.Count(s=>s.Contains("Bite"))-bit}, taps {haptics.Count-felt}");
+        }
+        m.score=70;
         m.hp=20;Run(.2f);Check(Stub.sounds.Any(n=>n.Contains("Warn"))&&Stub.gui.Any(g=>g.image.Contains("Glow")),"warning of weak health");
         for(int i=0;i<60*120&&Page=="Game";i++)Stub.Frame(1/60f);Check(Page=="Result"&&m.hp==0&&m.outcome==-1,"game over");Run(.1f);
         foreach(string word in new[]{"GAME OVER","Играть заново","ДОСТИГНУТ УРОВЕНЬ","УНИЧТОЖЕНО МУХ","ЛУЧШИЙ РЕЗУЛЬТАТ","Новый рекорд!"})Check(Stub.gui.Any(g=>g.text!=null&&g.text.Contains(word)),"on the last page: "+word);
@@ -150,6 +156,11 @@ static class Harness {
         Boot();Start(false);Run(2,60);var r=Get<Rig>("rig");float z0=r.transform.localPosition.z;r.Fire();Stub.Frame(.2f);Stub.Frame(1/60f);Stub.Frame(1/60f);
         float left=(z0-r.transform.localPosition.z)*1000;Console.WriteLine($"rig after a 0.2 s stutter: {left:F2} mm");Check(left<6,"recoil waits for slow frames");
         Check(peaks.Max()/peaks.Min()<1.25f,"recoil depends on FPS");
+        // The lens of a phone and any tilt of it: the muzzle keeps its place on the screen.
+        Boot();Start(false);Run(2,60);r=Get<Rig>("rig");var eye=arena.GetComponent<Camera>();
+        Vector2 Spot(){var p=Quaternion.Inverse(arena.transform.rotation)*(r.muzzle.position-arena.transform.position);float k=eye.projectionMatrix.m11/p.z;return new Vector2(p.x*k,p.y*k);}
+        var at=Spot();foreach(float lens in new[]{28f,35f,45f,60f,75f}){eye.lens=lens;Stub.Frame(1/60f);var now=Spot();Check((now-at).magnitude<.03f,$"lens {lens}: the weapon moved on the screen by {(now-at).magnitude}");}
+        eye.lens=35;foreach(var (yaw,tilt) in new[]{(0f,34f),(0f,-34f),(52f,34f),(-52f,-34f)}){Set("yaw",yaw);Set("tilt",tilt);Run(1.5f);Check((Spot()-at).magnitude<.04f,$"tilt {tilt}: the weapon left its place, {(Spot()-at).magnitude}");}eye.lens=0;
     }
     static void Audio(string folder){
         Boot();var manager=arena.GetComponent<GameAudioManager>();

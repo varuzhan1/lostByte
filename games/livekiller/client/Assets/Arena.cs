@@ -51,7 +51,7 @@ public partial class Arena:MonoBehaviour {
         key.transform.rotation=Quaternion.Euler(48,-32,0);
         RenderSettings.ambientLight=new Color(.24f,.27f,.32f);
         WeaponAudioController.ReloadTime=(float)config.balance.reloadSeconds;
-        rig=Rig.Make(transform);hall=Hall.Make();
+        mount=new GameObject("Mount").transform;mount.SetParent(transform,false);rig=Rig.Make(mount);hall=Hall.Make();
         for(int i=0;i<7;i++)pool[i]=new Stack<GameObject>();
         LoadStory();LoadOptions();view.backgroundColor=new Color(.42f,.45f,.48f);
 #if LK_PREVIEW
@@ -289,6 +289,7 @@ public partial class Arena:MonoBehaviour {
         }
         bool stand=page==Page.Gear||page==Page.Home,show=page==Page.Game||page==Page.Result||stand;
         rig.gameObject.SetActive(show);
+        Steady();
         if(show)rig.Pose(weapon,aim&&playing,chargeAt>=0,Reloading,stand,fx,velocity,Mathf.Clamp01((hitAt-Time.time)*4),result);
         key.intensity=Mathf.Lerp(key.intensity,feed.Live ? .6f+feed.Light:1.1f,Time.deltaTime*3);
         sound.Bed(playing);
@@ -296,9 +297,19 @@ public partial class Arena:MonoBehaviour {
         hall.Show((!feed.Live||feed.Simulated)&&!Photo,page==Page.Game||page==Page.Result?1:.62f);
         if(page==Page.Game&&config.diagnostics&&Time.unscaledTime>=sampleAt){CaptureStats();sampleAt=Time.unscaledTime+.75f;}
     }
+    Transform mount;
+    // ARKit brings the lens of the phone: about 35 degrees of height instead of the 60 the weapon is placed for, so the barrel
+    // and the right hand would leave the screen. The mount squeezes the picture back: the same place and size with any lens.
+    void Steady(){
+        float high=view.projectionMatrix.m11,k=high>.01f?Mathf.Clamp(1/(high*Mathf.Tan(30*Mathf.Deg2Rad)),.3f,1.6f):1;
+        if(Loose)k=1;
+        mount.localScale=new Vector3(k,k,1);
+    }
 #if LK_CAPTURE
+    bool Loose;
     bool Photo;          // a picture of a real room instead of the hall, see Capture/Shots.cs
 #else
+    bool Loose=>false;
     bool Photo=>false;
 #endif
     bool wasReloading;

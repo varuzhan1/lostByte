@@ -55,7 +55,7 @@ public struct Color32 {public byte r,g,b,a;public Color32(byte x,byte y,byte z,b
     static byte B(float f)=>(byte)Math.Round(Math.Clamp(f,0,1)*255);public static implicit operator Color32(Color c)=>new Color32(B(c.r),B(c.g),B(c.b),B(c.a));public static implicit operator Color(Color32 c)=>new Color(c.r/255f,c.g/255f,c.b/255f,c.a/255f);}
 public struct Rect {public float x,y,width,height;public Rect(float a,float b,float c,float d){x=a;y=b;width=c;height=d;}public Vector2 center=>new Vector2(x+width/2,y+height/2);public bool Contains(Vector2 p)=>p.x>=x&&p.x<x+width&&p.y>=y&&p.y<y+height;}
 public struct Ray {public Vector3 origin,direction;public Vector3 GetPoint(float d)=>origin+direction*d;}
-public struct Matrix4x4 {public Vector3 t,s;public static Matrix4x4 TRS(Vector3 a,Quaternion q,Vector3 b)=>new Matrix4x4{t=a,s=b};}
+public struct Matrix4x4 {public float m11;public Vector3 t,s;public static Matrix4x4 TRS(Vector3 a,Quaternion q,Vector3 b)=>new Matrix4x4{t=a,s=b};}
 public static class Mathf {
     public const float PI=MathF.PI,Deg2Rad=PI/180,Rad2Deg=180/PI;
     public static float Min(params float[] v)=>v.Min();public static float Max(params float[] v)=>v.Max();public static int Min(int a,int b)=>Math.Min(a,b);public static int Max(int a,int b)=>Math.Max(a,b);
@@ -102,7 +102,7 @@ public class GameObject:Object {
 public class RangeAttribute:Attribute {public RangeAttribute(float a,float b){}}
 public class TooltipAttribute:Attribute {public TooltipAttribute(string s){}}
 public enum CameraClearFlags{SolidColor}
-public class Camera:Behaviour {
+public class Camera:Behaviour {public float lens;public Matrix4x4 projectionMatrix=>new Matrix4x4{m11=1/Mathf.Tan((lens>0?lens:fieldOfView)*.5f*Mathf.Deg2Rad)};
     public float fieldOfView=60,nearClipPlane=.3f,farClipPlane=1000;public Color backgroundColor;public CameraClearFlags clearFlags;public float aspect=>(float)Screen.width/Screen.height;public void ResetProjectionMatrix(){}
     public Ray ViewportPointToRay(Vector3 p){float h=MathF.Tan(fieldOfView*Mathf.Deg2Rad/2);return new Ray{origin=transform.position,direction=(transform.rotation*new Vector3((p.x*2-1)*h*aspect,(p.y*2-1)*h,1)).normalized};}
     public Vector3 WorldToScreenPoint(Vector3 w){var v=Quaternion.Inverse(transform.rotation)*(w-transform.position);float h=MathF.Tan(fieldOfView*Mathf.Deg2Rad/2)*v.z;return new Vector3((v.x/(h*aspect)+1)*Screen.width/2,(v.y/h+1)*Screen.height/2,v.z);}

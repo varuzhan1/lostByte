@@ -2,7 +2,7 @@
  "id": "LK-W07",
  "publicName": "Dune",
  "triangles": 8711,
- "hands": 18392,
+ "hands": 27408,
  "bones": 45,
  "clips": {
   "Idle": 60,
@@ -12,11 +12,12 @@
   "AimTransition": 10,
   "ReturnToIdle": 12,
   "GameAction": 9,
+  "Empty": 10,
   "ResourceRestore": 60,
   "Switch": 28
  },
  "overlapMm": [
-  0.7,
+  0.4,
   0
  ]
 }

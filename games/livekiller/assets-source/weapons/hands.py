@@ -4,7 +4,7 @@ import bpy, math, bmesh
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 FINGERS = {'index': (28.5, 0, (43, 25, 21), 9.2), 'middle': (9.5, 3, (47, 29, 22), 9.4), 'ring': (-9.5, 0, (44, 27, 22), 9.2), 'pinky': (-28, -7, (35, 21, 19), 8.4)}
-THUMB = ((-62, 3, 12), (46, 33, 27), 10.5)
+THUMB = ((-66, 9, 14), (46, 28, 25), 10.5)
 GAP = .4
 class Hand:
     def __init__(s, side, origin, F, N, elbow):
@@ -100,47 +100,6 @@ def frames(h):
         p, _ = h.chain(f)
         for i in range(3): o[f'{f}_{i+1}{s}'] = (p[i], p[i+1], h.N if f != 'thumb' else h.T)
     return o
-def glove(h):
-    """Mesh in the pose of h, weights by distance to the bones."""
-    bm = bmesh.new(); caps = h.solids()
-    for a, b, ra, rb, _ in caps:
-        d = b-a; m = Matrix.Translation(a) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4(); n, k = 18, 5; L = d.length; rings = []
-        for i in range(k+1): t = math.pi/2*(1-i/k); rings.append((-ra*math.sin(t), ra*math.cos(t)))
-        for i in range(k+1): t = math.pi/2*i/k; rings.append((L+rb*math.sin(t), rb*math.cos(t)))
-        vs = [[bm.verts.new(m @ Vector((max(r, .01)*math.cos(2*math.pi*j/n), max(r, .01)*math.sin(2*math.pi*j/n), z))) for j in range(n)] for z, r in rings]
-        for q in range(len(vs)-1):
-            for j in range(n): bm.faces.new((vs[q][j], vs[q][(j+1) % n], vs[q+1][(j+1) % n], vs[q+1][j]))
-        bm.faces.new(vs[0][::-1]); bm.faces.new(vs[-1])
-    me = bpy.data.meshes.new('glove'); bm.to_mesh(me); bm.free(); ob = bpy.data.objects.new('glove', me); bpy.context.scene.collection.objects.link(ob)
-    r = ob.modifiers.new('r', 'REMESH'); r.mode = 'VOXEL'; r.voxel_size = 1.7; s = ob.modifiers.new('s', 'SMOOTH'); s.factor = .5; s.iterations = 7
-    d = ob.modifiers.new('d', 'DECIMATE'); d.ratio = .16
-    new = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())); ob.modifiers.clear(); ob.data = new; new.shade_smooth()
-    for name in ('glove', 'leather', 'fabric'): new.materials.append(bpy.data.materials[name])
-    for p in new.polygons:
-        q = p.center; back = p.normal.dot(h.N) < -.25; f = (q-h.o).dot(h.F); p.material_index = 2 if f < -88 else 0 if back else 1
-    # sleeve, cuff and knuckle guards
-    extra = []
-    def add(o2, bone): extra.append((o2, bone))
-    import kit
-    w = h.wrist(); rot = Matrix.Translation(w) @ (h.elbow).to_track_quat('X', 'Z').to_matrix().to_4x4()
-    def turned(name, prof, mat):
-        o2 = kit.lathe(name, prof, mat, g='_hand', n=36); kit.temp(o2); o2.data.transform(Matrix.Scale(1/kit.S, 4)); o2.data.transform(rot); return o2
-    add(turned('sleeve', [(26, 27), (27, 31), (34, 32.5), (90, 36), (150, 41), (200, 45), (238, 47), (240, 44)], 'fabric'), 'forearm'); add(turned('cuff', [(6, 26), (7, 30.5), (10, 31.8), (28, 33), (31, 32), (31.6, 29)], 'leather'), 'forearm')
-    basis = Matrix((h.F, h.T, h.N)).transposed().to_4x4()
-    for f, (t, back, L, r) in FINGERS.items():
-        o2 = kit.box(-9, 9, -7.6, 7.6, -4, 3, 'glove', 2.4, g='_hand'); kit.temp(o2); o2.data.transform(Matrix.Scale(1/kit.S, 4)); o2.data.transform(Matrix.Translation(h.pt(back-5, -11.6, t)) @ basis); add(o2, 'hand')
-    s = '_'+h.side; seg = [(a, b, n+s, max(ra, rb)) for a, b, ra, rb, n in caps]
-    names = sorted({x[2] for x in seg}); vg = {n: ob.vertex_groups.new(name=n) for n in names}
-    for v in new.vertices:
-        best = {}
-        for a, b, n, r in seg:
-            k = max(0, min(1, (v.co-a).dot(b-a)/max(1e-6, (b-a).length_squared))); q = (v.co-a.lerp(b, k)).length/r; best[n] = min(best.get(n, 99), q)
-        top = sorted(best.items(), key=lambda x: x[1])[:3]; ws = [(n, 1/max(q, .3)**9) for n, q in top]; tot = sum(x for _, x in ws)
-        for n, x in ws:
-            if x/tot > .02: vg[n].add([v.index], x/tot, 'REPLACE')
-    out = [ob]
-    for o2, bone in extra: o2.vertex_groups.new(name=bone+s).add(range(len(o2.data.vertices)), 1, 'REPLACE'); out.append(o2)
-    return out
 def join(obs, name):
     bpy.ops.object.select_all(action='DESELECT')
     for o in obs: o.select_set(True)

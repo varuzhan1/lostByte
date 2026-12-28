@@ -11,7 +11,7 @@
     "hands": ["forearm_S", "hand_S", "thumb|index|middle|ring|pinky _1.._3 _S, where S is R or L"],
     "attach": ["at_muzzle", "at_sight", "at_eject", "at_mag"]
   },
-  "clips": {"fps": 30, "loop": ["Idle"], "once": ["Equip", "Unequip", "Inspect", "AimTransition", "ReturnToIdle", "GameAction", "ResourceRestore", "Switch"]},
+  "clips": {"fps": 30, "loop": ["Idle"], "once": ["Equip", "Unequip", "Inspect", "AimTransition", "ReturnToIdle", "GameAction", "Empty", "ResourceRestore", "Switch"]},
   "switch": "change the weapon between frames 10 and 13 of Switch, when it is below the screen",
   "textures": {
     "<ID>_BaseColor": "sRGB",

@@ -1,8 +1,8 @@
 """Game assets: blender -b --factory-startup -P export.py -- ASSET_DIR SHOT_DIR W01 [...]   |   -- hands ASSET_DIR
-Output: FBX (weapon, gloves, common rig, nine clips), BaseColor / Normal / Mask textures and control pictures."""
+Output: FBX (weapon, gloves, common rig, ten clips), BaseColor / Normal / Mask textures and control pictures."""
 import sys, os, json, math, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import bpy, bmesh, numpy as np, kit, mats, build, hands
+import bpy, bmesh, numpy as np, kit, mats, build, hands, glove
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 SIZE = 2048; FPS = 30; VIEWS = ()      # VIEWS: only the first person and the hands
@@ -48,7 +48,7 @@ def rig(w, H, M):
             pose[n] = tuple(fp[n])
     bpy.ops.object.mode_set(mode='OBJECT'); return ob, pose
 def rest_hand(side):
-    s = 1 if side == 'R' else -1; h = hands.Hand(side, (-160*s, -120, -160), (0, -1, 0), (0, 0, -1) if True else None, (0, 1, 0)); return h
+    s = 1 if side == 'R' else -1; h = hands.Hand(side, (-160*s, -120, -160), (0, -1, 0), (0, 0, -1), (0, 1, 0)); h.th = glove.thumb_rest(); return h
 def frame(a, b, z):
     y = (b-a).normalized(); x = y.cross(z).normalized(); z = x.cross(y); m = Matrix((x, y, z)).transposed().to_4x4(); m.translation = a; return m
 class Poser:
@@ -97,6 +97,7 @@ def clips(ps, w, M, moving):
     elif 'cylinder' in moving: act = [(0, dict(weapon=H0)), (2, dict(weapon=off(H0, 0, .02, .012, 9), move={**tr, 'cylinder': (0, 0, 0, 0, 60), 'hammer': (0, 0, 0, 0, 0)}, curl=1)), (8, dict(weapon=off(H0, 0, .004, .002, 2), move={'cylinder': (0, 0, 0, 0, 60), 'hammer': (0, 0, 0, 24, 0)})), (14, dict(weapon=H0, move={'cylinder': (0, 0, 0, 0, 60)}))]
     else: act = [(0, dict(weapon=H0)), (1, dict(weapon=kick, move={**tr, 'slide': (0, back, 0, 0, 0)}, curl=1)), (3, dict(weapon=off(H0, 0, .008, .002, 1.4), move=tr, curl=1)), (6, dict(weapon=off(H0, 0, -.002, 0, -.3))), (9, dict(weapon=H0))]
     clip('GameAction', act)
+    clip('Empty', [(0, dict(weapon=H0)), (2, dict(weapon=off(H0, 0, 0, -.003, -.8, 0, .4), move=tr, curl=1)), (5, dict(weapon=off(H0, 0, 0, -.002, -.4, 0, .2), move=tr, curl=1)), (10, dict(weapon=H0))])
     tilt = off(H0, .03, .02, .03, 8, 6, -18)
     if 'mag' in moving and w['id'] != 'LK-W04':
         to = PALM['mag']-PALM['hand']; d = Vector((0, .03, -.24)); t2 = tuple(to+d)
@@ -111,10 +112,14 @@ def clips(ps, w, M, moving):
     clip('Switch', [(0, dict(weapon=H0)), (10, dict(weapon=low)), (13, dict(weapon=low)), (22, dict(weapon=off(H0, 0, 0, .01, 4))), (28, dict(weapon=H0))])
     return made, H0
 # ---------- textures ----------
-def bake(ob, out, name, size):
+def bake(ob, out, name, size, high=None):
+    """high: a fine mesh whose look is transferred to ob."""
     sc = bpy.context.scene; sc.render.bake.margin = 8; sc.render.bake.use_clear = True; bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active = ob
-    im = bpy.data.images.new('bake', size, size, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; ms = [m for m in ob.data.materials]; nodes = []
-    for m in ms: n = m.node_tree.nodes.new('ShaderNodeTexImage'); n.image = im; m.node_tree.nodes.active = n; nodes.append(n)
+    im = bpy.data.images.new('bake', size, size, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; ms = [m for m in (high or ob).data.materials]; nodes = []; tg = ms
+    if high:
+        t = bpy.data.materials.new('target'); t.use_nodes = True; ob.data.materials.clear(); ob.data.materials.append(t); tg = [t]; high.select_set(True); b = sc.render.bake; b.use_selected_to_active = True; b.cage_extrusion = .02; b.max_ray_distance = .06
+        for p in ob.data.polygons: p.material_index = 0
+    for m in tg: n = m.node_tree.nodes.new('ShaderNodeTexImage'); n.image = im; m.node_tree.nodes.active = n; nodes.append(n)
     px = lambda: (lambda a: (im.pixels.foreach_get(a), a.reshape(size, size, 4).copy())[1])(np.empty(size*size*4, np.float32))
     def emit(socket, value=None):
         old = []
@@ -129,7 +134,8 @@ def bake(ob, out, name, size):
     col = emit('Base Color'); rough = emit('Roughness'); metal = emit('Metallic'); det = emit(None, lambda m: 0 if m.name in ('grip', 'checker', 'woodcheck', 'glass') else 1)
     sc.cycles.samples = 12; bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT'); nrm = px()
     sc.cycles.samples = 40; sc.world = sc.world or bpy.data.worlds.new('w'); bpy.ops.object.bake(type='AO'); ao = px()
-    for m, n in zip(ms, nodes): m.node_tree.nodes.remove(n)
+    for m, n in zip(tg, nodes): m.node_tree.nodes.remove(n)
+    sc.render.bake.use_selected_to_active = False
     def save(a, kind, color):
         i = bpy.data.images.new(kind, size, size, alpha=kind == 'Mask'); i.colorspace_settings.name = 'sRGB' if color else 'Non-Color'
         if color: c = np.clip(a[..., :3], 0, 1); a = a.copy(); a[..., :3] = np.where(c <= .0031308, c*12.92, 1.055*np.power(c, 1/2.4)-.055)
@@ -151,17 +157,22 @@ def triangulate_kept(o):
     """Triangles with the shading of the source."""
     m = o.modifiers.new('t', 'TRIANGULATE'); m.keep_custom_normals = True; bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier='t')
 def tris(o): return sum(len(p.vertices)-2 for p in o.data.polygons)
-def glove_materials():
-    mats.make('glove', (.020, .021, .022), 0, .84, .03, bump=.05, detail=34, vary=.08); mats.make('leather', (.028, .027, .026), 0, .74, .04, bump=.03, scale=14, detail=26, vary=.10); mats.make('fabric', (.030, .034, .030), 0, .92, .02, bump=.05, detail=40, vary=.10)
 REST, PIV, PALM = {}, {}, {}      # PALM: where the support hand meets the magazine
-def gloves(tex=None):
-    """Rest mesh of both gloves in metres, one shared atlas."""
+def gloves(folder):
+    """Rest mesh of both gloves in metres. The left one mirrors the right one, so one 2048 atlas serves both."""
     kit.Q = 0      # one glove mesh for every weapon: they share one texture
-    obs = []
-    for side in 'RL': REST[side] = rest_hand(side); obs += hands.glove(REST[side])
-    g = hands.join(obs, 'LK_Hands'); g.data.transform(Matrix.Scale(kit.S, 4)); triangulate(g); unwrap(g, .003); return g
+    for side in 'RL': REST[side] = rest_hand(side)
+    low, high = glove.make(REST['R'], kit.S); have = os.path.join(folder, 'LK_Hands_Mask.png'); triangulate(low); unwrap(low, .003)
+    if os.path.exists(have):
+        ims = [bpy.data.images.load(os.path.join(folder, f'LK_Hands_{k}.png')) for k in ('BaseColor', 'Normal', 'Mask')]; ims[2].alpha_mode = 'CHANNEL_PACKED'
+        for i in ims[1:]: i.colorspace_settings.name = 'Non-Color'
+    else: os.makedirs(folder, exist_ok=True); ims = bake(low, folder, 'LK_Hands', 2048, high)
+    bpy.data.objects.remove(high); low.data.materials.clear(); low.data.materials.append(baked('LK_Hands', ims))
+    for p in low.data.polygons: p.material_index = 0
+    for n in ('q', 'own'): low.data.attributes.remove(low.data.attributes[n])
+    g = hands.join([low, glove.mirrored(low)], 'LK_Hands'); g.data.transform(Matrix.Scale(.001/kit.S, 4)); return g
 def one(code, out, shots):
-    t0 = time.time(); w = CAT[code]; wid = w['id']; d = os.path.join(out, wid); os.makedirs(d, exist_ok=True); obs, lo, hi = build.gun(code); glove_materials(); sc = bpy.context.scene; build.gpu(sc, 16); sc.render.fps = FPS
+    t0 = time.time(); w = CAT[code]; wid = w['id']; d = os.path.join(out, wid); os.makedirs(d, exist_ok=True); obs, lo, hi = build.gun(code); sc = bpy.context.scene; build.gpu(sc, 16); sc.render.fps = FPS
     M = space(w['hold']['trigger']); r, l, bvh = grasp(w['hold'], obs); deep = [round(hands.depth(x, bvh), 1) for x in (r, l)]; moving = w['moving']
     to = M @ Matrix.Scale(1/kit.S, 4); centre = lambda g, top=False: (lambda v: Vector((0, sum(p.y for p in v)/len(v), max(p.z for p in v) if top else sum(p.z for p in v)/len(v))))([to @ q.co for o in kit.parts.get(g, []) for q in o.data.vertices] or [Vector()])
     PIV.clear(); PIV.update(mag=centre('Mag', True), slide=centre(moving.get('slide', '')), trigger=centre('Trigger', True), cylinder=centre('Cylinder'), hammer=centre('Hammer')); PIV['hammer'].z -= .02
@@ -174,11 +185,7 @@ def one(code, out, shots):
     if 'src' in body.data.uv_layers: body.data.uv_layers.remove(body.data.uv_layers['src'])
     body.data.materials.clear(); mat = baked(wid, imgs); body.data.materials.append(mat)
     for p in body.data.polygons: p.material_index = 0
-    g = gloves(); hd = os.path.join(out, 'Hands'); have = os.path.join(hd, 'LK_Hands_Mask.png')
-    if os.path.exists(have): hi_ = [bpy.data.images.load(os.path.join(hd, f'LK_Hands_{k}.png')) for k in ('BaseColor', 'Normal', 'Mask')]; [setattr(i.colorspace_settings, 'name', 'Non-Color') for i in hi_[1:]]; hi_[2].alpha_mode = 'CHANNEL_PACKED'
-    else: os.makedirs(hd, exist_ok=True); hi_ = bake(g, hd, 'LK_Hands', 1024)
-    g.data.transform(Matrix.Scale(.001/kit.S, 4)); g.data.materials.clear(); g.data.materials.append(baked('LK_Hands', hi_))
-    for p in g.data.polygons: p.material_index = 0
+    g = gloves(os.path.join(out, 'Hands'))
     arm, pose = rig(w, (r, l), M); skins = [body, g]
     for o in skins: o.parent = arm; m = o.modifiers.new('rig', 'ARMATURE'); m.object = arm
     ps = Poser(arm, pose, M); acts, H0 = clips(ps, w, M, moving); arm.animation_data.action = acts[0]; sc.frame_set(0)

@@ -1,7 +1,7 @@
 {
-  "betaDescription": "Offline solo test of a science fiction arcade game. Try a timed drill and four waves of virtual drones on one iPhone, with or without a live camera background.",
+  "betaDescription": "Offline solo test of a science fiction arcade game. Try a timed drill and eight waves of virtual drones on one iPhone, with or without a live camera background.",
   "whatToTest": "Try both landscape orientations. Start offline without camera access, then enable the camera and replay. Test the three blasters, charge, shield and left-handed controls. Pause, lock the screen and resume. Check that scores survive relaunch. Report freezes, heat or misaligned overlays via TestFlight. Avoid private images.",
-  "releaseNotes": "First test release with target practice, four drone waves, three blasters and local scores.",
+  "releaseNotes": "First test release with target practice, eight drone waves, three blasters and local scores.",
   "betaReviewNotes": "Hold the iPhone in landscape and confirm the play area is clear. Choose offline play and Training to test without camera access. Switch to camera mode in settings. After a denial, enable camera access in iOS Settings. Try Drone Survival and change the blaster at the bottom of the screen. No account, backend, second player or printed tags are required. Network duels are disabled for this build. Local device diagnostics are for testing.",
   "feedbackEmail": null,
   "reviewContact": null

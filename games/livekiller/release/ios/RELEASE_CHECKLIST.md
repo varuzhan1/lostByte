@@ -25,3 +25,7 @@
 Требования Apple, проверены 28.12.2026: сборка с iOS SDK 26; с апреля 2027 нужен SDK 27. С 16.11.2026 в анкете новые вопросы о возрасте, срок ответа 12.01.2027. [Требования](https://developer.apple.com/support/upcoming-requirements/) · [Отправка](https://developer.apple.com/app-store/submitting/)
 
 Имя: точных совпадений в поиске App Store (US) не найдено. Это не проверка товарных знаков, а занятость имени покажет только App Store Connect.
+
+## Сборка без своего Mac
+
+`.github/workflows/livekiller-ios.yml`: тег `livekiller-1.0.0-check-1` собирает архив без подписи, тег `livekiller-1.0.0-upload-1` подписывает и загружает его в App Store Connect, если `release.cjs doctor` не находит блокеров. Нужные секреты перечислены в начале файла, добавляет их владелец. Workflow ещё ни разу не запускался.

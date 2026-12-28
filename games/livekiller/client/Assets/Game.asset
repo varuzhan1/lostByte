@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9f40225753184085b5377f286325abb5, type: 3}
   m_Name: Game
   m_EditorClassIdentifier: Assembly-CSharp::GameConfig
-  title: LiveKiller
+  title: Shot Zone
   duel: 0
   diagnostics: 0
   endpoint: 

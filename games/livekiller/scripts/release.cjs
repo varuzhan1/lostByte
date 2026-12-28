@@ -83,11 +83,13 @@ async function link(){
   fs.copyFileSync(path.join(dir,'Harness.runtimeconfig.json'),path.join(dir,'LinkTest.runtimeconfig.json'));
   const server=cp.spawn(java('java'),['-jar','backend/target/arena-0.1.0.jar','--server.address=127.0.0.1','--server.port='+port],{cwd:root,stdio:'ignore'});
   try{
-    for(let i=0;i<80;i++){
+    let up=false;
+    for(let i=0;i<180&&!up;i++){      // a busy computer starts Java slowly
       if(server.exitCode!==null)return {name:'link',ok:false,text:'Server stopped'};
-      try{if((await (await fetch('http://127.0.0.1:'+port+'/health')).json()).status==='up')break;}catch{}
+      try{up=(await (await fetch('http://127.0.0.1:'+port+'/health')).json()).status==='up';}catch{}
       await new Promise(r=>setTimeout(r,500));
     }
+    if(!up)return {name:'link',ok:false,text:'The server has not started in 90 s'};
     return await run('link',dotnet,['builds/harness/LinkTest.dll'],{limit:60000});
   }finally{server.kill();}
 }

@@ -114,7 +114,7 @@ internal class AppleRelease {
             languages.AddString(lang);
             var sub=lang+".lproj";
             Directory.CreateDirectory(Path.Combine(path,sub));
-            File.WriteAllText(Path.Combine(path,sub,"InfoPlist.strings"),File.ReadAllText(Path.Combine(Folder,sub,"InfoPlist.strings")).Replace("LiveKiller",c.title));
+            File.WriteAllText(Path.Combine(path,sub,"InfoPlist.strings"),File.ReadAllText(Path.Combine(Folder,sub,"InfoPlist.strings")).Replace("Shot Zone",c.title));
             project.AddFileToBuild(app,project.AddFolderReference(sub,sub,PBXSourceTree.Source));
         }
         plist.WriteToFile(file);

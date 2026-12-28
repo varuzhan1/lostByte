@@ -1,10 +1,10 @@
-# Выпуск LiveKiller 1.0.0 в App Store
+# Выпуск Shot Zone 1.0.0 в App Store
 
 `node scripts/release.cjs doctor` показывает незакрытые пункты. Загрузка и отправка невозможны, пока список не пуст.
 
 ## Заполняет владелец
 
-- [ ] Членство Apple Developer, принятые соглашения, Team ID. Bundle ID `com.lostbyte.livekiller` и запись приложения в App Store Connect создаются один раз вручную.
+- [ ] Членство Apple Developer, принятые соглашения, Team ID. Bundle ID `com.lostbyte.shotzone` и запись приложения в App Store Connect создаются один раз вручную.
 - [ ] `metadata/*/app.json`: `supportURL`, `privacyPolicyURL`, `supportContact`, `copyright`. Страницы собирает `prepare-metadata`, их нужно разместить на своём сайте.
 - [ ] `compliance/*.json`: проверить ответы о возрасте и шифровании, указать `finalRating`, `usesNonExemptEncryption`, снять `draft`.
 - [ ] `approvals.json`: права на имя и материалы, запись приложения, соглашения, проверка на iPhone (`model`, `ios`, `build`, `date`, `passed`).

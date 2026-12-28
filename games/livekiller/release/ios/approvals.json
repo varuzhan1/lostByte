@@ -1,6 +1,6 @@
 {
   "_note": "Filled in by the owner only after the real event. release.cjs refuses to upload or submit while any value is null.",
-  "nameApproved": null,
+  "nameApproved": "Shot Zone",
   "deviceTest": null,
   "rightsConfirmed": null,
   "appStoreRecordCreated": null,

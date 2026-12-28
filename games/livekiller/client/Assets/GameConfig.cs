@@ -2,7 +2,7 @@ using UnityEngine;
 using Rift;
 
 public class GameConfig:ScriptableObject {
-    public string title="LiveKiller";
+    public string title="Shot Zone";
     public bool duel,diagnostics;
     public string endpoint="",environment="test",build="1";
     // Always the values of the code: a saved asset must not bring back old weapons.

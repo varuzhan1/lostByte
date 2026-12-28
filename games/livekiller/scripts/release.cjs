@@ -61,7 +61,7 @@ function run(name,file,args,opts={}){
 }
 function backend(){
   const home=path.dirname(path.dirname(java('java')));
-  return run('backend',bash(),['-c','../../../mvnw -q package'],{cwd:path.join(root,'backend'),env:{...process.env,...(home.length>2?{JAVA_HOME:home}:{})}});
+  return run('backend',bash(),['-c','sh ./mvnw -q package'],{cwd:path.join(root,'backend'),env:{...process.env,...(home.length>2?{JAVA_HOME:home}:{})}});
 }
 async function link(){
   const dotnet=win?'C:/Program Files/dotnet/dotnet.exe':'dotnet',dir=path.join(root,'builds/harness');

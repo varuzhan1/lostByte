@@ -1,0 +1,177 @@
+// A small stand-in for the Unity API used by the client, only for checks on a computer without Unity.
+// It compiles the real client files, runs their frame loop and records what they draw.
+// It does not prove that Unity, the shaders, ARKit or a phone work.
+#pragma warning disable
+using System;using System.Collections;using System.Collections.Generic;using System.Linq;using System.Reflection;
+namespace UnityEngine {
+public struct Vector2 {
+    public float x,y;public Vector2(float a,float b){x=a;y=b;}
+    public static Vector2 zero=>new Vector2();public static Vector2 one=>new Vector2(1,1);public static Vector2 right=>new Vector2(1,0);public static Vector2 up=>new Vector2(0,1);
+    public float magnitude=>MathF.Sqrt(x*x+y*y);
+    public static Vector2 operator+(Vector2 a,Vector2 b)=>new Vector2(a.x+b.x,a.y+b.y);public static Vector2 operator-(Vector2 a,Vector2 b)=>new Vector2(a.x-b.x,a.y-b.y);
+    public static Vector2 operator*(Vector2 a,float f)=>new Vector2(a.x*f,a.y*f);public static Vector2 operator/(Vector2 a,float f)=>new Vector2(a.x/f,a.y/f);
+    public static Vector2 Lerp(Vector2 a,Vector2 b,float t){t=Mathf.Clamp01(t);return a+(b-a)*t;}
+    public static Vector2 ClampMagnitude(Vector2 v,float m)=>v.magnitude>m?v*(m/v.magnitude):v;
+    public static implicit operator Vector2(Vector3 v)=>new Vector2(v.x,v.y);public static implicit operator Vector3(Vector2 v)=>new Vector3(v.x,v.y,0);
+}
+public struct Vector3 {
+    public float x,y,z;public Vector3(float a,float b,float c=0){x=a;y=b;z=c;}
+    public static Vector3 zero=>new Vector3();public static Vector3 one=>new Vector3(1,1,1);public static Vector3 up=>new Vector3(0,1,0);public static Vector3 down=>new Vector3(0,-1,0);
+    public static Vector3 right=>new Vector3(1,0,0);public static Vector3 forward=>new Vector3(0,0,1);
+    public float sqrMagnitude=>x*x+y*y+z*z;public float magnitude=>MathF.Sqrt(sqrMagnitude);public Vector3 normalized=>magnitude>1e-5f?this/magnitude:zero;
+    public static Vector3 operator+(Vector3 a,Vector3 b)=>new Vector3(a.x+b.x,a.y+b.y,a.z+b.z);public static Vector3 operator-(Vector3 a,Vector3 b)=>new Vector3(a.x-b.x,a.y-b.y,a.z-b.z);public static Vector3 operator-(Vector3 a)=>a*-1;
+    public static Vector3 operator*(Vector3 a,float f)=>new Vector3(a.x*f,a.y*f,a.z*f);public static Vector3 operator*(float f,Vector3 a)=>a*f;public static Vector3 operator/(Vector3 a,float f)=>a*(1/f);
+    public static float Dot(Vector3 a,Vector3 b)=>a.x*b.x+a.y*b.y+a.z*b.z;public static Vector3 Cross(Vector3 a,Vector3 b)=>new Vector3(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);
+    public static Vector3 Lerp(Vector3 a,Vector3 b,float t){t=Mathf.Clamp01(t);return a+(b-a)*t;}
+    public static float Distance(Vector3 a,Vector3 b)=>(a-b).magnitude;public static Vector3 Scale(Vector3 a,Vector3 b)=>new Vector3(a.x*b.x,a.y*b.y,a.z*b.z);
+    // The formula Unity documents for SmoothDamp (Game Programming Gems 4, 1.10).
+    public static Vector3 SmoothDamp(Vector3 c,Vector3 target,ref Vector3 v,float time,float maxSpeed,float dt){
+        time=Math.Max(.0001f,time);float w=2/time,k=w*dt,e=1/(1+k+.48f*k*k+.235f*k*k*k);
+        var d=c-target;float max=maxSpeed*time;if(d.magnitude>max)d=d*(max/d.magnitude);
+        var goal=target;target=c-d;var tmp=(v+d*w)*dt;v=(v-tmp*w)*e;var o=target+(d+tmp)*e;
+        if(Dot(goal-c,o-goal)>0){o=goal;v=(o-goal)/dt;}return o;}
+}
+public struct Vector4 {public float x,y,z,w;public Vector4(float a,float b,float c,float d){x=a;y=b;z=c;w=d;}}
+public struct Quaternion {
+    public float x,y,z,w;public Quaternion(float a,float b,float c,float d){x=a;y=b;z=c;w=d;}
+    public static Quaternion identity=>new Quaternion(0,0,0,1);
+    public static Quaternion AngleAxis(float deg,Vector3 a){a=a.normalized;float h=deg*Mathf.Deg2Rad/2,s=MathF.Sin(h);return new Quaternion(a.x*s,a.y*s,a.z*s,MathF.Cos(h));}
+    public static Quaternion Euler(float x,float y,float z)=>AngleAxis(y,Vector3.up)*AngleAxis(x,Vector3.right)*AngleAxis(z,Vector3.forward);
+    public static Quaternion operator*(Quaternion a,Quaternion b)=>new Quaternion(a.w*b.x+a.x*b.w+a.y*b.z-a.z*b.y,a.w*b.y+a.y*b.w+a.z*b.x-a.x*b.z,a.w*b.z+a.z*b.w+a.x*b.y-a.y*b.x,a.w*b.w-a.x*b.x-a.y*b.y-a.z*b.z);
+    public static Vector3 operator*(Quaternion q,Vector3 v){var u=new Vector3(q.x,q.y,q.z);var t=2*Vector3.Cross(u,v);return v+q.w*t+Vector3.Cross(u,t);}
+    public static Quaternion Inverse(Quaternion q)=>new Quaternion(-q.x,-q.y,-q.z,q.w);public static float Dot(Quaternion a,Quaternion b)=>a.x*b.x+a.y*b.y+a.z*b.z+a.w*b.w;
+    static Quaternion N(Quaternion q){float m=1/MathF.Sqrt(Dot(q,q));return new Quaternion(q.x*m,q.y*m,q.z*m,q.w*m);}
+    public static Quaternion Slerp(Quaternion a,Quaternion b,float t){t=Mathf.Clamp01(t);float d=Dot(a,b);if(d<0){b=new Quaternion(-b.x,-b.y,-b.z,-b.w);d=-d;}
+        float p=1-t,q=t;if(d<.9995f){float o=MathF.Acos(d),s=MathF.Sin(o);p=MathF.Sin((1-t)*o)/s;q=MathF.Sin(t*o)/s;}return N(new Quaternion(a.x*p+b.x*q,a.y*p+b.y*q,a.z*p+b.z*q,a.w*p+b.w*q));}
+    public static Quaternion FromToRotation(Vector3 a,Vector3 b){a=a.normalized;b=b.normalized;float d=Vector3.Dot(a,b);if(d<-.99999f)return AngleAxis(180,Math.Abs(a.x)<.9f?Vector3.Cross(a,Vector3.right):Vector3.Cross(a,Vector3.up));
+        var c=Vector3.Cross(a,b);return N(new Quaternion(c.x,c.y,c.z,1+d));}
+    public static Quaternion LookRotation(Vector3 f){f=f.normalized;float yaw=MathF.Atan2(f.x,f.z)*Mathf.Rad2Deg,pitch=-MathF.Asin(f.y)*Mathf.Rad2Deg;return Euler(pitch,yaw,0);}
+    public Vector3 eulerAngles{get{var f=this*Vector3.forward;var u=this*Vector3.up;var r=this*Vector3.right;float W(float a)=>(a%360+360)%360;
+        return new Vector3(W(-MathF.Asin(Math.Clamp(f.y,-1,1))*Mathf.Rad2Deg),W(MathF.Atan2(f.x,f.z)*Mathf.Rad2Deg),W(MathF.Atan2(r.y,u.y)*Mathf.Rad2Deg));}}
+}
+public struct Color {public float r,g,b,a;public Color(float x,float y,float z,float w=1){r=x;g=y;b=z;a=w;}public static Color white=>new Color(1,1,1);public static Color yellow=>new Color(1,.92f,.016f);
+    public static Color Lerp(Color a,Color b,float t)=>new Color(a.r+(b.r-a.r)*t,a.g+(b.g-a.g)*t,a.b+(b.b-a.b)*t,a.a+(b.a-a.a)*t);}
+public struct Color32 {public byte r,g,b,a;public Color32(byte x,byte y,byte z,byte w){r=x;g=y;b=z;a=w;}
+    static byte B(float f)=>(byte)Math.Round(Math.Clamp(f,0,1)*255);public static implicit operator Color32(Color c)=>new Color32(B(c.r),B(c.g),B(c.b),B(c.a));public static implicit operator Color(Color32 c)=>new Color(c.r/255f,c.g/255f,c.b/255f,c.a/255f);}
+public struct Rect {public float x,y,width,height;public Rect(float a,float b,float c,float d){x=a;y=b;width=c;height=d;}public Vector2 center=>new Vector2(x+width/2,y+height/2);public bool Contains(Vector2 p)=>p.x>=x&&p.x<x+width&&p.y>=y&&p.y<y+height;}
+public struct Ray {public Vector3 origin,direction;public Vector3 GetPoint(float d)=>origin+direction*d;}
+public struct Matrix4x4 {public Vector3 t,s;public static Matrix4x4 TRS(Vector3 a,Quaternion q,Vector3 b)=>new Matrix4x4{t=a,s=b};}
+public static class Mathf {
+    public const float PI=MathF.PI,Deg2Rad=PI/180,Rad2Deg=180/PI;
+    public static float Min(params float[] v)=>v.Min();public static float Max(params float[] v)=>v.Max();public static int Min(int a,int b)=>Math.Min(a,b);public static int Max(int a,int b)=>Math.Max(a,b);
+    public static float Clamp(float v,float a,float b)=>Math.Max(a,Math.Min(b,v));public static int Clamp(int v,int a,int b)=>Math.Max(a,Math.Min(b,v));public static float Clamp01(float v)=>Clamp(v,0,1);
+    public static float Lerp(float a,float b,float t)=>a+(b-a)*Clamp01(t);public static float SmoothStep(float a,float b,float t){t=Clamp01(t);return a+(b-a)*t*t*(3-2*t);}
+    public static float MoveTowards(float a,float b,float d)=>Math.Abs(b-a)<=d?b:a+Math.Sign(b-a)*d;public static float Exp(float a)=>MathF.Exp(a);public static float Sin(float a)=>MathF.Sin(a);public static float Cos(float a)=>MathF.Cos(a);public static float Tan(float a)=>MathF.Tan(a);
+    public static float Abs(float a)=>Math.Abs(a);public static int CeilToInt(float a)=>(int)MathF.Ceiling(a);public static int RoundToInt(float a)=>(int)MathF.Round(a);public static int FloorToInt(float a)=>(int)MathF.Floor(a);
+    public static float Pow(float a,float b)=>MathF.Pow(a,b);public static float Sqrt(float a)=>MathF.Sqrt(a);public static float Sign(float a)=>a<0?-1:1;public static float Repeat(float a,float l)=>a-MathF.Floor(a/l)*l;
+    public static float DeltaAngle(float a,float b){float d=Repeat(b-a,360);return d>180?d-360:d;}
+}
+public class Object {
+    public string name="";internal bool dead;public static implicit operator bool(Object o)=>!ReferenceEquals(o,null)&&!o.dead;
+    public static bool operator==(Object a,Object b)=>(bool)a==(bool)b&&(!(bool)a||ReferenceEquals(a,b));public static bool operator!=(Object a,Object b)=>!(a==b);public override bool Equals(object o)=>ReferenceEquals(this,o);public override int GetHashCode()=>base.GetHashCode();
+    public static void Destroy(Object o){if(!o)return;o.dead=true;if(o is GameObject g){g.transform.SetParent(null,false);Stub.Kill(g);}}public static void DestroyImmediate(Object o)=>Destroy(o);
+}
+public class ScriptableObject:Object {public static T CreateInstance<T>() where T:new()=>new T();}
+public class Component:Object {
+    public GameObject gameObject;public Transform transform=>gameObject.transform;public T GetComponent<T>() where T:class=>gameObject.GetComponent<T>();
+    public T[] GetComponentsInChildren<T>(bool all=false) where T:class{var r=new List<T>();void W(Transform t){r.AddRange(t.gameObject.parts.OfType<T>());foreach(var c in t.kids)W(c);}W(transform);return r.ToArray();}
+}
+public class Behaviour:Component {public bool enabled=true;public bool isActiveAndEnabled=>enabled&&gameObject.activeInHierarchy;}
+public class Coroutine {}
+public class YieldInstruction {}
+public class MonoBehaviour:Behaviour {
+    internal List<IEnumerator> co=new List<IEnumerator>();internal List<(float at,string n)> timers=new List<(float,string)>();
+    public Coroutine StartCoroutine(IEnumerator e){if(e.MoveNext())co.Add(e);return new Coroutine();}public void StopAllCoroutines()=>co.Clear();
+    public void Invoke(string n,float t)=>timers.Add((Time.time+t,n));public void CancelInvoke(string n)=>timers.RemoveAll(x=>x.n==n);
+}
+public class Transform:Component {
+    public Vector3 localPosition,localScale=Vector3.one;public Quaternion localRotation=Quaternion.identity;public Transform parent;internal List<Transform> kids=new List<Transform>();
+    public void SetParent(Transform p,bool stay=true){parent?.kids.Remove(this);parent=p;p?.kids.Add(this);}
+    public Vector3 World(Vector3 v){v=localRotation*Vector3.Scale(localScale,v)+localPosition;return parent?parent.World(v):v;}
+    public Vector3 position{get=>parent?parent.World(localPosition):localPosition;set{if(parent)throw new Exception("world position of a child");localPosition=value;}}
+    public Quaternion rotation{get=>parent?parent.rotation*localRotation:localRotation;set{localRotation=parent?Quaternion.Inverse(parent.rotation)*value:value;}}
+    public Vector3 forward=>rotation*Vector3.forward;public void Rotate(Vector3 a,float d)=>localRotation=localRotation*Quaternion.AngleAxis(d,a);
+}
+public class GameObject:Object {
+    internal List<Component> parts=new List<Component>();public Transform transform{get;}public bool activeSelf=true;public string tag;public bool activeInHierarchy{get{for(var t=transform;t;t=t.parent)if(!t.gameObject.activeSelf)return false;return true;}}
+    public GameObject(string n="",params Type[] types){name=n;transform=new Transform{gameObject=this};parts.Add(transform);Stub.objects.Add(this);foreach(var t in types)Add(t);}
+    internal Component Add(Type t){var c=(Component)Activator.CreateInstance(t);c.gameObject=this;parts.Add(c);Stub.Call(c,"Awake");return c;}
+    public T AddComponent<T>() where T:Component=>(T)Add(typeof(T));public T GetComponent<T>() where T:class=>parts.OfType<T>().FirstOrDefault();public void SetActive(bool a)=>activeSelf=a;
+}
+[AttributeUsage(AttributeTargets.Class,AllowMultiple=true)]public class RequireComponent:Attribute {public RequireComponent(params Type[] t){}}
+public class RangeAttribute:Attribute {public RangeAttribute(float a,float b){}}
+public class TooltipAttribute:Attribute {public TooltipAttribute(string s){}}
+public enum CameraClearFlags{SolidColor}
+public class Camera:Behaviour {
+    public float fieldOfView=60,nearClipPlane=.3f,farClipPlane=1000;public Color backgroundColor;public CameraClearFlags clearFlags;public float aspect=>(float)Screen.width/Screen.height;public void ResetProjectionMatrix(){}
+    public Ray ViewportPointToRay(Vector3 p){float h=MathF.Tan(fieldOfView*Mathf.Deg2Rad/2);return new Ray{origin=transform.position,direction=(transform.rotation*new Vector3((p.x*2-1)*h*aspect,(p.y*2-1)*h,1)).normalized};}
+    public Vector3 WorldToScreenPoint(Vector3 w){var v=Quaternion.Inverse(transform.rotation)*(w-transform.position);float h=MathF.Tan(fieldOfView*Mathf.Deg2Rad/2)*v.z;return new Vector3((v.x/(h*aspect)+1)*Screen.width/2,(v.y/h+1)*Screen.height/2,v.z);}
+}
+public enum LightType{Directional}public class Light:Behaviour {public LightType type;public float intensity=1;public Color color;}
+public class AudioListener:Behaviour {}
+public class AudioClip:Object {public float[] data;public int rate;public static AudioClip Create(string n,int len,int ch,int hz,bool s)=>new AudioClip{name=n,data=new float[len],rate=hz};public bool SetData(float[] d,int o){data=(float[])d.Clone();return true;}}
+public class AudioSource:Behaviour {public AudioClip clip;public float volume=1,panStereo,pitch=1,spatialBlend;public bool loop,isPlaying,playOnAwake;public void Play(){isPlaying=true;Stub.sounds.Add(clip.name);}public void Stop()=>isPlaying=false;}
+public class Mesh:Object {
+    public Vector3[] vertices=new Vector3[0];public int[] triangles=new int[0];public Color32[] colors32=new Color32[0];public Vector2[] uv;public Vector3[] normals;
+    public void SetVertices(List<Vector3> v)=>vertices=v.ToArray();public void SetColors(List<Color32> v)=>colors32=v.ToArray();public void SetNormals(List<Vector3> v)=>normals=v.ToArray();public void SetTriangles(List<int> v,int s)=>triangles=v.ToArray();
+    public void RecalculateNormals(){}public void RecalculateBounds(){}public void MarkDynamic(){}public Rendering.IndexFormat indexFormat;public void UploadMeshData(bool b){}public int vertexCount=>vertices.Length;
+}
+public class MeshFilter:Component {public Mesh sharedMesh;}
+public class Renderer:Component {public bool enabled=true,receiveShadows;public Material sharedMaterial;public Rendering.ShadowCastingMode shadowCastingMode;}
+public class MeshRenderer:Renderer {}
+public class Shader:Object {}
+public class Texture:Object {public int width=1,height=1;}public class Texture2D:Texture {public static Texture2D whiteTexture=new Texture2D();}
+public class Material:Object {public Texture mainTexture;public Shader shader;public Material(Shader s){shader=s;}public void SetVector(string a,Vector4 b){}public void SetFloat(string a,float b){}}
+public class TextAsset:Object {public string text;}
+public static class Resources {
+    public static T Load<T>(string n) where T:Object{if(typeof(T)==typeof(Shader))return (T)(Object)new Shader{name=n};if(typeof(T)==typeof(TextAsset))return (T)(Object)new TextAsset{text=System.IO.File.ReadAllText("client/Assets/Resources/"+n+".txt")};return typeof(T)==typeof(Texture2D)?(T)(Object)new Texture2D{name=n}:null;}
+    public static void UnloadAsset(Object o){}public static object UnloadUnusedAssets()=>null;}
+public static class Time {public static float time,deltaTime=1/60f;public static int frameCount;public static float unscaledTime=>time;public static float realtimeSinceStartup=>time;public static float unscaledDeltaTime=>deltaTime;public static float timeScale=1;}
+public enum ScreenOrientation{LandscapeLeft,LandscapeRight}
+public static class SleepTimeout {public const int NeverSleep=-1,SystemSetting=-2;}
+public static class Screen {public static int width=1920,height=960,sleepTimeout;public static Rect safeArea=new Rect(0,0,1920,960);public static ScreenOrientation orientation;}
+public enum TouchPhase{Began,Moved,Stationary,Ended,Canceled}public struct Touch {public int fingerId;public Vector2 position,deltaPosition;public TouchPhase phase;}
+public enum KeyCode{Escape,Space}public class Gyroscope {public bool enabled;public Quaternion attitude=Quaternion.identity;}
+public static class Input {public static List<Touch> touches=new List<Touch>();public static Vector3 mousePosition;public static bool multiTouchEnabled;public static Gyroscope gyro=new Gyroscope();public static int touchCount=>touches.Count;public static Touch GetTouch(int i)=>touches[i];
+    public static bool GetMouseButton(int i)=>false;public static bool GetMouseButtonDown(int i)=>false;public static bool GetKey(KeyCode k)=>false;public static bool GetKeyDown(KeyCode k)=>false;}
+public enum BatteryStatus{Unknown,Discharging}
+public static class SystemInfo {public static bool supportsGyroscope;public static float batteryLevel=-1;public static BatteryStatus batteryStatus;public static string deviceModel="stub",operatingSystem="stub";}
+public enum SystemLanguage{English,Russian}[Flags]public enum UserAuthorization{WebCam}
+public static class Application {public static bool isMobilePlatform=true;public static SystemLanguage systemLanguage=SystemLanguage.Russian;public static string version="1.0.0",identifier="stub";public static int targetFrameRate;public delegate void LowMemoryCallback();public static event LowMemoryCallback lowMemory;public static void RaiseLowMemory()=>lowMemory?.Invoke();
+    public static bool HasUserAuthorization(UserAuthorization a)=>false;public static object RequestUserAuthorization(UserAuthorization a)=>null;public static void OpenURL(string s)=>Stub.opened=s;}
+public static class QualitySettings {public static int vSyncCount,antiAliasing;}public static class RenderSettings {public static Color ambientLight;}
+public static class PlayerPrefs {public static Dictionary<string,object> d=new Dictionary<string,object>();static T G<T>(string k,T v)=>d.TryGetValue(k,out var o)?(T)o:v;public static int GetInt(string k,int v=0)=>G(k,v);public static float GetFloat(string k,float v=0)=>G(k,v);public static void SetInt(string k,int v)=>d[k]=v;public static void SetFloat(string k,float v)=>d[k]=v;public static bool HasKey(string k)=>d.ContainsKey(k);public static void Save(){}public static void DeleteKey(string k)=>d.Remove(k);}
+public static class Handheld {public static void Vibrate(){}}public static class Debug {public static void LogWarning(object o){}public static void LogException(Exception e)=>throw e;public static void Log(object o){}}
+public static class ColorUtility {public static bool TryParseHtmlString(string s,out Color c){int v=Convert.ToInt32(s.Substring(1),16);c=new Color32((byte)(v>>16),(byte)(v>>8),(byte)v,255);return true;}}
+public struct WebCamDevice {public bool isFrontFacing;public string name;}
+public class WebCamTexture:Texture {public static WebCamDevice[] devices=new WebCamDevice[0];public bool isPlaying,didUpdateThisFrame,videoVerticallyMirrored;public int videoRotationAngle;public WebCamTexture(string n,int w,int h,int f){}public void Play(){}public void Stop(){}public Color32[] GetPixels32(Color32[] p)=>p;}
+public static class JsonUtility {public static T FromJson<T>(string s)=>default;public static string ToJson(object o)=>"";}
+public enum FontStyle{Normal,Bold}public enum TextAnchor{MiddleCenter,MiddleLeft,UpperLeft}
+public class GUIStyleState {public Color textColor;}public class GUIContent {public string text;public static GUIContent none=new GUIContent("");public GUIContent(string s){text=s;}}
+public class GUIStyle {public static GUIStyle none=new GUIStyle();public FontStyle fontStyle;public bool wordWrap;public int fontSize;public TextAnchor alignment;public GUIStyleState normal=new GUIStyleState();public GUIStyle(){}public GUIStyle(GUIStyle s){}public float CalcHeight(GUIContent c,float w)=>Stub.Measure(c.text,fontSize,w);}
+public class GUISkin {public GUIStyle label=new GUIStyle(),textField=new GUIStyle();}public enum EventType{Layout,Repaint}public class Event {public EventType type=EventType.Repaint;public static Event current=new Event();public Vector2 mousePosition=new Vector2(-1,-1);}
+public static class GUI {public static Color color=Color.white;public static GUISkin skin=new GUISkin();public static Matrix4x4 matrix;
+    public static void DrawTexture(Rect r,Texture t)=>Stub.gui.Add(new Stub.Item{r=r,c=color,image=t.name});public static void Label(Rect r,string s,GUIStyle g)=>Stub.gui.Add(new Stub.Item{r=r,c=g.normal.textColor,text=s,size=g.fontSize,center=g.alignment==TextAnchor.MiddleCenter});
+    public static bool Button(Rect r,GUIContent c,GUIStyle s){Stub.buttons.Add(r);if(Stub.click is Vector2 p&&r.Contains(p)){Stub.click=null;return true;}return false;}
+    public static string TextField(Rect r,string s,int n,GUIStyle g)=>s;public static float HorizontalSlider(Rect r,float v,float a,float b)=>v;}
+public static class Stub {
+    public class Item {public Rect r;public Color c;public string text,image="";public int size;public bool center;}
+    public static List<GameObject> objects=new List<GameObject>();public static List<Item> gui=new List<Item>();public static List<Rect> buttons=new List<Rect>();public static List<string> sounds=new List<string>();public static Vector2? click;public static string opened;
+    public static Func<string,int,float,float> Measure=(s,z,w)=>s.Split('\n').Sum(l=>MathF.Ceiling(Math.Max(1,l.Length*z*.56f/w)))*z*1.2f;
+    static readonly Dictionary<(Type,string),MethodInfo> cache=new Dictionary<(Type,string),MethodInfo>();
+    public static void Call(object o,string n,params object[] a){var k=(o.GetType(),n);if(!cache.TryGetValue(k,out var m))cache[k]=m=k.Item1.GetMethod(n,BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.DeclaredOnly);
+        if(m!=null)try{m.Invoke(o,a);}catch(TargetInvocationException e){System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerException).Throw();}}
+    internal static void Kill(GameObject g){objects.Remove(g);foreach(var c in g.parts){Call(c,"OnDestroy");c.dead=true;}foreach(var k in g.transform.kids.ToArray())Kill(k.gameObject);}
+    public static void Frame(float dt){Time.deltaTime=dt;Time.time+=dt;Time.frameCount++;
+        foreach(var g in objects.ToArray())if(!g.dead&&g.activeInHierarchy)foreach(var b in g.parts.OfType<MonoBehaviour>().ToArray()){
+            foreach(var e in b.co.ToArray())if(!e.MoveNext())b.co.Remove(e);
+            foreach(var t in b.timers.Where(t=>t.at<=Time.time).ToArray()){b.timers.Remove(t);Call(b,t.n);}
+            if(b.enabled)Call(b,"Update");}
+        gui.Clear();buttons.Clear();foreach(var g in objects.ToArray())if(!g.dead&&g.activeInHierarchy)foreach(var b in g.parts.OfType<MonoBehaviour>().ToArray())Call(b,"OnGUI");}
+}
+}
+namespace UnityEngine.Rendering {public enum ShadowCastingMode{Off,On}public enum IndexFormat{UInt16,UInt32}}
+namespace UnityEngine.Networking {
+public class DownloadHandlerBuffer {public string text="";}public class UploadHandlerRaw {public UploadHandlerRaw(byte[] b){}}
+public class UnityWebRequest:IDisposable {public enum Result{Success,Error}public Result result=Result.Error;public long responseCode;public DownloadHandlerBuffer downloadHandler;public UploadHandlerRaw uploadHandler;public int timeout,redirectLimit;public UnityWebRequest(string u,string m){}public void SetRequestHeader(string a,string b){}public object SendWebRequest()=>null;public void Dispose(){}}
+}

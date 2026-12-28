@@ -1,0 +1,7 @@
+services:
+  arena:
+    build: .
+    environment:
+      ARENA_BIND: 0.0.0.0
+    ports:
+      - "${ARENA_BIND:-127.0.0.1}:${ARENA_PORT:-8787}:8787"

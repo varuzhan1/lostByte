@@ -1,0 +1,27 @@
+{
+  "draft": true,
+  "ageRating": {
+    "cartoonOrFantasyViolence": "Frequent, virtual drones and energy pulses",
+    "gunsOrOtherWeapons": "Frequent, fictional blasters",
+    "realisticViolence": false,
+    "bloodOrGore": false,
+    "chat": false,
+    "userGeneratedContent": false,
+    "gambling": false,
+    "lootBoxes": false,
+    "advertising": false,
+    "unrestrictedWeb": false,
+    "sharedLocation": false,
+    "datingAndRelationships": false,
+    "medicalOrWellnessTopics": false,
+    "inAppControls": false,
+    "finalRating": null
+  },
+  "exportChecklist": [
+    "Inspect bundled encryption in the IPA and UnityFramework.",
+    "Distinguish Apple operating system features from third-party implementations.",
+    "Complete the App Store Connect questionnaire and check distribution territories.",
+    "Provide documentation if required by Apple."
+  ],
+  "usesNonExemptEncryption": null
+}

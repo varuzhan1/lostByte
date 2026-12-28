@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect id="background" width="1024" height="1024" fill="#001922"/>
+<image id="artwork" width="1024" height="1024" xlink:href="AppIcon.png"/>
+<g id="optional-highlight" opacity="0" fill="#a8ffff"><path d="M512 348L526 460 620 473 526 486 512 607 498 486 404 473 498 460Z"/></g>
+</svg>

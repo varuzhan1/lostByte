@@ -1,0 +1,16 @@
+Privacy policy
+
+Scope
+This policy covers LiveKiller 1.0.0 for iPhone from LostByte. The game is played solo and offline. No account is needed.
+
+Camera and motion
+With permission, the game shows the rear camera image as the play background. Motion data can change the direction of view. Processing stays on the device. The game does not record video, send images anywhere or recognize faces. Revoke camera access in iOS Settings at any time. The game remains fully playable without it.
+
+Local storage
+Settings, scores and records are kept on the device until you delete the app and its data. Offloading the app can retain this information. iOS manages device backups. Camera frames exist only in device memory during play.
+
+Data collection
+The game has no ads, purchases, tracking or analytics and does not send data to the developer. If you allow it in iOS Settings, Apple may share crash and usage reports with developers under its own policies.
+
+Questions
+Contact details are on the support page linked from the LiveKiller page in the App Store. Material you choose to send is used only to answer you, and you can ask to have it deleted.

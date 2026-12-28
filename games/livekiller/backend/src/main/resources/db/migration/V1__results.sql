@@ -1,0 +1,10 @@
+CREATE TABLE results (
+  player UUID NOT NULL,
+  match_id UUID NOT NULL,
+  ended_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  outcome VARCHAR(4) NOT NULL,
+  score INTEGER NOT NULL,
+  shots INTEGER NOT NULL,
+  hits INTEGER NOT NULL,
+  PRIMARY KEY(player, match_id)
+);

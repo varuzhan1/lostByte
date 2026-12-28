@@ -1,0 +1,120 @@
+using UnityEngine;
+using Rift;
+
+public partial class Arena {
+    float sensitivity,size,lift,calibrationStart,lastLive,sampleAt,adaptAt,relaxAt;
+    bool waveChoice,resuming,settingsPending;
+    int lookFinger=-1,fireFinger=-1,effective=-1,thermal,slow;
+    ScreenOrientation orientation;
+    TouchLayout pads;
+    string stats;
+    bool Local=>config.environment=="local";
+    float Effects=>effective==0?fx*.6f:fx;
+    void Calibrate(bool waves,bool resume=false){
+        waveChoice=waves;resuming=resume;settingsPending=false;
+        page=Page.Calibration;calibrationStart=Time.unscaledTime;
+        feed.AllowSpatial=motion&&!duel;
+        if(consent)feed.StartFeed();
+        if(motion&&!duel&&SystemInfo.supportsGyroscope&&!feed.Spatial)Input.gyro.enabled=true;
+    }
+    void StartCalibrated(){
+        lastLive=Time.unscaledTime;
+        if(resuming){
+            resuming=false;Center();page=Page.Game;Screen.sleepTimeout=SleepTimeout.NeverSleep;
+        }else if(duel)page=Page.Network;
+        else StartSolo(waveChoice);
+    }
+    void CameraProblem(){
+        feed.StopFeed();Rest();page=Page.CameraIssue;
+    }
+    void Rest(){
+        if(SystemInfo.supportsGyroscope)Input.gyro.enabled=false;
+        Screen.sleepTimeout=SleepTimeout.SystemSetting;
+        gyro=false;held=false;chargeAt=-1;fireFinger=lookFinger=-1;CancelInvoke(nameof(Echo));
+        if(solo!=null)solo.charge=-1;
+    }
+    void OnDestroy(){
+        Application.lowMemory-=LowMemory;
+        Rest();
+    }
+    void CaptureStats(){
+        if(!config.diagnostics)return;
+        stats=string.Format("{0:F1} FPS     {1:F1} ms     {2} MB (managed)\nCamera   {3}     AR   {4}\nCV   {5}     Backend   {6}     Thermal   {7}/3",
+            1f/Mathf.Max(.0001f,average),average*1000,System.GC.GetTotalMemory(false)/1048576,
+            feed.Live?"ON":"OFF",feed.Spatial?(feed.Tracking?"TRACKING":"LIMITED"):"OFF",
+            feed.Opponent==0?"OFF":feed.Visible?"TAG":"SCAN",net.Online?"ONLINE":"OFFLINE",thermal);
+    }
+    void LowMemory(){
+        relaxAt=Time.unscaledTime+60;
+        ApplyQuality(0);
+        foreach(var stack in pool)if(stack!=null)while(stack.Count>0)Destroy(stack.Pop());
+        if(page!=Page.Game)Resources.UnloadUnusedAssets();
+    }
+    void ApplyQuality(int level){
+        if(effective==level)return;
+        effective=level;
+        Application.targetFrameRate=level==0?30:60;
+        QualitySettings.vSyncCount=0;QualitySettings.antiAliasing=level==2?4:0;
+        feed.scanRate=level==0?6:level==1?9:12;
+    }
+    void Adapt(){
+        if(page==Page.Game&&orientation!=Screen.orientation){orientation=Screen.orientation;Center();}
+        if(Time.unscaledTime<adaptAt)return;
+        adaptAt=Time.unscaledTime+2;thermal=feed.Thermal;
+        if(thermal>=2){relaxAt=Time.unscaledTime+20;ApplyQuality(0);return;}
+        if(Time.unscaledTime<relaxAt)return;
+        if(quality!=3){ApplyQuality(quality);return;}
+        if(page!=Page.Game)return;
+        if(SystemInfo.batteryLevel>=0&&SystemInfo.batteryLevel<.15f&&SystemInfo.batteryStatus==BatteryStatus.Discharging){
+            ApplyQuality(0);return;
+        }
+        if(effective==0){ApplyQuality(1);slow=0;return;}
+        slow=average>.024f?slow+1:0;
+        if(slow>=2){ApplyQuality(0);relaxAt=Time.unscaledTime+25;slow=0;}
+        else if(thermal==1&&effective>1)ApplyQuality(1);
+    }
+    void Swipe(Vector2 delta){
+        yaw=Mathf.Clamp(yaw+delta.x*.12f*sensitivity,-52,52);
+        tilt=Mathf.Clamp(tilt-delta.y*.12f*sensitivity,-34,34);
+    }
+#if UNITY_IOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern void LKImpact(int strong);
+    void Buzz(bool strong){if(haptic)LKImpact(strong?1:0);}
+#else
+    void Buzz(bool strong){if(haptic&&strong&&Application.isMobilePlatform)Handheld.Vibrate();}
+#endif
+    void Recharge(){if(solo.Reload())Sfx(4);}
+    void Shield(){if(solo.Shield())Sfx(7);}
+    bool ControlsInput(){
+        bool fire=false;
+        for(int i=0;i<Input.touchCount;i++){
+            Touch t=Input.GetTouch(i);
+            Vector2 p=Virtual(t.position);
+            int id=t.fingerId;
+            if(t.phase==TouchPhase.Canceled||t.phase==TouchPhase.Ended){
+                if(id==lookFinger)lookFinger=-1;
+                if(id==fireFinger){
+                    fireFinger=-1;
+                    if(t.phase==TouchPhase.Canceled){held=false;chargeAt=-1;}
+                }
+                continue;
+            }
+            if(t.phase==TouchPhase.Began){
+                if(pads.pause.Hit(p.x,p.y)){Pause();return false;}
+                if(pads.fire.Hit(p.x,p.y)){if(fireFinger<0)fireFinger=id;}
+                else if(pads.aim.Hit(p.x,p.y))aim=!aim;
+                else if(!duel&&pads.center.Hit(p.x,p.y))Center();
+                else if(pads.swap.Hit(p.x,p.y))Next();
+                else if(!duel&&pads.reload.Hit(p.x,p.y))Recharge();
+                else if(!duel&&solo.survival&&pads.shield.Hit(p.x,p.y))Shield();
+                else if(!duel&&lookFinger<0)lookFinger=id;
+            }
+            if(id==fireFinger)fire=true;
+            if(id==lookFinger&&!gyro&&!(motion&&feed.Spatial&&feed.Tracking))Swipe(t.deltaPosition/scale);
+        }
+        if(Input.touchCount==0&&fireFinger>=0){fireFinger=-1;held=false;chargeAt=-1;}
+        if(Application.isMobilePlatform||Input.touchCount>0)return fire;
+        Vector2 mouse=Virtual(Input.mousePosition);
+        return Input.GetKey(KeyCode.Space)||Input.GetMouseButton(0)&&pads.fire.Hit(mouse.x,mouse.y);
+    }
+}

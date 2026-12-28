@@ -1,0 +1,16 @@
+fileFormatVersion: 2
+guid: 20f1cf4f297d42e692133be027d42829
+PluginImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  platformData:
+  - first:
+      Any:
+    second:
+      enabled: 0
+      settings: {}
+  - first:
+      iPhone: iOS
+    second:
+      enabled: 1
+      settings: {}

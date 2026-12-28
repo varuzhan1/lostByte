@@ -1,0 +1,34 @@
+# Template for an approved, isolated, persistent owner-run Mac.
+# Do not run untrusted pull requests or deploy on a public repository runner.
+name: LiveKiller local archive
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: livekiller-ios-archive
+  cancel-in-progress: false
+jobs:
+  archive:
+    if: github.ref_name == github.event.repository.default_branch && github.actor == github.repository_owner && github.event.repository.private
+    environment: approved-ios-build
+    runs-on: [self-hosted, macOS, livekiller]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare a local signed archive without delivery
+        working-directory: games/livekiller
+        env:
+          UNITY_EDITOR: ${{ vars.UNITY_EDITOR }}
+          LK_TEAM_ID: ${{ secrets.LK_TEAM_ID }}
+          LK_BUILD_NUMBER: ${{ github.run_number }}
+        run: bash scripts/ios.sh prepare-testflight
+      - name: Preserve private files on this Mac
+        working-directory: games/livekiller
+        run: |
+          set -euo pipefail
+          umask 077
+          destination="$HOME/Library/Application Support/LiveKiller/archives/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$destination"
+          ditto builds/testflight "$destination"

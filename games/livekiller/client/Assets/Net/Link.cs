@@ -1,0 +1,134 @@
+using System;
+using System.Collections;
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.WebSockets;
+using System.Text;
+using System.Threading;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace Rift {
+[Serializable] public class Snapshot {
+    public string code,phase;
+    public int me,players,hp,enemyHp,energy,score,enemyScore,winner,ms,round,seq,shots,hits;
+    public bool ready,enemyReady,enemyOnline;
+}
+[Serializable] public class Guest { public string token; }
+[Serializable] public class EventData { public string action; public int round,seq,weapon,marker; }
+
+public class Link:MonoBehaviour {
+    public Snapshot state;
+    public string error;
+    public bool busy;
+    public bool Online {get{return socket!=null&&socket.State==WebSocketState.Open&&Time.realtimeSinceStartup-last<3;}}
+    string root,token;
+    float last;
+    int seq;
+    ClientWebSocket socket;
+    ConcurrentQueue<string> messages;
+    readonly SemaphoreSlim gate=new SemaphoreSlim(1);
+    static bool Local(string host){
+        IPAddress ip;
+        if(!IPAddress.TryParse(host,out ip)||ip.ToString()!=host)return false;
+        byte[] b=ip.GetAddressBytes();
+        return b.Length==4&&(b[0]==10||b[0]==127||b[0]==192&&b[1]==168||b[0]==172&&b[1]>=16&&b[1]<=31);
+    }
+    public void Join(string host,string code){
+        if(busy||state!=null)return;
+        Uri uri;
+        bool secure=Uri.TryCreate(host,UriKind.Absolute,out uri)&&uri.Scheme=="https"&&uri.HostNameType==UriHostNameType.Dns
+            && !uri.IsLoopback&&uri.AbsolutePath=="/"&&uri.UserInfo==""&&uri.Query==""&&uri.Fragment=="";
+        bool local=Local(host);
+#if UNITY_IOS && !UNITY_EDITOR && !DEVELOPMENT_BUILD
+        local=false;
+#endif
+        if((!local&&!secure)||code!=""&&!System.Text.RegularExpressions.Regex.IsMatch(code,"^[0-9]{6}$")){
+            error="IP / CODE";return;
+        }
+        root=secure?uri.GetLeftPart(UriPartial.Authority):"http://"+host+":8787";
+        error=null;busy=true;
+        StartCoroutine(Open(code));
+    }
+    IEnumerator Request(string path,Action<string> success){
+        using(var req=new UnityWebRequest(root+path,"POST")){
+            req.downloadHandler=new DownloadHandlerBuffer();
+            req.uploadHandler=new UploadHandlerRaw(new byte[0]);
+            req.timeout=6;req.redirectLimit=0;
+            if(token!=null) req.SetRequestHeader("Authorization","Bearer "+token);
+            yield return req.SendWebRequest();
+            if(success==null)yield break;
+            if(req.result!=UnityWebRequest.Result.Success) error="HTTP "+req.responseCode;
+            else {
+                try {success(req.downloadHandler.text);}
+                catch(Exception){error="FORMAT";}
+            }
+        }
+    }
+    IEnumerator Open(string code){
+        if(token==null)yield return Request("/guest",s=>token=JsonUtility.FromJson<Guest>(s).token);
+        if(error==null)yield return Request(code==""?"/create":"/join/"+code,s=>state=JsonUtility.FromJson<Snapshot>(s));
+        busy=false;
+        if(error==null&&state!=null){seq=state.seq;Reconnect();}
+        else token=null;
+    }
+    public void Reconnect(){
+        if(state==null)return;
+        CloseSocket();
+        error=null;messages=new ConcurrentQueue<string>();last=Time.realtimeSinceStartup;
+        socket=new ClientWebSocket();
+        Receive(socket,messages);
+    }
+    async void Receive(ClientWebSocket ws,ConcurrentQueue<string> queue){
+        try {
+            ws.Options.SetRequestHeader("Authorization","Bearer "+token);
+            using(var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+                await ws.ConnectAsync(new Uri(root.Replace("https:","wss:").Replace("http:","ws:")+"/play"),timeout.Token);
+            byte[] data=new byte[8192];
+            while(ws.State==WebSocketState.Open){
+                int n=0;
+                WebSocketReceiveResult part;
+                do {
+                    part=await ws.ReceiveAsync(new ArraySegment<byte>(data,n,data.Length-n),CancellationToken.None);
+                    if(part.MessageType!=WebSocketMessageType.Text)throw new Exception();
+                    n+=part.Count;
+                }while(!part.EndOfMessage&&n<data.Length);
+                if(!part.EndOfMessage||queue.Count>30)throw new Exception();
+                queue.Enqueue(Encoding.UTF8.GetString(data,0,n));
+            }
+        }catch(Exception){queue.Enqueue("");}
+    }
+    void Update(){
+        if(socket==null)return;
+        string json;
+        while(messages.TryDequeue(out json)){
+            try{
+                Snapshot next=JsonUtility.FromJson<Snapshot>(json);
+                if(next==null||next.phase=="CLOSED"||next.code!=state.code)throw new Exception();
+                state=next;seq=Math.Max(seq,state.seq);last=Time.realtimeSinceStartup;
+            }catch(Exception){error="WS";CloseSocket();return;}
+        }
+        if(Time.realtimeSinceStartup-last>5){error="TIMEOUT";CloseSocket();}
+    }
+    public async void Send(string action,int weapon=0,int marker=0){
+        if(!Online)return;
+        ClientWebSocket ws=socket;
+        byte[] bytes=Encoding.UTF8.GetBytes(JsonUtility.ToJson(new EventData{action=action,seq=++seq,round=state.round,weapon=weapon,marker=marker}));
+        await gate.WaitAsync();
+        try{
+            if(ws==socket)await ws.SendAsync(new ArraySegment<byte>(bytes),WebSocketMessageType.Text,true,CancellationToken.None);
+        }catch(Exception){if(ws==socket)error="SEND";}
+        finally{gate.Release();}
+    }
+    void CloseSocket(){
+        var ws=socket;socket=null;
+        if(ws!=null){ws.Abort();ws.Dispose();}
+    }
+    public void Leave(){
+        StopAllCoroutines();CloseSocket();
+        if(token!=null)StartCoroutine(Request("/leave",null));
+        token=null;state=null;busy=false;error=null;
+    }
+    void OnDestroy(){CloseSocket();}
+}
+}

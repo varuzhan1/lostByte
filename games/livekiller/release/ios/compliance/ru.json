@@ -1,0 +1,27 @@
+{
+  "draft": true,
+  "ageRating": {
+    "cartoonOrFantasyViolence": "Часто, виртуальные дроны и энергетические импульсы",
+    "gunsOrOtherWeapons": "Часто, фантастические бластеры",
+    "realisticViolence": false,
+    "bloodOrGore": false,
+    "chat": false,
+    "userGeneratedContent": false,
+    "gambling": false,
+    "lootBoxes": false,
+    "advertising": false,
+    "unrestrictedWeb": false,
+    "sharedLocation": false,
+    "datingAndRelationships": false,
+    "medicalOrWellnessTopics": false,
+    "inAppControls": false,
+    "finalRating": null
+  },
+  "exportChecklist": [
+    "Проверить криптографические библиотеки в IPA и UnityFramework.",
+    "Разделить механизмы Apple и сторонних поставщиков.",
+    "Пройти анкету App Store Connect и проверить страны распространения.",
+    "Предоставить документы, если их запросит Apple."
+  ],
+  "usesNonExemptEncryption": null
+}

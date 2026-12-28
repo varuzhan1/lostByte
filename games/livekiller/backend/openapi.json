@@ -1,0 +1,442 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Arena LAN API",
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8787"
+    }
+  ],
+  "security": [
+    {
+      "guest": []
+    }
+  ],
+  "paths": {
+    "/guest": {
+      "post": {
+        "summary": "Create guest",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Guest"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 invalid session, 403 Origin denied, 404 room not found, 409 invalid membership, 429 rate limited"
+          }
+        },
+        "security": []
+      }
+    },
+    "/profile": {
+      "get": {
+        "summary": "Guest UUID and inventory",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 invalid session, 403 Origin denied, 404 room not found, 409 invalid membership, 429 rate limited"
+          }
+        }
+      }
+    },
+    "/create": {
+      "post": {
+        "summary": "Create room",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 invalid session, 403 Origin denied, 404 room not found, 409 invalid membership, 429 rate limited"
+          }
+        }
+      }
+    },
+    "/join/{code}": {
+      "post": {
+        "summary": "Join room",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 invalid session, 403 Origin denied, 404 room not found, 409 invalid membership, 429 rate limited"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{5}$"
+            }
+          }
+        ]
+      }
+    },
+    "/state": {
+      "get": {
+        "summary": "Current snapshot",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 invalid session, 403 Origin denied, 404 room not found, 409 invalid membership, 429 rate limited"
+          }
+        }
+      }
+    },
+    "/leave": {
+      "post": {
+        "summary": "Close room",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "default": {
+            "description": "400 invalid request, 401 invalid session, 403 Origin denied, 404 room not found, 409 invalid membership, 429 rate limited"
+          }
+        }
+      }
+    },
+    "/stats": {
+      "get": {
+        "summary": "Aggregates",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stats"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 invalid session, 403 Origin denied, 404 room not found, 409 invalid membership, 429 rate limited"
+          }
+        }
+      }
+    },
+    "/history": {
+      "get": {
+        "summary": "Last 50 matches",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/History"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 invalid session, 403 Origin denied, 404 room not found, 409 invalid membership, 429 rate limited"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Liveness",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 invalid session, 403 Origin denied, 404 room not found, 409 invalid membership, 429 rate limited"
+          }
+        },
+        "security": []
+      }
+    },
+    "/metrics": {
+      "get": {
+        "summary": "Process counters",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Metrics"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 invalid session, 403 Origin denied, 404 room not found, 409 invalid membership, 429 rate limited"
+          }
+        },
+        "security": []
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "guest": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "History": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Result"
+        }
+      },
+      "Guest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "weapons": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "weapons"
+        ]
+      },
+      "State": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "me": {
+            "type": "integer"
+          },
+          "players": {
+            "type": "integer"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "enemyReady": {
+            "type": "boolean"
+          },
+          "hp": {
+            "type": "integer"
+          },
+          "enemyHp": {
+            "type": "integer"
+          },
+          "energy": {
+            "type": "integer"
+          },
+          "score": {
+            "type": "integer"
+          },
+          "enemyScore": {
+            "type": "integer"
+          },
+          "winner": {
+            "type": "integer"
+          },
+          "ms": {
+            "type": "integer"
+          },
+          "round": {
+            "type": "integer"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "enemyOnline": {
+            "type": "boolean"
+          },
+          "shots": {
+            "type": "integer"
+          },
+          "hits": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "phase",
+          "me",
+          "players",
+          "ready",
+          "enemyReady",
+          "hp",
+          "enemyHp",
+          "energy",
+          "score",
+          "enemyScore",
+          "winner",
+          "ms",
+          "round",
+          "seq",
+          "enemyOnline",
+          "shots",
+          "hits"
+        ]
+      },
+      "Stats": {
+        "type": "object",
+        "properties": {
+          "GAMES": {
+            "type": "integer"
+          },
+          "WINS": {
+            "type": "integer"
+          },
+          "HITS": {
+            "type": "integer"
+          },
+          "SHOTS": {
+            "type": "integer"
+          },
+          "SCORE": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "GAMES",
+          "WINS",
+          "HITS",
+          "SHOTS",
+          "SCORE"
+        ]
+      },
+      "Result": {
+        "type": "object",
+        "properties": {
+          "PLAYER": {
+            "type": "string"
+          },
+          "MATCH_ID": {
+            "type": "string"
+          },
+          "ENDED_AT": {
+            "type": "string"
+          },
+          "OUTCOME": {
+            "type": "string"
+          },
+          "SCORE": {
+            "type": "integer"
+          },
+          "SHOTS": {
+            "type": "integer"
+          },
+          "HITS": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "PLAYER",
+          "MATCH_ID",
+          "ENDED_AT",
+          "OUTCOME",
+          "SCORE",
+          "SHOTS",
+          "HITS"
+        ]
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "Metrics": {
+        "type": "object",
+        "properties": {
+          "rooms": {
+            "type": "integer"
+          },
+          "guests": {
+            "type": "integer"
+          },
+          "matches": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rooms",
+          "guests",
+          "matches"
+        ]
+      }
+    }
+  }
+}

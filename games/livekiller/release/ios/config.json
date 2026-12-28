@@ -1,0 +1,12 @@
+{
+  "title": "LiveKiller",
+  "company": "LostByte",
+  "version": "1.0.0",
+  "build": 1,
+  "bundleId": "com.lostbyte.livekiller",
+  "minimumIOS": "17.0",
+  "environment": "production",
+  "endpoint": "",
+  "duel": false,
+  "diagnostics": false
+}

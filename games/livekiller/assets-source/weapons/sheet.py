@@ -14,7 +14,7 @@ def spaced(xy, text, font, fill, gap, anchor='l'):
 spaced((W/2, 400), 'LIVEKILLER', F('bahnschrift.ttf', 330), INK, 62, 'm'); spaced((W/2, 580), 'WEAPON COLLECTION', F('bahnschrift.ttf', 118), SOFT, 44, 'm'); spaced((W/2, 730), 'LOSTBYTE', F('bahnschrift.ttf', 84), RED, 40, 'm')
 cw, ch = (W-2*M)/2, (H-HEAD-FOOT)/5
 for i, w in enumerate(cat):
-    cx, cy = M+cw*(i % 2), HEAD+ch*(i//2); im = Image.open(os.path.join(src, f"cell-{w['id'][3:]}.png")).convert('RGBA'); e = Image.new('L', im.size, 0); e.paste(255, (62, 62, im.width-62, im.height-62)); im.putalpha(ImageChops.multiply(im.getchannel('A'), e.filter(ImageFilter.BoxBlur(60)))); k = min((cw-150)/im.width, (ch-300)/im.height); im = im.resize((int(im.width*k), int(im.height*k)), Image.LANCZOS)
+    cx, cy = M+cw*(i % 2), HEAD+ch*(i//2); im = Image.open(os.path.join(src, f"cell-{w['id'][3:]}.png")).convert('RGBA'); e = Image.new('L', im.size, 0); e.paste(255, (62, 62, im.width-62, im.height-62)); a = im.getchannel('A'); im.putalpha(ImageChops.lighter(ImageChops.multiply(a, e.filter(ImageFilter.BoxBlur(60))), a.point(lambda v: 0 if v < 245 else (v-245)*255//10))); k = min((cw-150)/im.width, (ch-300)/im.height); im = im.resize((int(im.width*k), int(im.height*k)), Image.LANCZOS)
     sheet.paste(im, (int(cx+(cw-im.width)/2), int(cy+40+(ch-300-im.height)/2)), im); by = cy+ch-95
     dr.line((cx+80, by-135, cx+cw-80, by-135), fill=(150, 155, 161), width=4); dr.text((cx+80, by), f'{i+1:02d}', font=F('bahnschrift.ttf', 118), fill=RED, anchor='ls')
     spaced((cx+270, by), w['reference'].upper(), F('bahnschrift.ttf', 74), INK, 5); spaced((cx+cw-80, by), f"{w['id']}  {w['publicName'].upper()}", F('bahnschrift.ttf', 60), SOFT, 6, 'r')

@@ -1,0 +1,96 @@
+# LiveKiller for iPhone, without an own Mac: Unity exports the Xcode project on Linux, a hosted Mac archives it.
+# Starts only from a tag: livekiller-1.0.0-check-N builds without signing; livekiller-1.0.0-upload-N also signs and
+# uploads to App Store Connect, and only when scripts/release.cjs finds no blockers. Review is never submitted from here.
+# Repository secrets, added by the owner (Settings -> Secrets and variables -> Actions):
+#   UNITY_LICENSE (text of the .ulf file), UNITY_EMAIL, UNITY_PASSWORD
+#   APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   only for upload tags
+name: LiveKiller iOS
+on:
+  push:
+    tags: ['livekiller-*-check-*', 'livekiller-*-upload-*']
+permissions:
+  contents: read
+concurrency:
+  group: livekiller-ios
+defaults:
+  run:
+    working-directory: games/livekiller
+jobs:
+  unity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Release gate
+        if: contains(github.ref_name, '-upload-')
+        run: node -e "const no=require('./scripts/release.cjs').blockers();if(no.length){console.error('Release is blocked:\n - '+no.join('\n - '));process.exit(1);}"
+      - name: Build number
+        run: node -e "const fs=require('fs'),p='release/ios/config.json',c=JSON.parse(fs.readFileSync(p));c.build=Number(process.env.GITHUB_RUN_NUMBER);fs.writeFileSync(p,JSON.stringify(c,null,2));"
+      # The Unity image needs more space than the runner has by default.
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+        working-directory: .
+      - uses: actions/cache@v4
+        with:
+          path: games/livekiller/client/Library
+          key: livekiller-ios-${{ hashFiles('games/livekiller/client/Packages/manifest.json', 'games/livekiller/client/ProjectSettings/ProjectVersion.txt') }}
+      - uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: games/livekiller/client
+          targetPlatform: iOS
+          buildMethod: BuildArena.IOS
+          versioning: None
+          allowDirtyBuild: true
+      # tar keeps the executable bits that an artifact would lose.
+      - run: sudo tar -C builds -czf "$RUNNER_TEMP/xcode.tgz" ios
+      - uses: actions/upload-artifact@v4
+        with: { name: xcode-project, path: '${{ runner.temp }}/xcode.tgz', retention-days: 1, if-no-files-found: error }
+  xcode:
+    needs: unity
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: xcode-project, path: '${{ runner.temp }}' }
+      - name: Select Xcode with the iOS 26 SDK or newer
+        run: |
+          app=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)
+          test -n "$app" || { echo "::error::Xcode 26 or newer is missing on this runner"; exit 1; }
+          sudo xcode-select -s "$app"; xcodebuild -version
+      - name: Archive without signing
+        run: |
+          mkdir -p builds && tar -C builds -xzf "$RUNNER_TEMP/xcode.tgz"
+          target=(-project builds/ios/Unity-iPhone.xcodeproj)
+          test ! -d builds/ios/Unity-iPhone.xcworkspace || target=(-workspace builds/ios/Unity-iPhone.xcworkspace)
+          xcodebuild "${target[@]}" -scheme Unity-iPhone -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/LiveKiller.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
+      - name: Verify the archive
+        run: |
+          plist="$(ls -d "$RUNNER_TEMP"/LiveKiller.xcarchive/Products/Applications/*.app)/Info.plist"
+          read_key() { /usr/libexec/PlistBuddy -c "Print $1" "$plist"; }
+          test "$(read_key CFBundleIdentifier)" = "$(node -p "require('./release/ios/config.json').bundleId")"
+          test "$(read_key CFBundleShortVersionString)" = "$(node -p "require('./release/ios/config.json').version")"
+          test "$(read_key CFBundleVersion)" = "$GITHUB_RUN_NUMBER"
+          ls "$RUNNER_TEMP"/LiveKiller.xcarchive/dSYMs
+      - name: Sign and upload to App Store Connect
+        if: contains(github.ref_name, '-upload-')
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          for name in TEAM KEY_ID ISSUER P8; do test -n "${!name}" || { echo "::error::The secret for $name is missing"; exit 1; }; done
+          key="$RUNNER_TEMP/asc.p8"; trap 'rm -f "$key"' EXIT
+          (umask 077; printf '%s\n' "$P8" > "$key")
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          sed "s/LK_TEAM_PLACEHOLDER/$TEAM/" release/ios/signing/ExportOptions.plist > "$options"
+          /usr/libexec/PlistBuddy -c 'Set :destination upload' "$options"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/LiveKiller.xcarchive" -exportOptionsPlist "$options" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"

@@ -75,6 +75,10 @@ static class Harness {
         m.units.Clear();int full=m.guns[m.weapon].magazine;m.rounds[m.weapon]=1;Set("readyAt",0f);typeof(Arena).GetMethod("Trigger",F).Invoke(arena,null);Check(m.Ammo==0&&m.combo==0,"last cartridge");
         Run(1);int dry=Stub.sounds.Count(n=>n.Contains("Empty"));typeof(Arena).GetMethod("Trigger",F).Invoke(arena,null);Check(Stub.sounds.Count(n=>n.Contains("Empty"))==dry+1,"dry click");Run(3);Check(m.Ammo==0,"cartridges came back by themselves");
         Check(Stub.gui.Any(g=>g.text!=null&&g.text.Contains("Магазин пуст")),"hint of an empty magazine");typeof(Arena).GetMethod("Recharge",F).Invoke(arena,null);Run(.5f);Check(m.Ammo==0&&Stub.gui.Any(g=>g.text=="Перезарядка"),"reload takes time");Run(1.3f);Check(m.Ammo==full,"reload");
+        // The precise weapon by a real touch: hold and release fires, a short tap does not.
+        int was=m.weapon;Set("weapon",9);m.Choose(9);Run(1.5f);full=m.Ammo;var hold=pads.fire;
+        void Press(float seconds){Finger(hold.CX,hold.CY,TouchPhase.Began);Stub.Frame(1/60f);for(int i=0;i<seconds*60;i++){Finger(hold.CX,hold.CY,TouchPhase.Stationary);Stub.Frame(1/60f);}Finger(hold.CX,hold.CY,TouchPhase.Ended);Stub.Frame(1/60f);Input.touches.Clear();Run(.3f);}
+        Press(.2f);Check(m.Ammo==full,"a short tap fired the precise weapon");Press(.8f);Check(m.Ammo==full-1,"hold and release "+m.Ammo+" of "+full);Set("weapon",was);m.Choose(was);
         // Bites without any defence: vibration, sound, five points each, then the end.
         var haptics=Get<HapticFeedbackController>("haptics");int felt=haptics.Count,bit=Stub.sounds.Count(n=>n.Contains("Bite")),had=m.bites;m.hp=100;int hp=100;Run(.05f);bit=Stub.sounds.Count(n=>n.Contains("Bite"));m.score=70;
         for(int i=0;i<60*60&&m.bites==had;i++)Stub.Frame(1/60f);Stub.Frame(1/60f);Check(m.bites==had+1&&m.hp==hp-5&&Stub.sounds.Count(n=>n.Contains("Bite"))==bit+1&&haptics.Count>felt,"bite");

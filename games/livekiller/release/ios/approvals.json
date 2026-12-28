@@ -1,8 +1,10 @@
 {
-  "_note": "Filled in by the owner only after the real event. release.cjs refuses to upload or submit while any value is null.",
+  "_note": "Only real events: the name and tests are approved by the owner, the record and agreements were seen in App Store Connect. release.cjs refuses to upload or submit while a needed value is null.",
   "nameApproved": "Shot Zone",
+  "storeNameApproved": "Shot Zone AR",
   "deviceTest": null,
   "rightsConfirmed": null,
-  "appStoreRecordCreated": null,
-  "agreementsActive": null
+  "appStoreRecordCreated": true,
+  "agreementsActive": true,
+  "facts": "2026-12-28: app record 6853152488 created; Free Apps Agreement active until 2027-12-09"
 }

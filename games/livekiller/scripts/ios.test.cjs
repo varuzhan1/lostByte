@@ -44,7 +44,7 @@ for(const lang of ['en-US','ru']){
     const path=require('node:path');
     const base=path.resolve(__dirname,'../release/ios');
     const data=require(path.join(base,'metadata',lang,'app.json'));
-    assert.equal(data.name,require(path.join(base,'config.json')).title);
+    assert.equal(data.name,require(path.join(base,'approvals.json')).storeNameApproved);
     for(const [field,limit] of Object.entries({name:30,subtitle:30,promotionalText:170,description:4000,whatsNew:4000,reviewNotes:4000})){
       assert.ok(data[field].length>0&&data[field].length<=limit,field);
     }

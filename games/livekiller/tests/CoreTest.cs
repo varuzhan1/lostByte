@@ -9,7 +9,10 @@ class CoreTest {
  static Balance Numbers(){return new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Balance>(json);}
  static Match New(bool levels,int seed=1){return new Match(levels,Emitter.Defaults(),Numbers(),seed);}
  static Unit Ready(Match m){return m.units.Find(u=>u.stage!=Stage.Spawn);}
- static void Main(){
+ static void Main(string[] args){
+    // "story" and "core" run one half, for test-core.ps1; without a word both run side by side.
+    if(args.Length>0&&args[0]=="story"){StoryTest.Run();return;}
+    var story=args.Length>0?null:System.Threading.Tasks.Task.Run(()=>StoryTest.Run());
     // The numbers of the owner
     var n=Numbers();
     Check(n.levels.Select(l=>l.flies).SequenceEqual(new[]{5,8,12,16,20,25,30,35,40,50}),"flies of the levels");
@@ -89,6 +92,7 @@ class CoreTest {
         Console.WriteLine(Emitter.Defaults()[g].title+": "+time.ToString("F0")+" s");fast=Math.Min(fast,time);slow=Math.Max(slow,time);
     }
     Check(slow/fast<1.7,"weapon balance "+slow/fast);
+    if(story!=null)story.GetAwaiter().GetResult();
     Console.WriteLine(checks+" checks passed");
  }
 }

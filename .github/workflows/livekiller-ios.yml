@@ -75,6 +75,8 @@ jobs:
           sudo xcode-select -s "$app"; xcodebuild -version
           swift="$app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos"
           for lib in 50 51 56 Concurrency DynamicReplacements Packs; do ls "$swift/libswiftCompatibility$lib.a"; done
+      - name: Compile the native part first, it takes seconds
+        run: xcrun --sdk iphoneos clang -x objective-c++ -std=c++17 -fobjc-arc -fmodules -arch arm64 -miphoneos-version-min=17.0 -Wall -fsyntax-only client/Assets/Plugins/iOS/Handset.mm
       - name: Archive without signing
         run: |
           target=(-project builds/ios/Unity-iPhone.xcodeproj)

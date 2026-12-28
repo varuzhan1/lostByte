@@ -155,6 +155,7 @@ public partial class Arena {
             Label(new Rect(50,135,850,136),!consent||feed.Live?
                 T("Hold the phone level. You aim yourself: turn the phone or use the round stick on the left. Two quick taps on the stick bring the view back to the middle.","Держи телефон ровно. Прицел наводишь только ты: поворотом телефона или круглым джойстиком слева. Два быстрых касания джойстика возвращают обзор в центр."):
                 T("Waiting for camera access…","Ожидание доступа к камере…"),22,white);
+            if(quest!=null&&feed.Spatial)Label(new Rect(50,272,850,30),feed.Surfaces>1?T("Surfaces found: ","Найдено поверхностей: ")+feed.Surfaces:T("Look slowly around: the phone is studying the floor and the walls.","Медленно осмотрись: телефон изучает пол и стены."),18,cyan);
             if((!consent||feed.Live)&&Row(3,T("Ready","Готов"),true))StartCalibrated();
             Back();break;
         case Page.CameraIssue:
@@ -168,16 +169,16 @@ public partial class Arena {
             Back();break;
         case Page.Home:
             Header(config.title);
-            if(Row(0,T("01     Training","01     Тренировка"),true))Calibrate(false);
-            if(Row(1,T("02     Fly swarm","02     Атака мух")))Calibrate(true);
-            if(config.duel){
-                if(Row(2,T("03     Duel","03     Дуэль")))OpenDuel();
-            }else if(Row(2,T("Controls","Управление")))page=Page.Controls;
+            if(Row(0,T("Swarm Protocol","Протокол «Рой»"),true))page=Page.Story;
+            if(Row(1,T("Fly swarm","Атака мух")))Calibrate(true);
+            if(Row(2,T("Training","Тренировка")))Calibrate(false);
+            if(config.duel&&Btn(new Rect(640,330,272,48),T("Duel","Дуэль")))OpenDuel();
             if(Row(3,config.weapons[weapon].title))page=Page.Gear;
             if(Btn(new Rect(50,385,158,48),T("Profile","Профиль")))page=Page.Profile;
             if(Btn(new Rect(215,385,165,48),T("Settings","Настройки")))page=Page.Options;
             if(Btn(new Rect(640,385,272,48),consent?T("Camera: on","Камера: включена"):T("Camera: off","Камера: выключена")))CameraChoice(!consent);
             Label(new Rect(480,145,430,38),T("LOADOUT    /    ","СНАРЯЖЕНИЕ    /    ")+config.weapons[weapon].title,19,cyan);break;
+        case Page.Story: StoryPage();break;
         case Page.Gear:
             Header(T("Loadout","Снаряжение"));
             for(int i=0;i<config.weapons.Length;i++)if(Btn(new Rect(50+i%2*168,142+i/2*50,162,44),config.weapons[i].title,i==weapon)){weapon=i;Save();}
@@ -230,7 +231,7 @@ public partial class Arena {
             if(Row(1,T("Leave match","Выйти из матча")))ExitGame();break;
         case Page.Result:
             if(duel){DuelResult();break;}
-SoloResult();break;
+if(mission!=null)MissionResult();else SoloResult();break;
         }
     }
     void Fact(int i,string name,string value,Color c){
@@ -326,12 +327,13 @@ SoloResult();break;
     void SoloHud(){
         Health(T("HEALTH","ЗДОРОВЬЕ"),hp,config.balance.health);
         Pic(new Rect(335,6,290,68),banner,new Color(1,1,1,opacity));
-        Label(new Rect(386,14,62,20),solo.campaign?T("LEVEL","УРОВЕНЬ"):T("TIME","ВРЕМЯ"),10,cyan,true);
-        Title(new Rect(386,30,62,30),solo.campaign?Say("",solo.level,"/10"):Say(Mathf.CeilToInt(seconds)),19,white);
+        Label(new Rect(386,14,62,20),solo.campaign?mission!=null?T("MISSION","ЗАДАНИЕ"):T("LEVEL","УРОВЕНЬ"):T("TIME","ВРЕМЯ"),10,cyan,true);
+        Title(new Rect(386,30,62,30),mission!=null?mission.quest.id:solo.campaign?Say("",solo.level,"/10"):Say(Mathf.CeilToInt(seconds)),19,white);
         Title(new Rect(444,14,92,52),Say(score),score>99999?22:27,white);
         int many=solo.Multiplier;
         Label(new Rect(530,14,46,20),T("SERIES","СЕРИЯ"),10,cyan,true);
         Title(new Rect(530,30,46,30),Say("x",many),19,many>1?cyan:white);
+        if(mission!=null)return;
         if(solo.campaign){
             Gauge(new Rect(400,79,160,6),(float)solo.cleared/solo.Now.flies,cyan);
             Shade(new Rect(380,86,200,18),Say(T("Flies ","Мухи "),solo.cleared,Of(solo.Now.flies)),13,white);
@@ -388,7 +390,7 @@ SoloResult();break;
         // The reticle never tells what is under it; it only confirms a hit that has already happened.
         bool hit=Time.time<flashAt;float wide=hit?31:27;
         Pic(new Rect(c.x-wide,c.y-wide,wide*2,wide*2),cross,hit?orange:white);
-        if(duel)DuelOverlay();else {Points();LevelBanner();}
+        if(duel)DuelOverlay();else {Points();Arrows();if(mission!=null)MissionHud();else LevelBanner();}
         if(chargeAt>=0)Gauge(new Rect(c.x-50,c.y+38,100,7),(Time.time-chargeAt)/.65f,cyan);
         var gun=config.weapons[weapon];
         bool empty=ammo<=0&&!Reloading;

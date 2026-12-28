@@ -6,9 +6,9 @@ static class Harness {
     static T Get<T>(string n)=>(T)typeof(Arena).GetField(n,F).GetValue(arena);static void Set(string n,object v)=>typeof(Arena).GetField(n,F).SetValue(arena,v);
     static string Page=>typeof(Arena).GetField("page",F).GetValue(arena).ToString();
     static void Run(float seconds,int fps=60){for(int i=0;i<seconds*fps;i++)Stub.Frame(1f/fps);}
-    static void Boot(bool russian=true){
+    static void Boot(bool russian=true,bool keep=false){
         foreach(var g in Stub.objects.ToArray())if(!g.dead)UnityEngine.Object.Destroy(g);
-        PlayerPrefs.d.Clear();Input.touches.Clear();Application.systemLanguage=russian?SystemLanguage.Russian:SystemLanguage.English;
+        PlayerPrefs.d.Clear();if(!keep&&Directory.Exists(Application.persistentDataPath))Directory.Delete(Application.persistentDataPath,true);Directory.CreateDirectory(Application.persistentDataPath);Input.touches.Clear();Application.systemLanguage=russian?SystemLanguage.Russian:SystemLanguage.English;
         arena=new GameObject("Arena",typeof(Camera),typeof(AudioListener)).AddComponent<Arena>();
     }
     static void Click(params string[] labels){
@@ -46,7 +46,7 @@ static class Harness {
             Click("Играть заново","Play again");Click("Готов","Ready");Check(Page=="Game"&&Get<Match>("solo").tick<10,"rematch");
             m=Get<Match>("solo");Check(m.level==1&&m.hp==100&&m.score==0&&m.kills==0&&m.rounds[m.weapon]==m.guns[m.weapon].magazine,"clean restart");
         }
-        Rules();
+        Rules();Missions();
         // Interruptions, lost focus and memory warnings
         Boot();Start(true);Run(2);Check(Page=="Game","a new match");
         Stub.Call(arena,"OnApplicationFocus",false);Check(Page=="Pause","focus loss must pause");int tick=Get<Match>("solo").tick;Run(2);Check(Get<Match>("solo").tick==tick,"paused match runs");
@@ -111,6 +111,30 @@ static class Harness {
             Console.WriteLine($"{name}: wins {100*wins/N}%, average {time/N:F0}s, level {level/N:F1}, score {points/N:F0}, lost on {string.Join(" ",ends.Skip(1))}");
         }
     }
+    // The story from the menu: every mission of the chapter is played by touches, the next one opens, the save survives a restart.
+    static void Missions(){
+        Boot();Run(1.4f);Click("Площадка");Click("Играть без камеры");Click("Протокол");Run(.1f);Check(Page=="Story","page of the story "+Page);
+        Check(Stub.gui.Count(g=>g.text!=null&&g.text.Contains("Закрыто"))==4,"closed missions");
+        var quests=Get<Story>("story").quests;
+        for(int k=0;k<quests.Length;k++){
+            var q=quests[k];Click("Начать");Check(Page=="Calibration","calibration");Click("Готов");Check(Page=="Game","mission");
+            var m=(Mission)Get<Match>("solo");Check(m.quest.id==q.id,"mission "+m.quest.id+" instead of "+q.id);Run(.6f);
+            foreach(var pair in Get<Dictionary<Unit,GameObject>>("actors"))if(pair.Key.kind==Mission.Nest){var tr=pair.Value.transform;var s=m.room[pair.Key.place];Vector3 face=tr.rotation*Vector3.up;
+                Console.WriteLine($"nest on {s.place} at {tr.position.x:F2} {tr.position.y:F2} {tr.position.z:F2} faces {face.x:F2} {face.y:F2} {face.z:F2}");Check(Vector3.Dot(face,tr.position)<0,"a nest shows its bottom");}
+            Check(Stub.gui.Any(g=>g.text==q.ru),"title of the mission");int sat=0,turned=0;
+            for(int part=0;part<60&&Page=="Game";part++){m.hp=100;Bot(5,60,()=>Page!="Game");
+                foreach(var pair in Get<Dictionary<Unit,GameObject>>("actors")){var fly=pair.Value.GetComponent<Fly>();if(pair.Key.stage==Stage.Rest)sat++;if(fly.sitting!=(pair.Key.stage==Stage.Rest))turned++;}}
+            Check(Page=="Result"&&m.outcome==1,"the bot did not finish "+q.id+": "+m.Progress+"/"+m.Total+" "+Page+" hits "+m.hits+"/"+m.shots);Check(turned==0,"pose of a sitting fly");Run(.1f);
+            Check(Stub.gui.Any(g=>g.text!=null&&g.text.Contains("Задание выполнено")),"result page");
+            Console.WriteLine($"mission {q.id}: {m.tick/120}s, stars {m.Stars}, xp {m.Xp}, hits {m.hits}/{m.shots}");
+            Check(Stub.gui.Any(g=>g.text=="Следующее задание")==(k<quests.Length-1),"next mission button");Click("Задания");Check(Page=="Story","back to the missions");
+        }
+        int xp=Get<Progress>("progress").xp;Boot(true,true);Check(Get<Progress>("progress").xp==xp&&xp>0&&Get<Progress>("progress").Open(quests,4),"progress after a restart");
+        // Pause, defeat and the free mode after a mission.
+        Run(1.4f);Click("Площадка");if(Page=="Permissions")Click("Играть без камеры");Click("Протокол");Click("Начать");Click("Готов");Run(3);Stub.Call(arena,"Pause");Click("Продолжить");Click("Готов");Check(Page=="Game"&&Get<Match>("solo") is Mission,"resume a mission");
+        Get<Match>("solo").hp=5;for(int i=0;i<60*120&&Page=="Game";i++)Stub.Frame(1/60f);Run(.1f);Check(Page=="Result"&&Stub.gui.Any(g=>g.text=="GAME OVER"),"defeat in a mission");Click("Задания");Click("НАЗАД");Check(Page=="Home","home");
+        Click("Атака мух");Click("Готов");Check(!(Get<Match>("solo") is Mission)&&Get<Match>("solo").level==1,"the free mode after the story");
+    }
     static void Rigs(){
         // The same second of play at different frame rates must end in the same pose; at rest the device must not shake.
         var peaks=new List<float>();
@@ -159,7 +183,7 @@ static class Harness {
         var events=new AudioEventDispatcher();events.Begin(0);int played=0;foreach(long id in new long[]{0,3,3,3,5,4,5,9,9,2})if(events.Once(id))played++;Check(played==3&&events.Dropped==2,"events "+played+" "+events.Dropped);
         // Haptics: four levels, no merging
         var tap=new HapticFeedbackController{level=0};Check(!tap.Play(Haptic.Heavy),"haptics off");tap.level=3;int felt=0;for(int i=0;i<60;i++){if(tap.Play(Haptic.Light))felt++;Stub.Frame(1/60f);}Check(felt>5&&felt<=15,"haptic pace "+felt);
-        for(int l=1;l<4;l++)Check(HapticFeedbackController.Power(Haptic.Heavy,l)>HapticFeedbackController.Power(Haptic.Heavy,l-1),"haptic level");
+        for(int l=1;l<4;l++)Check(HapticFeedbackController.Power(Haptic.Bite,l)>=.6f&&HapticFeedbackController.Power(Haptic.Heavy,l)>HapticFeedbackController.Power(Haptic.Heavy,l-1),"haptic level");
         Console.WriteLine(checks+" audio checks passed");
     }
     static float[] Wav(string file,out int rate){var b=File.ReadAllBytes(file);rate=BitConverter.ToInt32(b,24);Check(BitConverter.ToInt16(b,22)==1&&BitConverter.ToInt16(b,34)==16,"wav "+file);var d=new float[(b.Length-44)/2];for(int i=0;i<d.Length;i++)d[i]=BitConverter.ToInt16(b,44+i*2)/32768f;return d;}
@@ -221,14 +245,14 @@ static class Harness {
             g.DrawString(i.text,font,brush,r,fmt);}
         b.Save(file);
     }
-    static void Part(string what){if(what=="rules")Rules();else Rigs();Console.WriteLine(checks+" checks passed");}
+    static void Part(string what){if(what=="rules")Rules();else if(what=="missions")Missions();else Rigs();Console.WriteLine(checks+" checks passed");}
     static void Main(string[] a){
         CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
-        if(a[0]=="play")Play();else if(a[0]=="rules"||a[0]=="rigs")Part(a[0]);else if(a[0]=="balance")Balance();else if(a[0]=="duel")Duel();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
+        if(a[0]=="play")Play();else if(a[0]=="rules"||a[0]=="rigs"||a[0]=="missions")Part(a[0]);else if(a[0]=="balance")Balance();else if(a[0]=="duel")Duel();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
         else{
             Directory.CreateDirectory(a[1]);
             for(int w=0;w<10;w++){Boot();Start(true);Set("weapon",w);Get<Match>("solo").weapon=w;Bot(3.2f,60,()=>false);Run(.7f);Export(a[1]+"/weapon"+w);}
-            for(int k=0;k<5;k++){Boot();Start(true);var m=Get<Match>("solo");m.units.Clear();var u=new Unit(k,m.rules){z=5,age=200,stage=Stage.Patrol};m.units.Add(u);Run(1.5f);arena.transform.rotation=Quaternion.LookRotation(new Vector3((float)u.x,(float)u.y,(float)u.z));Export(a[1]+"/unit"+k);}
+            for(int k=0;k<7;k++){Boot();Start(true);var m=Get<Match>("solo");m.units.Clear();var u=new Unit(k,m.rules){z=5,age=200,stage=Stage.Patrol};m.units.Add(u);Run(1.5f);arena.transform.rotation=Quaternion.LookRotation(new Vector3((float)u.x,(float)u.y,(float)u.z));Export(a[1]+"/unit"+k);}
             Boot();Run(1.4f);Click("Площадка");Click("Играть без камеры");Run(1);Export(a[1]+"/home");Click("Vesper");Run(1);Export(a[1]+"/gear");Click("НАЗАД");
             Click("Настройки");Run(.1f);Export(a[1]+"/options");Click("Конфиденциальность");Run(.1f);Export(a[1]+"/privacy");
         }

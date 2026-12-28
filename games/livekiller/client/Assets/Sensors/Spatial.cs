@@ -15,6 +15,7 @@ public sealed partial class Feed {
     public bool Spatial {get;private set;}
     public bool Tracking {get;private set;}
     public Quaternion Attitude {get;private set;}=Quaternion.identity;
+    public Vector3 Moved {get;private set;}      // steps of the player from the place where the view was centred, metres
 #if UNITY_IOS && !UNITY_EDITOR
     [DllImport("__Internal")] static extern void LKSettings();
     [DllImport("__Internal")] static extern int LKThermal();
@@ -24,19 +25,19 @@ public sealed partial class Feed {
     ARSession session;
     ARCameraManager capture;
     ARCameraBackground backdrop;
-    AROcclusionManager depth;
     ARPlaneManager planes;
     ARAnchorManager anchors;
     ARAnchor centerAnchor;
     bool anchoring,haveBase;
     Quaternion basis;
+    Vector3 start;
     InputAction rotation;
     InputAction position;
     int run,centerId;
     public XRCameraIntrinsics Intrinsics {get;private set;}
     public bool HasIntrinsics {get;private set;}
     public void Recenter(){
-        centerId++;haveBase=false;Attitude=Quaternion.identity;
+        centerId++;haveBase=false;Attitude=Quaternion.identity;Moved=Vector3.zero;
         if(centerAnchor&&anchors)anchors.TryRemoveAnchor(centerAnchor);
         centerAnchor=null;
     }
@@ -60,13 +61,12 @@ public sealed partial class Feed {
                 origin.CameraFloorOffsetObject=offset;
                 origin.RequestedTrackingOriginMode=XROrigin.TrackingOriginMode.NotSpecified;
                 planes=space.AddComponent<ARPlaneManager>();
-                planes.requestedDetectionMode=PlaneDetectionMode.Horizontal;
+                planes.requestedDetectionMode=PlaneDetectionMode.Horizontal|PlaneDetectionMode.Vertical;
                 anchors=space.AddComponent<ARAnchorManager>();
                 capture=gameObject.AddComponent<ARCameraManager>();
                 capture.requestedFacingDirection=CameraFacingDirection.World;
                 capture.requestedLightEstimation=LightEstimation.AmbientIntensity;
-                depth=gameObject.AddComponent<AROcclusionManager>();
-                depth.requestedEnvironmentDepthMode=EnvironmentDepthMode.Fastest;
+                // No AROcclusionManager: with it a phone with LiDAR hides every fly that is farther than the real wall or curtain.
                 backdrop=gameObject.AddComponent<ARCameraBackground>();
                 sessionObject=new GameObject("Arena tracking");
                 sessionObject.SetActive(false);
@@ -76,8 +76,8 @@ public sealed partial class Feed {
             }
             capture.frameReceived+=OnFrame;
             sessionObject.SetActive(true);
-            capture.enabled=true;backdrop.enabled=true;depth.enabled=Thermal<2;
-            planes.enabled=true;anchors.enabled=true;
+            capture.enabled=true;backdrop.enabled=true;
+            planes.enabled=true;anchors.enabled=true;searchUntil=Time.realtimeSinceStartup+45;
             rotation=new InputAction("View",InputActionType.Value,"<HandheldARInputDevice>/deviceRotation");
             position=new InputAction("Position",InputActionType.Value,"<HandheldARInputDevice>/devicePosition");
             rotation.Enable();position.Enable();haveBase=false;
@@ -97,12 +97,32 @@ public sealed partial class Feed {
         if(!Tracking){haveBase=false;return;}
         Quaternion q=rotation.ReadValue<Quaternion>();
         if(Quaternion.Dot(q,q)<.5f){Tracking=false;return;}
-        if(!haveBase){basis=Quaternion.Inverse(q);haveBase=true;}
-        Attitude=basis*q;
-        if(centerAnchor&&centerAnchor.trackingState==TrackingState.Tracking)Attitude=Quaternion.Inverse(centerAnchor.transform.rotation)*q;
-        if(position!=null&&!anchoring&&!centerAnchor&&Time.frameCount%30==0)Pin(run,centerId,position.ReadValue<Vector3>(),Quaternion.Inverse(basis));
-        if(planes.enabled&&planes.trackables.count>0)planes.enabled=false;
-        if(depth.enabled&&Time.frameCount%120==0&&Thermal>=2)depth.enabled=false;
+        Vector3 at=position==null?Vector3.zero:position.ReadValue<Vector3>();
+        if(!haveBase){basis=Quaternion.Inverse(q);start=at;haveBase=true;}
+        Pose home=Home;
+        Attitude=Quaternion.Inverse(home.rotation)*q;
+        Moved=Vector3.ClampMagnitude(Quaternion.Inverse(home.rotation)*(at-home.position),1.5f);
+        if(position!=null&&!anchoring&&!centerAnchor&&Time.frameCount%30==0)Pin(run,centerId,start,Quaternion.Inverse(basis));
+        // The search is stopped when the room is known: it costs battery and heat.
+        if(planes.enabled&&(planes.trackables.count>=10||Time.realtimeSinceStartup>searchUntil||Thermal>=2))planes.enabled=false;
+    }
+    float searchUntil;
+    Pose Home=>centerAnchor&&centerAnchor.trackingState==TrackingState.Tracking?new Pose(centerAnchor.transform.position,centerAnchor.transform.rotation):new Pose(start,Quaternion.Inverse(basis));
+    public int Surfaces=>Spatial&&planes?planes.trackables.count:0;
+    // Real planes in the frame of the game. Null while the phone does not know its own place.
+    public System.Collections.Generic.List<Rift.Surface> Room(){
+        if(!Spatial||!Tracking||!haveBase||!planes)return null;
+        Pose home=Home;var back=Quaternion.Inverse(home.rotation);
+        float floor=float.MaxValue;
+        foreach(var p in planes.trackables)if(p.alignment==PlaneAlignment.HorizontalUp)floor=Mathf.Min(floor,p.center.y);
+        var list=new System.Collections.Generic.List<Rift.Surface>();
+        foreach(var p in planes.trackables){
+            if(p.subsumedBy||p.extents.x<.15f||p.extents.y<.15f)continue;
+            var kind=p.alignment==PlaneAlignment.HorizontalUp?p.center.y<floor+.25f?Rift.Place.Floor:Rift.Place.Table:p.alignment==PlaneAlignment.HorizontalDown?Rift.Place.Ceiling:Rift.Place.Wall;
+            Vector3 c=back*(p.center-home.position),a=back*(p.transform.right*p.extents.x),b=back*(p.transform.forward*p.extents.y);
+            list.Add(new Rift.Surface(kind,new double[]{c.x,c.y,c.z},new double[]{a.x,a.y,a.z},new double[]{b.x,b.y,b.z}));
+        }
+        return list;
     }
     async void Pin(int id,int center,Vector3 p,Quaternion q){
         anchoring=true;
@@ -123,7 +143,6 @@ public sealed partial class Feed {
         Recenter();
         if(planes)planes.enabled=false;
         if(anchors)anchors.enabled=false;
-        if(depth)depth.enabled=false;
         if(backdrop)backdrop.enabled=false;
         capture.enabled=false;
         if(sessionObject)sessionObject.SetActive(false);
@@ -131,6 +150,8 @@ public sealed partial class Feed {
     }
 #else
     public int Thermal=>0;
+    public int Surfaces=>0;
+    public System.Collections.Generic.List<Rift.Surface> Room()=>null;
     public void Recenter(){}
     void CloseSpatial(){}
     public void OpenSettings(){

@@ -1,0 +1,89 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using Rift;
+// The missions of the story: rules, surfaces, landing, nests, waves, the Queen, and a bot for the difficulty.
+class StoryTest {
+ static int checks;
+ static void Check(bool ok,string label){checks++;if(!ok)throw new Exception("story: "+label);}
+ static T Read<T>(string name){return new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<T>(File.ReadAllText("client/Assets/Resources/"+name+".json"));}
+ static Balance numbers=Read<Balance>("Balance");
+ static Mission New(Quest q,int seed,List<Surface> room=null){return new Mission(q,Emitter.Defaults(),numbers,room,seed);}
+ static Mission Play(Quest q,int seed,double aim,double pause,Action<Mission> watch=null){
+    var r=new Random(seed);var m=New(q,seed);m.weapon=q.number<3?0:4;double next=1;
+    while(!m.done&&m.tick<120*600){
+        m.Update(1/60.0);if(watch!=null)watch(m);
+        double t=m.tick/120.0;if(t<next)continue;next=t+pause*(.7+.6*r.NextDouble());
+        if(m.Ammo==0){m.Reload();continue;}
+        var a=m.units.Where(u=>u.stage!=Stage.Spawn).OrderBy(u=>u.stage==Stage.Attack?0:u.stage==Stage.Warn?1:u.kind==Mission.Nest?2:3).FirstOrDefault();
+        if(a!=null)m.Fire(r.NextDouble()<aim?a:null);
+    }
+    return m;
+ }
+ public static void Run(){
+    var story=Read<Story>("Story");
+    Check(story.quests.Select(q=>q.id).Distinct().Count()==story.quests.Length,"names of the missions");
+    foreach(var q in story.quests){
+        Check(q.en!=""&&q.ru!=""&&q.briefEn!=""&&q.briefRu!=""&&q.id==q.chapter+"-"+q.number&&q.level.bite==5&&q.level.mix.Length==3,"texts of "+q.id);
+        int rests=0,phases=0;var rested=new HashSet<Unit>();
+        Action<Mission> watch=x=>{
+                int flies=0;foreach(var u in x.units)if(u.kind<Mission.Nest)flies++;
+                if(flies>q.level.active)Check(false,"crowd in "+q.id+" "+flies);
+                checks++;foreach(var u in x.units){
+                    double d=Math.Sqrt(u.x*u.x+u.y*u.y+u.z*u.z);if(double.IsNaN(d)||d>=13||u.z<.6)Check(false,"place in "+q.id+" "+d);
+                    if(u.stage==Stage.Rest&&u.kind<Mission.Nest&&u.age-u.since>60){
+                        if(rested.Add(u))rests++;var s=x.room[u.place];
+                        // Exactly on its surface: the distance to the plane is zero.
+                        double nx=s.ay*s.bz-s.az*s.by,ny=s.az*s.bx-s.ax*s.bz,nz=s.ax*s.by-s.ay*s.bx,n=Math.Sqrt(nx*nx+ny*ny+nz*nz);
+                        Check(Math.Abs((u.x-s.x)*nx+(u.y-s.y)*ny+(u.z-s.z)*nz)/n<.01,"sits in the air");
+                    }
+                }
+                phases=Math.Max(phases,x.phase);
+            };
+        // A quiet player who only looks: the flies must sit down and take off again.
+        for(int seed=1;seed<=3;seed++){var calm=New(q,seed);while(calm.tick<120*40){calm.Update(1/60.0);calm.hp=100;watch(calm);}}
+        for(int seed=1;seed<=6;seed++){
+            var m=Play(q,seed,.9,.34,watch);
+            phases=Math.Max(phases,m.phase);
+            Check(m.done&&m.outcome==1,"strong player loses "+q.id+" seed "+seed+" at "+m.tick/120+" s, hp "+m.hp);
+            Check(m.Progress==m.Total&&m.Stars>=1&&m.Stars<=3&&m.Xp>0,"result of "+q.id+" "+m.Progress+"/"+m.Total);
+            if(q.goal=="hunt")Check(m.kills==q.level.flies,"flies of "+q.id);
+            if(q.goal=="waves")Check(m.kills==q.waves.Sum()&&m.wave==q.waves.Length,"waves");
+        }
+        if(q.landing>=.3)Check(rests>3,"nobody sits down in "+q.id+": "+rests);
+        if(q.goal=="boss")Check(phases==3,"phases of the boss");
+        // A player who does nothing loses, never wins and never waits for ever.
+        var idle=New(q,3);while(!idle.done&&idle.tick<120*900)idle.Update(1/60.0);
+        Check(idle.outcome==-1&&idle.Stars==0,"idle player in "+q.id);
+        // The same speed of the game at any frame rate.
+        var a=New(q,5);var b=New(q,5);for(int i=0;i<30*20;i++)a.Update(1/30.0);for(int i=0;i<120*20;i++)b.Update(1/120.0);
+        Check(a.tick==b.tick&&a.hp==b.hp&&a.units.Count==b.units.Count,"frame rate in "+q.id);
+        // A room with one small floor and nothing else.
+        var small=New(q,2,new List<Surface>{new Surface(Place.Floor,new[]{0,-1.2,2.5},new[]{.6,0,0},new[]{0,0,.5})});
+        for(int i=0;i<60*30;i++)small.Update(1/60.0);
+    }
+    var queen=New(story.quests.First(q=>q.goal=="boss"),1);while(queen.tick<360)queen.Update(1/60.0);
+    var e=queen.boss;e.open=false;int full=e.hp;queen.Fire(e);Check(full-e.hp==(int)Math.Round(20*queen.quest.shell),"closed shell "+(full-e.hp));
+    queen.cooldown=0;e.open=true;full=e.hp;queen.Fire(e);Check(full-e.hp==20,"open shell "+(full-e.hp));
+    foreach(var p in new[]{new{n="new",aim=.35,pause=.95},new{n="average",aim=.55,pause=.62},new{n="good",aim=.75,pause=.45}}){
+        string line=p.n+":";
+        foreach(var q in story.quests){int wins=0,stars=0;double time=0;const int N=40;
+            for(int s=0;s<N;s++){var m=Play(q,s,p.aim,p.pause);if(m.outcome==1)wins++;stars+=m.Stars;time+=m.tick/120.0;}
+            line+="  "+q.id+" "+100*wins/N+"% "+(time/N).ToString("F0")+"s "+(stars/(double)N).ToString("F1")+"*";}
+        Console.WriteLine(line);
+    }
+    // The save: first run, a copy, a broken file, a file from the future, no way to cheat with wrong numbers.
+    var js=new System.Web.Script.Serialization.JavaScriptSerializer();
+    Func<string,Progress> read=s=>js.Deserialize<Progress>(s);Func<Progress,string> write=p=>js.Serialize(p);
+    string path=Path.Combine(Path.GetTempPath(),"lk-progress-"+System.Diagnostics.Process.GetCurrentProcess().Id+".json");
+    var done=Progress.Load(path,read);Check(done.version==1&&done.xp==0&&done.Rank==1&&done.Open(story.quests,0)&&!done.Open(story.quests,1),"first run");
+    var won=Play(story.quests[0],1,.9,.34);Check(done.Add(won)&&done.Open(story.quests,1)&&!done.Open(story.quests,2)&&done.xp==won.Xp,"victory opens the next mission");
+    Check(done.Save(path,write)&&done.Save(path,write)&&Progress.Load(path,read).Stars("1-1")==won.Stars,"save");
+    foreach(string bad in new[]{"","{","{\"version\":99}","{\"version\":1,\"xp\":-5}"}){File.WriteAllText(path,bad);Check(Progress.Load(path,read).Stars("1-1")==won.Stars,"the copy after "+bad);}
+    File.WriteAllText(path+".bak","?");Check(Progress.Load(path,read).xp==0,"both files are broken");
+    File.Delete(path);File.Delete(path+".bak");
+    done.xp=119;Check(done.Rank==1,"rank 1");done.xp=120;Check(done.Rank==2,"rank 2");done.xp=300;Check(done.Rank==3,"rank 3");
+    Console.WriteLine("story: "+checks+" checks");
+ }
+}

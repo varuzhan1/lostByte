@@ -84,7 +84,7 @@ public class MonoBehaviour:Behaviour {public bool useGUILayout=true;
     public Coroutine StartCoroutine(IEnumerator e){if(e.MoveNext())co.Add(e);return new Coroutine();}public void StopAllCoroutines()=>co.Clear();
     public void Invoke(string n,float t)=>timers.Add((Time.time+t,n));public void CancelInvoke(string n)=>timers.RemoveAll(x=>x.n==n);
 }
-public class Transform:Component {
+public class Transform:Component {public System.Collections.IEnumerator GetEnumerator()=>kids.ToArray().GetEnumerator();
     public Vector3 localPosition,localScale=Vector3.one;public Quaternion localRotation=Quaternion.identity;public Transform parent;internal List<Transform> kids=new List<Transform>();
     public void SetParent(Transform p,bool stay=true){parent?.kids.Remove(this);parent=p;p?.kids.Add(this);}
     public Vector3 World(Vector3 v){v=localRotation*Vector3.Scale(localScale,v)+localPosition;return parent?parent.World(v):v;}
@@ -145,7 +145,7 @@ public static class Input {public static List<Touch> touches=new List<Touch>();p
 public enum BatteryStatus{Unknown,Discharging}
 public static class SystemInfo {public static bool supportsGyroscope;public static float batteryLevel=-1;public static BatteryStatus batteryStatus;public static string deviceModel="stub",operatingSystem="stub";}
 public enum SystemLanguage{English,Russian}[Flags]public enum UserAuthorization{WebCam}
-public static class Application {public static bool isMobilePlatform=true;public static SystemLanguage systemLanguage=SystemLanguage.Russian;public static string version="1.0.0",identifier="stub";public static int targetFrameRate;public delegate void LowMemoryCallback();public static event LowMemoryCallback lowMemory;public static void RaiseLowMemory()=>lowMemory?.Invoke();
+public static class Application {public static string persistentDataPath=System.IO.Path.GetFullPath("builds/harness/save-"+System.Environment.ProcessId);public static bool isMobilePlatform=true;public static SystemLanguage systemLanguage=SystemLanguage.Russian;public static string version="1.0.0",identifier="stub";public static int targetFrameRate;public delegate void LowMemoryCallback();public static event LowMemoryCallback lowMemory;public static void RaiseLowMemory()=>lowMemory?.Invoke();
     public static bool HasUserAuthorization(UserAuthorization a)=>false;public static object RequestUserAuthorization(UserAuthorization a)=>null;public static void OpenURL(string s)=>Stub.opened=s;}
 public static class QualitySettings {public static int vSyncCount,antiAliasing;}public static class RenderSettings {public static Color ambientLight;public static Rendering.DefaultReflectionMode defaultReflectionMode;public static Texture customReflectionTexture;public static float reflectionIntensity;}
 public static class PlayerPrefs {public static Dictionary<string,object> d=new Dictionary<string,object>();static T G<T>(string k,T v)=>d.TryGetValue(k,out var o)?(T)o:v;public static int GetInt(string k,int v=0)=>G(k,v);public static float GetFloat(string k,float v=0)=>G(k,v);public static string GetString(string k,string v="")=>G(k,v);public static void SetString(string k,string v)=>d[k]=v;public static void SetInt(string k,int v)=>d[k]=v;public static void SetFloat(string k,float v)=>d[k]=v;public static bool HasKey(string k)=>d.ContainsKey(k);public static void Save(){}public static void DeleteKey(string k)=>d.Remove(k);}
@@ -153,7 +153,7 @@ public static class Handheld {public static void Vibrate(){}}public static class
 public static class ColorUtility {public static bool TryParseHtmlString(string s,out Color c){int v=Convert.ToInt32(s.Substring(1),16);c=new Color32((byte)(v>>16),(byte)(v>>8),(byte)v,255);return true;}}
 public struct WebCamDevice {public bool isFrontFacing;public string name;}
 public class WebCamTexture:Texture {public static WebCamDevice[] devices=new WebCamDevice[0];public bool isPlaying,didUpdateThisFrame,videoVerticallyMirrored;public int videoRotationAngle;public WebCamTexture(string n,int w,int h,int f){}public void Play(){}public void Stop(){}public Color32[] GetPixels32(Color32[] p)=>p;}
-public static class JsonUtility {public static T FromJson<T>(string s)=>System.Text.Json.JsonSerializer.Deserialize<T>(s,new System.Text.Json.JsonSerializerOptions{IncludeFields=true});public static string ToJson(object o)=>"";}
+public static class JsonUtility {public static T FromJson<T>(string s)=>System.Text.Json.JsonSerializer.Deserialize<T>(s,new System.Text.Json.JsonSerializerOptions{IncludeFields=true});public static string ToJson(object o)=>System.Text.Json.JsonSerializer.Serialize(o,new System.Text.Json.JsonSerializerOptions{IncludeFields=true});}
 public enum FontStyle{Normal,Bold}public enum TextAnchor{MiddleCenter,MiddleLeft,UpperLeft}
 public class GUIStyleState {public Color textColor;}public class GUIContent {public string text;public static GUIContent none=new GUIContent("");public GUIContent(string s){text=s;}}
 public class Font:Object {public static Font CreateDynamicFontFromOSFont(string[] n,int s)=>new Font{name=n[0]};}

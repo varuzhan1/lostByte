@@ -1,0 +1,127 @@
+using UnityEngine;
+using System.Collections.Generic;
+using Rift;
+
+// The story: the page of a chapter, the goal on the screen of a mission, its result and the saved progress.
+public partial class Arena {
+    Story story;
+    Progress progress;
+    Quest quest;                 // the chosen mission; null in the free modes
+    int chosen,sign,gained;      // sign: the wave or the phase that has been announced
+    bool fitted;
+    float fitAt,buzzAt;
+    Mission mission=>solo as Mission;
+    string SavePath=>System.IO.Path.Combine(Application.persistentDataPath,"progress.json");
+    void LoadStory(){
+        story=JsonUtility.FromJson<Story>(Resources.Load<TextAsset>("Story").text);
+        progress=Progress.Load(SavePath,s=>JsonUtility.FromJson<Progress>(s));
+        while(chosen+1<story.quests.Length&&progress.Open(story.quests,chosen+1))chosen++;
+    }
+    string Name(Quest q)=>T(q.en,q.ru);
+    string Aim(Quest q)=>q.goal=="hunt"?T("Destroy the flies: ","Уничтожь мух: ")+q.level.flies:
+        q.goal=="source"?T("Find the source: ","Найди источник: ")+q.nests:
+        q.goal=="nests"?T("Destroy the nests: ","Уничтожь гнёзда: ")+q.nests:
+        q.goal=="waves"?T("Survive the waves: ","Отрази волны: ")+q.waves.Length:T("Defeat the Queen","Победи Королеву");
+    static string Dots(int stars)=>stars>=3?"★★★":stars==2?"★★☆":stars==1?"★☆☆":"☆☆☆";
+    void StoryPage(){
+        Header(T("Chapter 1. Infestation","Глава 1. Заражение"));
+        for(int i=0;i<story.quests.Length;i++){
+            var q=story.quests[i];bool open=progress.Open(story.quests,i);
+            var r=new Rect(50,142+i*49,400,43);
+            if(Btn(r,open?q.number+".  "+Name(q)+"   "+Dots(progress.Stars(q.id)):q.number+".  "+T("Locked","Закрыто"),i==chosen)&&open)chosen=i;
+        }
+        var c=story.quests[chosen];var best=progress.Of(c.id);
+        Title(new Rect(480,140,430,40),Name(c),27,white,false);
+        Label(new Rect(480,182,430,58),T(c.briefEn,c.briefRu),18,white);
+        Label(new Rect(480,242,430,26),Aim(c),18,cyan);
+        Label(new Rect(480,270,430,48),T("Stars: victory, half of the health, accuracy ","Звёзды: победа, половина здоровья, точность ")+c.accuracy+"%",15,white);
+        Label(new Rect(480,320,430,24),T("Rank ","Ранг ")+progress.Rank+"     "+T("Stars ","Звёзды ")+progress.AllStars+" / "+3*story.quests.Length+(best!=null?"     "+T("Best ","Рекорд ")+best.best:""),16,cyan);
+        Gauge(new Rect(480,346,430,7),(float)progress.RankPart,cyan);
+        if(Btn(new Rect(480,398,250,49),T("Start","Начать"),true)){quest=c;Calibrate(true);}
+        Back();
+    }
+    void StartMission(){
+        solo=new Mission(quest,config.weapons,config.balance,null,++games*7919+System.Environment.TickCount);
+        solo.weapon=weapon;fitted=false;fitAt=Time.time+.15f;sign=0;levelAt=Time.time;gained=0;
+    }
+    // Called in every frame of a mission.
+    void Lead(){
+        var m=mission;if(m==null)return;
+        // The room is measured from the new middle of the view, so it is asked a moment after centring.
+        if(!fitted&&Time.time>=fitAt){
+            var room=feed.Room();
+            if(room!=null&&room.Count>0){m.Refit(room);fitted=true;}
+            else if(!feed.Spatial||Time.time>fitAt+1.2f)fitted=true;
+        }
+        transform.position=feed.Moved;
+        int now=m.quest.goal=="waves"?m.wave:m.quest.goal=="boss"?m.phase+1:1;
+        if(sign!=now){if(sign>0){Sfx(Fx.Level);Feel(Haptic.Event);}sign=now;levelAt=Time.time;}
+        // The buzz comes from the place of the nest: turn to it.
+        if((m.quest.goal=="source"||m.quest.goal=="boss")&&Time.time>=buzzAt){
+            foreach(var pair in actors)if(pair.Key.kind>=Mission.Nest){sound.Play(Fx.Fly,pair.Value.transform.position);break;}
+            buzzAt=Time.time+(m.quest.goal=="source"?1.3f:2.6f);
+        }
+    }
+    void EndMission(){
+        int before=progress.xp;
+        newBest=progress.Add(mission);gained=progress.xp-before;record=progress.Of(quest.id).best;
+        progress.Save(SavePath,p=>JsonUtility.ToJson(p));
+        if(result>0&&chosen+1<story.quests.Length&&story.quests[chosen]==quest)chosen++;
+    }
+    string Task(Mission m)=>Say(m.quest.goal=="hunt"?T("Flies ","Мухи "):m.quest.goal=="waves"?T("Waves ","Волны "):m.quest.goal=="source"?T("Sources ","Источники "):m.quest.goal=="nests"?T("Nests ","Гнёзда "):T("Queen: phase ","Королева: фаза "),
+        m.quest.goal=="boss"?Mathf.Min(3,m.phase+1):m.Progress,Of(m.Total));
+    void MissionHud(){
+        var m=mission;
+        if(m.boss!=null){
+            Gauge(new Rect(330,79,300,8),(float)Mathf.Max(0,m.boss.hp)/m.boss.full,m.boss.open?cyan:orange);
+            Shade(new Rect(330,90,300,18),m.boss.open?T("The shell is open: fire!","Панцирь раскрыт: стреляй!"):Task(m),13,m.boss.open?cyan:white);
+        }else{
+            Gauge(new Rect(400,79,160,6),(float)m.Progress/m.Total,cyan);
+            Shade(new Rect(340,86,280,18),Task(m),13,white);
+        }
+        float t=Time.time-levelAt;const float length=2.4f;
+        if(t<0||t>length)return;
+        float show=Mathf.SmoothStep(0,1,t*4)*Mathf.SmoothStep(0,1,(length-t)*3);
+        Pic(new Rect(480-330*show,136,660*show,122),bar,new Color(ink.r,ink.g,ink.b,.34f*show));
+        var head=white;head.a=show;var low=cyan;low.a=show;
+        bool first=sign<=1;
+        Shade(new Rect(150,150,660,54),first?Name(m.quest):m.quest.goal=="waves"?Say(T("Wave ","Волна "),sign):Say(T("Phase ","Фаза "),sign),38,head,true);
+        Shade(new Rect(150,210,660,28),first?Aim(m.quest):m.quest.goal=="boss"?T("The Queen calls the swarm","Королева зовёт рой"):T("They come again","Они возвращаются"),18,low);
+    }
+    // An arrow at the edge of the screen: an attack from outside the view, the Queen, a nest after some time of searching,
+    // and the nearest fly when none is in sight. It shows the side only; the player aims.
+    void Arrows(){
+        var m=mission;bool any=false;Transform lost=null;float near=1e9f;
+        foreach(var pair in actors){
+            var u=pair.Key;if(u.stage==Stage.Spawn)continue;
+            Vector3 at=pair.Value.transform.position,s=view.WorldToScreenPoint(at);
+            if(s.z>0&&s.x>0&&s.x<Screen.width&&s.y>0&&s.y<Screen.height){any=true;continue;}
+            bool danger=u.stage==Stage.Warn||u.stage==Stage.Attack;
+            if(danger||u.kind==Mission.Queen||u.kind==Mission.Nest&&m!=null&&(m.quest.goal=="nests"||u.age>120*9))Arrow(at,danger);
+            else if(u.kind<Mission.Nest&&at.sqrMagnitude<near){near=at.sqrMagnitude;lost=pair.Value.transform;}
+        }
+        if(!any&&lost)Arrow(lost.position,false);
+    }
+    void Arrow(Vector3 at,bool danger){
+        float half=Screen.width*.5f/scale;Vector3 p=transform.InverseTransformPoint(at);
+        if(p.z>0&&Mathf.Abs(p.x)<p.z*.35f){Shade(new Rect(464,p.y>0?112:300,32,30),p.y>0?"▲":"▼",24,danger?orange:cyan);return;}
+        bool right=p.x>0;float x=right?Mathf.Min(925,480+half-44):Mathf.Max(3,480-half+8);
+        Shade(new Rect(x,205,36,44),right?"►":"◄",danger?34:27,danger?orange:cyan);
+    }
+    void MissionResult(){
+        var m=mission;bool won=result>0;
+        Header(won?T("Mission complete","Задание выполнено"):"GAME OVER");
+        Label(new Rect(50,134,500,40),Name(m.quest)+"     "+Dots(m.Stars),20,won?cyan:white);
+        if(newBest)Title(new Rect(560,134,350,40),T("New record!","Новый рекорд!"),26,orange,false);
+        Fact(0,T("SCORE","ОЧКИ"),Say(score),white);
+        Fact(1,T("BEST RESULT","ЛУЧШИЙ РЕЗУЛЬТАТ"),Say(record),white);
+        Fact(2,T("EXPERIENCE","ОПЫТ"),Say("+",gained),white);
+        Fact(3,T("GOAL","ЦЕЛЬ"),m.Progress+" / "+m.Total,white);
+        Fact(4,T("ACCURACY","ТОЧНОСТЬ"),100*hits/Mathf.Max(shots,1)+"%",white);
+        Fact(5,T("RANK","РАНГ"),Say(progress.Rank),white);
+        int at=System.Array.IndexOf(story.quests,m.quest);bool next=won&&at+1<story.quests.Length;
+        if(next){if(Btn(new Rect(50,378,280,56),T("Next mission","Следующее задание"),true)){ClearUnits();chosen=at+1;quest=story.quests[chosen];Calibrate(true);return;}}
+        if(Btn(new Rect(next?345:50,378,250,56),T("Play again","Играть заново"),!next)){ClearUnits();Calibrate(true);return;}
+        if(Btn(new Rect(next?610:315,378,250,56),T("Missions","Задания")))ExitGame();
+    }
+}

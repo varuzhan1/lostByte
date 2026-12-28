@@ -13,8 +13,8 @@
   "reloadSeconds": 1.6,
   "trainingSeconds": 60,
   "trainingGoal": 10,
-  "flyHealth": [20, 20, 40, 30, 300],
-  "flySize": [0.92, 0.92, 1.15, 0.92, 1.85],
+  "flyHealth": [20, 20, 40, 30, 300, 100, 900],
+  "flySize": [0.92, 0.92, 1.15, 0.92, 1.85, 1.0, 1.5],
   "levels": [
     {"flies": 5, "active": 2, "spawnSeconds": 2.2, "speed": 0.9, "agility": 1.6, "dodgeSeconds": 0, "near": 3.0, "far": 4.6, "attackSeconds": 6, "attackers": 1, "bite": 5, "mix": [1, 0, 0], "boss": false},
     {"flies": 8, "active": 2, "spawnSeconds": 2.0, "speed": 1.1, "agility": 1.8, "dodgeSeconds": 7, "near": 3.0, "far": 4.8, "attackSeconds": 5.5, "attackers": 1, "bite": 5, "mix": [1, 0, 0], "boss": false},

@@ -22,6 +22,9 @@ public partial class Arena {
         if(Btn(new Rect(505,322,405,44),T("Vibration:  ","Вибрация:  ")+Strength)){haptics.level=(haptics.level+1)%4;Feel(Haptic.Heavy);}
         if(Btn(new Rect(50,366,405,44),T("Room:  ","Помещение:  ")+Room))NextRoom();
         if(Btn(new Rect(505,374,225,44),SoundSettings.mute?T("Sound is off","Звук выключен"):T("Mute","Без звука"),SoundSettings.mute))SoundSettings.mute=!SoundSettings.mute;
+        if(Btn(new Rect(505,418,225,38),T("Try a bite","Проверить укус")))Feel(Haptic.Bite);
+        int motor=HapticFeedbackController.State;
+        Label(new Rect(745,370,190,44),haptics.level==0?T("Vibration is off","Вибрация выключена"):motor==0?T("No vibration motor","Мотора вибрации нет"):motor==4?T("Simple buzz","Простой сигнал"):motor==1?"":T("Motor is ready","Мотор готов"),14,cyan);
         if(Btn(new Rect(745,418,167,38),T("Save","Сохранить"),true)){Save();page=Page.Options;}
     }
     void AuditionPage(){

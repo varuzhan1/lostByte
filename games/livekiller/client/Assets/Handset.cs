@@ -18,9 +18,10 @@ public partial class Arena {
         if(motion&&!duel&&SystemInfo.supportsGyroscope&&!feed.Spatial)Input.gyro.enabled=true;
     }
     void StartCalibrated(){
+        HapticFeedbackController.Prepare();
         lastLive=Time.unscaledTime;
         if(resuming){
-            resuming=false;Center();page=Page.Game;Screen.sleepTimeout=SleepTimeout.NeverSleep;
+            resuming=false;Center();fitted=false;fitAt=Time.time+.15f;page=Page.Game;Screen.sleepTimeout=SleepTimeout.NeverSleep;
         }else if(duel)page=Page.Network;
         else StartSolo(waveChoice);
     }

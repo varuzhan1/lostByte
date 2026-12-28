@@ -8,8 +8,8 @@ public static class Forge
 {
     static readonly Color32 Hair = new Color32(16,15,18,20), Eye = new Color32(150,22,18,128), Limb = new Color32(30,26,27,60);
     // Thorax and the second colour of the belly: house fly, green bottle, horsefly, bluebottle, the boss.
-    static readonly Color32[] Coat = { new Color32(74,76,84,70), new Color32(28,150,72,182), new Color32(128,84,44,64), new Color32(34,78,186,186), new Color32(46,30,34,104) };
-    static readonly Color32[] Band = { new Color32(150,136,108,60), new Color32(12,82,58,176), new Color32(36,24,20,70), new Color32(14,28,84,180), new Color32(206,84,22,110) };
+    static readonly Color32[] Coat = { new Color32(74,76,84,70), new Color32(28,150,72,182), new Color32(128,84,44,64), new Color32(34,78,186,186), new Color32(46,30,34,104), new Color32(126,92,58,20), new Color32(52,24,66,150) };
+    static readonly Color32[] Band = { new Color32(150,136,108,60), new Color32(12,82,58,176), new Color32(36,24,20,70), new Color32(14,28,84,180), new Color32(206,84,22,110), new Color32(38,24,18,10), new Color32(255,128,26,90) };
     static readonly Color32 Ember = Glow(255,157,23), Acid = Glow(166,236,60);
     static Color32 Glow(byte r, byte g, byte b) => new Color32(r,g,b,255);
     static Vector3 V(float x,float y,float z) => new Vector3(x,y,z);
@@ -158,7 +158,7 @@ public static class Forge
     }
 
     // Flies share immutable meshes. Do not destroy them with individual units.
-    static readonly Mesh[] hulls = new Mesh[5];
+    static readonly Mesh[] hulls = new Mesh[7];
     static Mesh wing;
     public static GameObject Insect(int kind)
     {
@@ -167,14 +167,52 @@ public static class Forge
         if(hulls[kind]) mesh=Attach(root,hulls[kind]);
         else
         {
-            mesh=BuildFly(kind,root);
+            mesh=kind==5?BuildNest(root):BuildFly(kind,root);
             hulls[kind]=mesh.GetComponent<MeshFilter>().sharedMesh;
         }
         mesh.localScale=Vector3.one*.001f;
+        mesh.GetComponent<MeshRenderer>().sharedMaterial=GetMaterial(ref insect,"OrbitInsect");
         var fly=root.gameObject.AddComponent<Fly>();
-        fly.kind=kind;fly.body=mesh;fly.left=Wing(mesh,-1);fly.right=Wing(mesh,1);
+        fly.kind=kind;fly.body=mesh;
+        if(kind!=5){fly.left=Wing(mesh,-1);fly.right=Wing(mesh,1);}
+        if(kind==6){fly.plateL=Plate(mesh,-1);fly.plateR=Plate(mesh,1);}
         return root.gameObject;
     }
+    // A papery nest: layers, bumps and dark holes. It stands on its surface, y is up from it.
+    static Transform BuildNest(Transform root)
+    {
+        var body=new Shell();
+        Color32 paper=Coat[5],dark=Band[5],pale=new Color32(168,132,88,16);
+        body.Ball(paper,V(0,60,0),V(330,250,330),Q(),24,14,pale);
+        body.Ball(pale,V(0,-150,0),V(390,90,390),Q(),22,8);
+        for(int i=0;i<14;i++)
+        {
+            float a=i*137.5f*Deg2Rad,h=-60+i*22,r=330*Sqrt(Max(.1f,1-(h-60)*(h-60)/62500));
+            Vector3 at=V(Cos(a)*r,h,Sin(a)*r);
+            body.Ball(i%3==0?pale:paper,at,V(92,78,92),Q(),12,8);
+            body.Ball(dark,at+V(Cos(a)*52,8,Sin(a)*52),V(48,44,48),Q(),12,8);
+        }
+        body.Ball(dark,V(0,300,0),V(90,30,90),Q(),14,6);
+        return body.Bake(root,"Nest");
+    }
+    static readonly Mesh[] plates=new Mesh[2];
+    // One half of the shell of the Queen: it turns outwards and shows the bright belly.
+    static Transform Plate(Transform body,int side)
+    {
+        var root=Group(body,side<0?"Left plate":"Right plate");root.localPosition=V(side*60,40,60);
+        int k=side<0?0:1;
+        if(plates[k])Attach(root,plates[k]);
+        else
+        {
+            var s=new Shell();
+            s.Ball(Coat[6],V(side*36,-60,215),V(150,176,262),Q(-7),20,14,new Color32(96,46,118,170));
+            for(int i=0;i<4;i++)s.Link(new Color32(214,166,64,190),V(side*120,40,80+i*95),V(side*190,120,120+i*100),34,34,.15f,8);
+            plates[k]=s.Bake(root,"Plate").GetComponent<MeshFilter>().sharedMesh;
+        }
+        foreach(Transform part in root)part.GetComponent<MeshRenderer>().sharedMaterial=GetMaterial(ref insect,"OrbitInsect");
+        return root;
+    }
+    static Material insect;
     static Transform BuildFly(int kind,Transform root)
     {
         var body=new Shell();
@@ -199,6 +237,7 @@ public static class Forge
         }
         body.Link(Limb,V(0,-70,-222),V(0,-154,-262),32,32,.7f,8);
         body.Ball(Limb,V(0,-160,-265),V(29,16,25),Q(),10,6);
+        if(kind==6)for(int i=-2;i<=2;i++)body.Link(new Color32(224,176,70,200),V(i*36,70,-205),V(i*62,190-Abs(i)*26,-180),30,30,.12f,8);      // the crown
         // Bristles on the back and the belly
         for(int i=0;i<30;i++)
         {

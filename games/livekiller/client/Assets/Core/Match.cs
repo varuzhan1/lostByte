@@ -24,13 +24,15 @@ public class Emitter {
     }
 }
 
-public enum Stage { Spawn, Patrol, Evade, Warn, Attack, Down }
+public enum Stage { Spawn, Patrol, Evade, Warn, Attack, Down, Rest }
 public class Unit {
     public int kind,hp,age,flinch,turnAt,dartAt,since;
     public double x,y,z,vx,vy,vz,size,offset;
     public double gx,gy,gz;      // where it flies to
     public bool still;
-    public readonly int full;
+    public int full;
+    public int place=-1,until;   // the surface it sits on or flies to, and when it leaves
+    public bool open;            // a boss shows its weak place
     public Stage stage;
     public Unit(int type,Balance b) {
         kind=type; hp=full=b.flyHealth[type]; size=b.flySize[type];
@@ -60,20 +62,26 @@ public class Match {
     public int weapon,recharge,cooldown,charge=-1;
     public bool done;
     public const int Rate=120;
-    const double Step120=1.0/Rate;
-    readonly Random random;
+    protected const double Step120=1.0/Rate;
+    protected readonly Random random;
     double pending;
-    int spawnAt,attackAt,safeUntil,nextLevelAt=-1,turn;
+    protected int spawnAt,attackAt,safeUntil,nextLevelAt=-1,turn;
     public Match(bool levels,Emitter[] config,Balance balance,int seed=1) {
         campaign=levels; guns=config; rules=balance; random=new Random(seed); hp=balance.health;
         rounds=new int[config.Length];
         for(int i=0;i<rounds.Length;i++)rounds[i]=config[i].magazine;
         if(campaign) Begin(1); else Target();
     }
-    static int Ticks(double seconds) { return (int)Math.Round(seconds*Rate); }
-    double Next(double from,double to) { return from+(to-from)*random.NextDouble(); }
-    public Level Now { get { return rules.levels[level-1]; } }
-    public int Levels { get { return rules.levels.Length; } }
+    // For the missions of the story: the same flies and weapons, another director. Nothing starts by itself.
+    protected Match(Emitter[] config,Balance balance,int seed) {
+        campaign=true; guns=config; rules=balance; random=new Random(seed); hp=balance.health;
+        rounds=new int[config.Length];
+        for(int i=0;i<rounds.Length;i++)rounds[i]=config[i].magazine;
+    }
+    protected static int Ticks(double seconds) { return (int)Math.Round(seconds*Rate); }
+    protected double Next(double from,double to) { return from+(to-from)*random.NextDouble(); }
+    public virtual Level Now { get { return rules.levels[level-1]; } }
+    public virtual int Levels { get { return rules.levels.Length; } }
     public int Ammo { get { return rounds[weapon]; } }
     public int ReloadTicks { get { return Ticks(rules.reloadSeconds); } }
     public int Multiplier { get { return Math.Min(rules.maxMultiplier,1+combo/rules.hitsPerStep); } }
@@ -111,7 +119,7 @@ public class Match {
         Aim(u);u.dartAt=l.dodgeSeconds>0?Ticks(l.dodgeSeconds*Next(.5,1.3)):int.MaxValue;
         units.Add(u);spawned++;spawnAt=tick+Ticks(l.spawnSeconds*Next(.8,1.2));
     }
-    void Aim(Unit u){
+    protected virtual void Aim(Unit u){
         Level l=Now;double d=Next(l.near,l.far)+(u.kind==4?.8:0),a=Next(-.5,.5);
         u.gx=Math.Sin(a)*d;u.gz=Math.Cos(a)*d;u.gy=Next(-.17,.23)*d;
         u.turnAt=u.age+Ticks(Next(1.2,2.8));
@@ -132,6 +140,10 @@ public class Match {
             foreach(Unit u in units)u.Sway();
             return;
         }
+        Direct();
+    }
+    // Who comes and who attacks.
+    protected virtual void Direct(){
         if(nextLevelAt>=0){if(tick>=nextLevelAt)Begin(level+1);return;}
         Level l=Now;
         if(units.Count==0&&spawnAt>tick+50&&spawned>0)spawnAt=tick+50;
@@ -139,18 +151,18 @@ public class Match {
         if(tick>=attackAt) Attack(l);
         foreach(Unit u in units){Fly(u,l);if(done)return;}
     }
-    void Attack(Level l){
+    protected void Attack(Level l){
         int busy=0,ready=0;
         foreach(Unit u in units){
             if(u.stage==Stage.Warn||u.stage==Stage.Attack)busy++;
-            else if(u.stage==Stage.Patrol&&u.age>150)ready++;
+            else if(u.stage==Stage.Patrol&&u.age>150&&u.kind<5)ready++;
         }
         if(ready==0||busy>=l.attackers){attackAt=tick+12;return;}
         int pick=random.Next(ready);
-        foreach(Unit u in units)if(u.stage==Stage.Patrol&&u.age>150&&pick--==0){u.stage=Stage.Warn;u.since=u.age;break;}
+        foreach(Unit u in units)if(u.stage==Stage.Patrol&&u.age>150&&u.kind<5&&pick--==0){u.place=-1;u.stage=Stage.Warn;u.since=u.age;break;}
         attackAt=tick+Ticks(l.attackSeconds*Next(.8,1.2));
     }
-    void Fly(Unit u,Level l){
+    protected void Fly(Unit u,Level l){
         u.age++;
         if(u.flinch>0)u.flinch--;
         if(u.stage==Stage.Spawn&&u.age>=40)u.stage=Stage.Patrol;
@@ -162,7 +174,7 @@ public class Match {
         }else if(u.stage==Stage.Patrol){
             if(u.age>=u.dartAt)Dart(u,l);
             double dx=u.gx-u.x,dy=u.gy-u.y,dz=u.gz-u.z;
-            if(u.age>=u.turnAt||dx*dx+dy*dy+dz*dz<.16)Aim(u);
+            if(u.age>=u.turnAt||u.place<0&&dx*dx+dy*dy+dz*dz<.16)Aim(u);
         }else if(u.stage==Stage.Warn){
             pace*=.15;
             if(u.age-u.since>=Ticks(rules.warnSeconds))u.stage=Stage.Attack;
@@ -183,13 +195,15 @@ public class Match {
         u.x+=u.vx*Step120;u.y+=u.vy*Step120;u.z+=u.vz*Step120;
         if(u.z<.6)u.z=.6;
     }
-    void Dart(Unit u,Level l){
+    protected void Dart(Unit u,Level l){
         double a=Next(0,2*Math.PI),d=Math.Max(2,u.z);
         double x=Math.Max(-.52*d,Math.Min(.52*d,u.x+Math.Cos(a)*1.9)),y=Math.Max(-.18*d,Math.Min(.26*d,u.y+Math.Sin(a)*1.1));
-        u.gx=x;u.gy=y;u.gz=u.z+Next(-.4,.4);u.stage=Stage.Evade;u.since=u.age;u.turnAt=u.age+30;
+        u.place=-1;u.gx=x;u.gy=y;u.gz=u.z+Next(-.4,.4);u.stage=Stage.Evade;u.since=u.age;u.turnAt=u.age+30;
         u.dartAt=l.dodgeSeconds>0?u.age+Ticks(l.dodgeSeconds*Next(.7,1.3)):int.MaxValue;
     }
-    void Bite(Level l,Unit u){
+    protected virtual int Damage(Emitter gun,Unit target){return gun.power;}
+    protected virtual void Missed(){}
+    protected virtual void Bite(Level l,Unit u){
         if(tick<safeUntil)return;      // a short protection: two flies cannot bite in the same moment
         hp=Math.Max(0,hp-l.bite);bites++;safeUntil=tick+Ticks(rules.protectionSeconds);
         if(hp==0){done=true;outcome=-1;}
@@ -212,23 +226,25 @@ public class Match {
         Emitter gun=guns[weapon];
         rounds[weapon]=Math.Max(0,rounds[weapon]-gun.Rounds); cooldown=gun.cooldown;shots++;
         if(target==null||!units.Contains(target)||target.stage==Stage.Spawn){
-            combo=0;return true;
+            combo=0;Missed();return true;
         }
         hits++;combo++;best=Math.Max(combo,best);
-        target.hp-=gun.power; target.flinch=24;
+        target.hp-=Damage(gun,target); target.flinch=24;
         bool dead=target.hp<=0;
         points=(rules.hitPoints+(dead?rules.killPoints:0))*Multiplier;score+=points;
         if(!dead){
-            if(campaign&&target.stage==Stage.Patrol&&target.kind!=4)Dart(target,Now);
+            if(campaign&&target.stage==Stage.Patrol&&target.kind<4)Dart(target,Now);
             return true;
         }
         target.stage=Stage.Down;units.Remove(target);kills++;
-        if(!campaign){if(units.Count==0)spawnAt=tick+18;return true;}
-        if(++cleared<Now.flies)return true;
-        if(level==Levels){done=true;outcome=1;return true;}
+        if(!campaign){if(units.Count==0)spawnAt=tick+18;}else Killed(target);
+        return true;
+    }
+    protected virtual void Killed(Unit target){
+        if(++cleared<Now.flies)return;
+        if(level==Levels){done=true;outcome=1;return;}
         hp=Math.Min(rules.health,hp+rules.levelHeal);
         nextLevelAt=tick+Ticks(rules.levelPauseSeconds);
-        return true;
     }
 }
 }

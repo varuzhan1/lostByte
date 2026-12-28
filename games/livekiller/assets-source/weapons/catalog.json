@@ -1,0 +1,344 @@
+{
+ "note": "publicName can be changed freely; reference is for internal identification only and must not appear in the game or in the App Store.",
+ "weapons": [
+  {
+   "id": "LK-W01",
+   "reference": "Glock 17",
+   "publicName": "Vesper",
+   "left": "cup",
+   "moving": {
+    "mag": "Mag",
+    "slide": "Slide"
+   },
+   "hold": {
+    "trigger": [
+     90,
+     -28
+    ],
+    "lean": 17,
+    "left": [
+     "cup"
+    ],
+    "sight": [
+     172,
+     28
+    ],
+    "muzzle": [
+     0,
+     12
+    ],
+    "eject": [
+     98,
+     18
+    ]
+   }
+  },
+  {
+   "id": "LK-W02",
+   "reference": "Colt Python",
+   "publicName": "Marshal",
+   "left": "cup",
+   "moving": {
+    "cylinder": "Cylinder",
+    "hammer": "Hammer"
+   },
+   "hold": {
+    "trigger": [
+     195,
+     -64
+    ],
+    "lean": 12,
+    "left": [
+     "cup"
+    ],
+    "sight": [
+     216,
+     32
+    ],
+    "muzzle": [
+     0,
+     0
+    ],
+    "eject": [
+     183,
+     -10
+    ]
+   }
+  },
+  {
+   "id": "LK-W03",
+   "reference": "HK MP5A3",
+   "publicName": "Hornet",
+   "left": "under",
+   "moving": {
+    "mag": "Mag",
+    "slide": "Slide"
+   },
+   "hold": {
+    "trigger": [
+     331,
+     -43
+    ],
+    "lean": 17,
+    "left": [
+     "under",
+     150,
+     -26
+    ],
+    "sight": [
+     422,
+     62
+    ],
+    "muzzle": [
+     0,
+     0
+    ],
+    "eject": [
+     331,
+     26
+    ]
+   }
+  },
+  {
+   "id": "LK-W04",
+   "reference": "FN P90",
+   "publicName": "Prism",
+   "left": "grip",
+   "moving": {
+    "mag": "Mag",
+    "slide": "Slide"
+   },
+   "hold": {
+    "trigger": [
+     171,
+     -44
+    ],
+    "lean": 14,
+    "left": [
+     "grip",
+     100,
+     -68
+    ],
+    "sight": [
+     204,
+     88
+    ],
+    "muzzle": [
+     0,
+     0
+    ],
+    "eject": [
+     430,
+     -80
+    ]
+   }
+  },
+  {
+   "id": "LK-W05",
+   "reference": "AKM",
+   "publicName": "Sable",
+   "left": "under",
+   "moving": {
+    "mag": "Mag",
+    "slide": "Slide"
+   },
+   "hold": {
+    "trigger": [
+     472,
+     -48
+    ],
+    "lean": 13,
+    "left": [
+     "under",
+     284,
+     -29
+    ],
+    "sight": [
+     390,
+     50
+    ],
+    "muzzle": [
+     0,
+     0
+    ],
+    "eject": [
+     439,
+     22
+    ]
+   }
+  },
+  {
+   "id": "LK-W06",
+   "reference": "M4A1",
+   "publicName": "Ranger",
+   "left": "under",
+   "moving": {
+    "mag": "Mag",
+    "slide": "Slide"
+   },
+   "hold": {
+    "trigger": [
+     475,
+     -47
+    ],
+    "lean": 20,
+    "left": [
+     "under",
+     250,
+     -26
+    ],
+    "sight": [
+     516,
+     87
+    ],
+    "muzzle": [
+     0,
+     0
+    ],
+    "eject": [
+     453,
+     6
+    ]
+   }
+  },
+  {
+   "id": "LK-W07",
+   "reference": "FN SCAR-H",
+   "publicName": "Dune",
+   "left": "under",
+   "moving": {
+    "mag": "Mag",
+    "slide": "Slide"
+   },
+   "hold": {
+    "trigger": [
+     497,
+     -50
+    ],
+    "lean": 20,
+    "left": [
+     "under",
+     236,
+     -20
+    ],
+    "sight": [
+     578,
+     78
+    ],
+    "muzzle": [
+     0,
+     0
+    ],
+    "eject": [
+     465,
+     11
+    ]
+   }
+  },
+  {
+   "id": "LK-W08",
+   "reference": "Steyr AUG A1",
+   "publicName": "Warden",
+   "left": "grip",
+   "moving": {
+    "mag": "Mag",
+    "slide": "Slide"
+   },
+   "hold": {
+    "trigger": [
+     338,
+     -47
+    ],
+    "lean": 9,
+    "left": [
+     "grip",
+     146,
+     -52
+    ],
+    "sight": [
+     449,
+     98
+    ],
+    "muzzle": [
+     0,
+     0
+    ],
+    "eject": [
+     576,
+     20
+    ]
+   }
+  },
+  {
+   "id": "LK-W09",
+   "reference": "Remington 870",
+   "publicName": "Bulwark",
+   "left": "under",
+   "moving": {
+    "slide": "Pump"
+   },
+   "hold": {
+    "trigger": [
+     522,
+     -68
+    ],
+    "lean": 48,
+    "left": [
+     "under",
+     226,
+     -46.5
+    ],
+    "sight": [
+     430,
+     21
+    ],
+    "muzzle": [
+     0,
+     0
+    ],
+    "eject": [
+     471,
+     1
+    ],
+    "palm": [
+     618,
+     -28
+    ]
+   }
+  },
+  {
+   "id": "LK-W10",
+   "reference": "Accuracy International AWM",
+   "publicName": "Sentinel",
+   "left": "under",
+   "moving": {
+    "mag": "Mag",
+    "slide": "Slide"
+   },
+   "hold": {
+    "trigger": [
+     787,
+     -95
+    ],
+    "lean": 12,
+    "left": [
+     "under",
+     470,
+     -55
+    ],
+    "sight": [
+     706,
+     62
+    ],
+    "muzzle": [
+     0,
+     0
+    ],
+    "eject": [
+     565,
+     8
+    ]
+   }
+  }
+ ]
+}

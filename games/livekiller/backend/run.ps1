@@ -8,7 +8,7 @@ try {
     if ($Build -or !(Test-Path 'target/arena-0.1.0.jar')) {
         $options = @('-ntp','package')
         if ($Offline) { $options += '-o' }
-        & ../../../mvnw.cmd @options
+        & ./mvnw.cmd @options
         if ($LASTEXITCODE) { throw "Maven failed" }
         if ($Build) { return }
     }

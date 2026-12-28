@@ -2,3 +2,4 @@
 *.ps1 text eol=crlf
 *.fbx binary
 *.blend binary
+*.cmd text eol=crlf

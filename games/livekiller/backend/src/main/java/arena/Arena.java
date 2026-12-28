@@ -14,6 +14,7 @@ import java.util.*;
 import static org.springframework.http.HttpStatus.*;
 
 @RestController
+@org.springframework.boot.context.properties.EnableConfigurationProperties(DuelRules.class)
 public class Arena {
     static final class Guest {
         final UUID id = UUID.randomUUID();
@@ -21,13 +22,15 @@ public class Arena {
         int slot;
         Session socket;
         long seen, window;
-        int count;
+        int count, misses;
+        long missedAt;
         boolean sending;
         Guest(long now) { seen = now; }
         Room.Seat seat() { return room.seats[slot]; }
         Room.State view() { return room.view(slot, now()); }
     }
     private final JdbcTemplate db;
+    private final DuelRules duelRules;
     private final SecureRandom random = new SecureRandom();
     private final Map<String,Guest> guests = new HashMap<>();
     private final Map<String,Room> rooms = new HashMap<>();
@@ -36,7 +39,8 @@ public class Arena {
     private static final long origin = System.nanoTime();
     static long now() { return (System.nanoTime()-origin)/1000000; }
 
-    Arena(JdbcTemplate db, com.fasterxml.jackson.databind.ObjectMapper json) {
+    Arena(JdbcTemplate db, com.fasterxml.jackson.databind.ObjectMapper json, DuelRules duelRules) {
+        this.duelRules = duelRules;
         this.db = db;
         this.json = json;
     }
@@ -63,7 +67,7 @@ public class Arena {
     }
 
     @GetMapping("/profile") synchronized Object profile(HttpServletRequest r) {
-        return Map.of("id", require(r,false).id, "weapons",List.of(0,1,2));
+        return Map.of("id", require(r,false).id, "weapons",List.of(0,1,2), "duelWeapons",List.of(0,1,2,3,4,5,6,7,8,9));
     }
 
     @GetMapping("/history") synchronized Object history(HttpServletRequest r) {
@@ -76,12 +80,12 @@ public class Arena {
                 "from results where player=?",require(r,false).id);
     }
 
-    @PostMapping("/create") synchronized Room.State create(HttpServletRequest r) {
+    @PostMapping("/create") synchronized Room.State create(HttpServletRequest r, @RequestParam(defaultValue="false") boolean duel) {
         var g = require(r,false);
         if (g.room != null) throw new ResponseStatusException(CONFLICT);
         String code;
         do code = Integer.toString(100000+random.nextInt(900000)); while (rooms.containsKey(code));
-        g.room = new Room(code,g.id,now());
+        g.room = new Room(code,g.id,now(),duel ? duelRules : null);
         g.slot = 0;
         rooms.put(code,g.room);
         return g.view();
@@ -89,13 +93,21 @@ public class Arena {
 
     @PostMapping("/join/{code}") synchronized Room.State join(HttpServletRequest r, @PathVariable String code) {
         var g = require(r,false);
+        // Six digits are easy to guess in a loop: ten wrong codes a minute for one guest.
+        long t = now();
+        if (t-g.missedAt >= 60000) { g.missedAt = t; g.misses = 0; }
+        if (g.misses >= 10) throw new ResponseStatusException(TOO_MANY_REQUESTS);
         Room room = rooms.get(code);
-        if (room == null) throw new ResponseStatusException(NOT_FOUND);
+        if (room == null) {
+            g.misses++;
+            throw new ResponseStatusException(NOT_FOUND);
+        }
         if (g.room != null || room.phase != Room.Phase.LOBBY || room.seats[1].guest != null)
             throw new ResponseStatusException(CONFLICT);
         g.room = room;
         g.slot = 1;
         room.seats[1] = new Room.Seat(g.id,now());
+        room.seats[1].hp = room.health();
         return g.view();
     }
 
@@ -103,7 +115,8 @@ public class Arena {
 
     @PostMapping("/leave") synchronized void leave(HttpServletRequest r) {
         Guest g = require(r,true);
-        if (g.room.phase == Room.Phase.PLAY) g.room.finish(2-g.slot, now());
+        g.room.tick(now());
+        g.room.forfeit(2-g.slot, now());
         persist(g.room);
         g.room.phase = Room.Phase.CLOSED;
         release(g.room);
@@ -159,6 +172,7 @@ public class Arena {
         g.seat().disconnected = now();
         g.seat().ready = false;
         g.seat().charging = -1;
+        g.room.tick(g.seat().disconnected);
     }
 
     synchronized void receive(Guest g, Session socket, String text) {
@@ -169,7 +183,7 @@ public class Arena {
         try {
             Room.Command cmd = json.readerFor(Room.Command.class)
                     .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                    .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
+                    .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
                     .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                     .readValue(text);
             if (cmd == null) return;

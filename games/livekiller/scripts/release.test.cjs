@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {blockers,submit,main,commands}=require('./release.cjs');
+const {blockers,testflightBlockers,submit,main,commands}=require('./release.cjs');
 const c={bundleId:'org.example.app',version:'1.0.0'};
 // A small stand-in for App Store Connect. It records every change.
 function apple(over={}){
@@ -40,6 +40,15 @@ test('upload and submission need explicit flags',async()=>{
 test('upload is blocked while mandatory data is missing',{skip:!blockers().length},async()=>{
   await assert.rejects(main(['upload-appstore','--confirm-upload']),/blocked/);
 });
+test('TestFlight needs an approved name and a record, not the device check',()=>{
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lk-')),put=(n,o)=>fs.writeFileSync(path.join(dir,n),JSON.stringify(o));
+  try{
+    put('config.json',{title:'New',environment:'production',diagnostics:false});
+    put('approvals.json',{nameApproved:'Old',appStoreRecordCreated:true,agreementsActive:true});assert.equal(testflightBlockers(dir).length,1);
+    put('approvals.json',{nameApproved:'New',appStoreRecordCreated:true,agreementsActive:true,deviceTest:null});assert.deepEqual(testflightBlockers(dir),[]);
+    put('approvals.json',{});assert.equal(testflightBlockers(dir).length,3);
+  }finally{fs.rmSync(dir,{recursive:true});}
+});
 test('public texts match the product',()=>{
   const base=path.resolve(__dirname,'..'),match=fs.readFileSync(path.join(base,'client/Assets/Core/Match.cs'),'utf8');
   assert.match(match,/Waves=8/);
@@ -48,6 +57,6 @@ test('public texts match the product',()=>{
     assert.ok(m.promotionalText.includes(word));
     const policy=fs.readFileSync(path.join(base,'client/Assets/Resources/Policy'+k+'.txt'),'utf8'),html=fs.readFileSync(path.join(base,'release/ios/privacy',l,'privacy.html'),'utf8');
     for(const line of policy.split(/\n+/))assert.ok(html.includes(line),line);
-    for(const text of [JSON.stringify(m),policy,html])assert.doesNotMatch(text,/TestFlight|beta|бета|тестов|0\.1\.0|duel|дуэл/i);
+    for(const text of [JSON.stringify(m),policy,html])assert.doesNotMatch(text,/TestFlight|beta|бета|тестов|0\.1\.0/i);
   }
 });

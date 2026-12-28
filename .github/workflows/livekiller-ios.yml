@@ -1,13 +1,14 @@
 # LiveKiller for iPhone, without an own Mac: Unity exports the Xcode project on Linux, a hosted Mac archives it.
 # Starts only from a tag: livekiller-1.0.0-check-N builds without signing; livekiller-1.0.0-upload-N also signs and
-# uploads to App Store Connect, and only when scripts/release.cjs finds no blockers. Review is never submitted from here.
+# uploads to App Store Connect, and only when scripts/release.cjs finds no blockers. livekiller-1.0.0-testflight-N uploads too,
+# for internal testing: it needs the approved name and the app record, but not the device check or the store page. Review is never submitted from here.
 # Repository secrets, added by the owner (Settings -> Secrets and variables -> Actions):
 #   UNITY_LICENSE (text of the .ulf file), UNITY_EMAIL, UNITY_PASSWORD
-#   APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   only for upload tags
+#   APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   only for upload and testflight tags
 name: LiveKiller iOS
 on:
   push:
-    tags: ['livekiller-*-check-*', 'livekiller-*-upload-*']
+    tags: ['livekiller-*-check-*', 'livekiller-*-testflight-*', 'livekiller-*-upload-*']
 permissions:
   contents: read
 concurrency:
@@ -25,6 +26,9 @@ jobs:
       - name: Release gate
         if: contains(github.ref_name, '-upload-')
         run: node -e "const no=require('./scripts/release.cjs').blockers();if(no.length){console.error('Release is blocked:\n - '+no.join('\n - '));process.exit(1);}"
+      - name: TestFlight gate
+        if: contains(github.ref_name, '-testflight-')
+        run: node -e "const no=require('./scripts/release.cjs').testflightBlockers();if(no.length){console.error('TestFlight is blocked:\n - '+no.join('\n - '));process.exit(1);}"
       - name: Build number
         run: node -e "const fs=require('fs'),p='release/ios/config.json',c=JSON.parse(fs.readFileSync(p));c.build=Number(process.env.GITHUB_RUN_NUMBER);fs.writeFileSync(p,JSON.stringify(c,null,2));"
       # The Unity image needs more space than the runner has by default.
@@ -79,7 +83,7 @@ jobs:
           test "$(read_key CFBundleVersion)" = "$GITHUB_RUN_NUMBER"
           ls "$RUNNER_TEMP"/LiveKiller.xcarchive/dSYMs
       - name: Sign and upload to App Store Connect
-        if: contains(github.ref_name, '-upload-')
+        if: contains(github.ref_name, '-upload-') || contains(github.ref_name, '-testflight-')
         env:
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}

@@ -17,7 +17,7 @@ function blockers(base=rel){
   const no=[],need=(ok,text)=>{if(!ok)no.push(text);};
   const c=json(path.join(base,'config.json')),a=json(path.join(base,'approvals.json'));
   need(c.environment==='production'&&!c.diagnostics,'config.json: production without diagnostics');
-  need(!c.duel,'config.json: duel is excluded from 1.0.0');
+  need(c.duel&&/^https:/.test(c.endpoint||''),'config.json: the duel and its HTTPS server are required in the first release');
   for(const l of langs){
     const m=json(path.join(base,'metadata',l,'app.json')),q=json(path.join(base,'compliance',l+'.json'));
     for(const k of ['supportURL','privacyPolicyURL'])need(/^https:\/\/[^/]+\.[a-z]{2,}(\/|$)/i.test(m[k]||''),l+': '+k);
@@ -32,6 +32,15 @@ function blockers(base=rel){
   for(const k of ['rightsConfirmed','appStoreRecordCreated','agreementsActive'])need(a[k]===true,'approvals.json: '+k);
   return no;
 }
+// TestFlight comes before the check on an iPhone and before the store page, so it needs only what cannot be changed later.
+function testflightBlockers(base=rel){
+  const no=[],need=(ok,text)=>{if(!ok)no.push(text);};
+  const c=json(path.join(base,'config.json')),a=json(path.join(base,'approvals.json'));
+  need(c.environment==='production'&&!c.diagnostics,'config.json: production without diagnostics');
+  need(a.nameApproved&&a.nameApproved===c.title,'approvals.json: nameApproved must be the title approved by the owner');
+  for(const k of ['appStoreRecordCreated','agreementsActive'])need(a[k]===true,'approvals.json: '+k);
+  return no;
+}
 function gate(){const no=blockers();stop(!no.length,'Release is blocked:\n - '+no.join('\n - '));}
 
 function doctor(){
@@ -40,7 +49,8 @@ function doctor(){
     ['App Store Connect key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH)',!!(process.env.ASC_KEY_ID&&process.env.ASC_ISSUER_ID&&process.env.ASC_KEY_PATH)],
     ['Java',found(java('java'),['-version'])],['Node.js',true]];
   for(const [n,ok] of rows)console.log((ok?'ok       ':'missing  ')+n);
-  const no=blockers();console.log(no.length?'Release blockers:\n - '+no.join('\n - '):'No release blockers');
+  const no=blockers();const beta=testflightBlockers();console.log(beta.length?'TestFlight blockers:\n - '+beta.join('\n - '):'No TestFlight blockers');
+  console.log(no.length?'Release blockers:\n - '+no.join('\n - '):'No release blockers');
   stop(rows.every(r=>r[1])&&!no.length,'Not ready for the App Store');
 }
 function java(tool){
@@ -92,9 +102,9 @@ async function runTests(){
   const first=[run('pipeline',process.execPath,['--test','scripts/ios.test.cjs','scripts/release.test.cjs']),backend()];
   if(win&&exists(csc))first.push(legacy('core','core.exe',['client/Assets/Core/Match.cs','tests/CoreTest.cs']),legacy('layouts','touch.exe',['client/Assets/TouchLayout.cs','tests/TouchChecks.cs'],432));
   else skipped.push('core, layouts: Windows csc');
-  if(roslyn)first.push(run('client',bash(),['scripts/harness.sh','play']));else skipped.push('client, sound, link: Roslyn package, see scripts/harness.sh');
+  if(roslyn)first.push(run('client',bash(),['scripts/harness.sh','play']));else skipped.push('client, sound, duel, link: Roslyn package, see scripts/harness.sh');
   results.push(...await Promise.all(first));
-  if(roslyn)results.push(...await Promise.all([run('sound',bash(),['scripts/harness.sh','audio']),link()]));
+  if(roslyn)results.push(...await Promise.all([run('sound',bash(),['scripts/harness.sh','audio']),run('duel',bash(),['scripts/harness.sh','duel']),link()]));
   skipped.push('Unity player and iPhone: only on a Mac and a device');
   for(const r of results)console.log((r.ok?'PASS ':'FAIL ')+r.name+(r.ok?'':'\n'+r.text.slice(-1500)));
   for(const s of skipped)console.log('SKIP '+s);
@@ -212,5 +222,5 @@ async function main([name,flag,...rest]){
   stop(!rest.length&&(!flag||['upload-appstore','submit-for-review'].includes(name)),'Unsupported options');
   return commands[name](flag);
 }
-module.exports={blockers,client,status,submit,main,commands};
+module.exports={blockers,testflightBlockers,client,status,submit,main,commands};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e instanceof Stop?e.message:e.message||e);process.exitCode=1;});

@@ -28,4 +28,4 @@
 
 ## Сборка без своего Mac
 
-Источник сборки — `feature/livekiller-1.1.0`, теги ставить на её коммит. `.github/workflows/livekiller-ios.yml`: тег `livekiller-1.0.0-check-1` собирает архив без подписи, тег `livekiller-1.0.0-upload-1` подписывает и загружает его в App Store Connect, если `release.cjs doctor` не находит блокеров. Нужные секреты перечислены в начале файла, добавляет их владелец. Workflow ещё ни разу не запускался.
+Источник сборки — `feature/livekiller-1.1.0`, теги ставить на её коммит. `.github/workflows/livekiller-ios.yml`: тег `livekiller-1.0.0-check-1` собирает архив без подписи, тег `livekiller-1.0.0-upload-1` подписывает и загружает его в App Store Connect, если `release.cjs doctor` не находит блокеров. Для внутреннего теста есть тег `livekiller-1.0.0-testflight-1`: ему нужны только согласованное имя (`nameApproved` в `approvals.json` равно `title`), запись приложения и соглашения. Нужные секреты перечислены в начале файла, добавляет их владелец. Workflow ещё ни разу не запускался.

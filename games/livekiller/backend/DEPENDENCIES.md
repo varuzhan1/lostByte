@@ -9,6 +9,7 @@
 | [Jackson](https://github.com/FasterXML/jackson) | 2.21.4, annotations 2.21 | JSON | Apache-2.0 |
 | [Flyway Core](https://github.com/flyway/flyway) | 11.7.2 | миграция | Apache-2.0 |
 | [H2](https://www.h2database.com/) | 2.3.232 | временные результаты | MPL-2.0 или EPL-1.0 |
+| [PostgreSQL JDBC](https://jdbc.postgresql.org/) / Flyway PostgreSQL | 42.7.11 / 11.7.2, BOM Spring Boot | постоянная база, если задан ARENA_DB | BSD-2-Clause / Apache-2.0 |
 | [HikariCP](https://github.com/brettwooldridge/HikariCP) | 6.3.3 | пул JDBC | Apache-2.0 |
 | [Logback](https://logback.qos.ch/) / [SLF4J](https://slf4j.org/) | 1.5.34 / 2.0.18 | журнал | EPL-1.0 или LGPL-2.1 / MIT |
 | [JUnit Jupiter](https://junit.org/) | Spring Boot BOM, только тесты | проверки | EPL-2.0 |

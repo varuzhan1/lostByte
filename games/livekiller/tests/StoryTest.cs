@@ -13,9 +13,9 @@ class StoryTest {
  // One room after another without leaving the place, and a medkit when it is worth it: what every player can do.
  public static void Care(Mission m){if(m.resting)m.NextRoom(true);if(m.hp<=m.rules.health-m.rules.kitHeal-10)m.Heal();}
  public static Mission Play(Quest q,int seed,double aim,double pause,Action<Mission> watch=null,Grade grade=null,int gun=-1){
-    int k=Story.Gun(q.unlock);if(gun<0)gun=k<=0?Emitter.Swatter:new[]{0,1,2,3,4}.Where(g=>g<k).Last();
+    int k=q.chapter>2||q.mode!=null?9:Story.Gun(q.unlock);if(gun<0)gun=k<=0?Emitter.Swatter:new[]{0,1,2,3,4}.Where(g=>g<k).Last();
     var r=new Random(seed);var m=New(q,seed,null,grade,gun);if(m.Swings)return Swat(m,seed,aim,pause,watch);double next=1;
-    while(!m.done&&m.tick<120*600){
+    while(!m.done&&m.tick<120*(q.goal=="endless"?1200:600)){
         m.Update(1/60.0);Care(m);if(watch!=null)watch(m);
         double t=m.tick/120.0;if(t<next)continue;next=t+pause*(.7+.6*r.NextDouble());
         if(m.Ammo==0){m.Reload();continue;}
@@ -28,7 +28,7 @@ class StoryTest {
  // aim: how well the swing is directed; pause: how late it comes.
  static Mission Swat(Mission m,int seed,double aim,double pause,Action<Mission> watch){
     var r=new Random(seed);double yaw=0,pitch=0,next=0;
-    while(!m.done&&m.tick<120*600){
+    while(!m.done&&m.tick<120*(m.Endless?1200:600)){
         var a=m.units.Where(u=>u.stage!=Stage.Spawn).OrderBy(u=>u.stage==Stage.Attack?0:u.stage==Stage.Warn?1:u.x*u.x+u.y*u.y+u.z*u.z+2).FirstOrDefault();
         if(a!=null){
             double wy=Math.Atan2(a.x,a.z),wp=Math.Atan2(a.y,Math.Sqrt(a.x*a.x+a.z*a.z)),turn=Math.Atan2(Math.Sin(wy-yaw),Math.Cos(wy-yaw)),most=(.8+2.4*aim)/60;
@@ -73,8 +73,8 @@ class StoryTest {
             phases=Math.Max(phases,m.phase);
             Check(m.done&&m.outcome==1,"strong player loses "+q.id+" seed "+seed+" at "+m.tick/120+" s, hp "+m.hp);
             Check(m.Progress==m.Total&&m.Stars>=1&&m.Stars<=3&&m.Xp>0,"result of "+q.id+" "+m.Progress+"/"+m.Total);
-            if(q.goal=="hunt")Check(m.kills==q.level.flies,"flies of "+q.id);
-            if(q.goal=="waves")Check(m.kills==q.waves.Sum()&&m.wave==q.waves.Length,"waves");
+            if(q.goal=="hunt")Check(m.kills+m.burst==q.level.flies,"flies of "+q.id);
+            if(q.goal=="waves")Check(m.kills+m.burst==q.waves.Sum()&&m.wave==q.waves.Length,"waves");
         }
         if(q.landing>=.3)Check(rests>3,"nobody sits down in "+q.id+": "+rests);
         if(q.goal=="boss")Check(phases==3,"phases of the boss");

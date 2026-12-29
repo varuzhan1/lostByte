@@ -5,7 +5,7 @@ using Rift;
 [RequireComponent(typeof(Camera),typeof(AudioListener))]
 public partial class Arena:MonoBehaviour {
     public GameConfig config;
-    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Story, Zone, Reward, Gear, Workshop, Paint, Options, Controls, Privacy, Credits, Profile, Diagnostics, Sound, Audition, Network, Lobby, Game, Pause, Result }
+    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Story, Zone, Reward, Gear, Workshop, Paint, Options, Controls, Privacy, Credits, Profile, Modes, Day, Honours, Data, Diagnostics, Sound, Audition, Network, Lobby, Game, Pause, Result }
     Page page;
     Camera view;
     Texture2D launchIcon;
@@ -125,11 +125,11 @@ public partial class Arena:MonoBehaviour {
             GameObject go;
             if(!actors.TryGetValue(u,out go)){
                 go=pool[u.skin].Count>0?pool[u.skin].Pop():Forge.Insect(u.skin);
-                go.SetActive(true);{var f=go.GetComponent<Fly>();f.Wake((float)(u.offset*1.7+u.kind));f.Dress(u.kind<Mission.Nest?u.mood:0);}go.transform.rotation=Quaternion.LookRotation(Flat(-go.transform.position));actors.Add(u,go);
+                go.SetActive(true);{var f=go.GetComponent<Fly>();f.Wake((float)(u.offset*1.7+u.kind));f.Dress(u.kind<Mission.Nest?u.mood:u.kind==Mission.Queen&&mission!=null&&mission.quest.mutant?Fly.Mutant:0);}go.transform.rotation=Quaternion.LookRotation(Flat(-go.transform.position));actors.Add(u,go);
             }
             Transform tr=go.transform;
             tr.position=new Vector3((float)u.x,(float)u.y,(float)u.z);
-            var fly=go.GetComponent<Fly>();fly.open=u.open;fly.sitting=u.stage==Stage.Rest;fly.speed=Way(u);fly.angry=u.stage==Stage.Warn||u.stage==Stage.Attack;
+            var fly=go.GetComponent<Fly>();fly.open=u.open;fly.sitting=u.stage==Stage.Rest;fly.speed=Way(u);fly.angry=u.stage==Stage.Warn||u.stage==Stage.Attack;fly.Hide((float)u.Veil);if(u.mood==Unit.Armour&&!u.shell)fly.Bare();
             if(fly.sitting){
                 // Feet on the surface, the back away from it.
                 var s=u.on;
@@ -175,7 +175,7 @@ public partial class Arena:MonoBehaviour {
         else{solo=new Match(waves,tuned,config.balance,++games*7919+System.Environment.TickCount,Hard);solo.weapon=weapon;solo.walls=feed.Spatial?new List<Surface>():Surface.Plain();}
         if(feed.Spatial)feed.Recenter();
         feltBites=0;biteAt=-9;restAt=-1;blind=false;lostAt=seenAt=-1;income=null;
-        StartRound();learnAt=0;
+        Celebrate();StartRound();learnAt=0;
     }
     int games;
     void StartRound(){
@@ -192,7 +192,7 @@ public partial class Arena:MonoBehaviour {
         ForgetTag();if(rival)Destroy(rival.gameObject);
 #endif
         feed.StopFeed();duel=false;round=-1;
-        ClearUnits();solo=null;Rest();page=quest!=null?Page.Story:Page.Home;quest=null;if(!feed.Spatial)transform.position=Vector3.zero;feed.driven=false;result=0;held=aim=false;chargeAt=-1;
+        ClearUnits();solo=null;Rest();if(Recorder.On)ClipStop();page=quest==null?Page.Home:quest.Extra?Page.Modes:Page.Story;quest=null;if(!feed.Spatial)transform.position=Vector3.zero;feed.driven=false;result=0;held=aim=false;chargeAt=-1;
         transform.rotation=Quaternion.identity;velocity=Vector2.zero;
     }
     int record;
@@ -204,7 +204,7 @@ public partial class Arena:MonoBehaviour {
     void Finish(int outcome){
         result=outcome;page=Page.Result;Sfx(result>0?Fx.Victory:result<0?Fx.Defeat:Fx.Draw);Feel(result>0?Haptic.Victory:Haptic.Event);Rest();
         buzz.Silence();splats=0;
-        if(!duel)feed.StopFeed();
+        if(!duel)feed.StopFeed();ClipStop();
         AudioListener.pause=false;
         PlayerPrefs.SetInt("matches",PlayerPrefs.GetInt("matches")+1);
         PlayerPrefs.SetInt("points",PlayerPrefs.GetInt("points")+score);
@@ -285,6 +285,7 @@ public partial class Arena:MonoBehaviour {
     }
     void Update(){
         Layout();
+        if(page==Page.Home&&Recorder.On)ClipStop();      // the consent may come after the player has left
         average=Mathf.Lerp(average,Time.unscaledDeltaTime,.06f);
         Adapt();
         if(page==Page.Calibration){
@@ -356,7 +357,7 @@ public partial class Arena:MonoBehaviour {
         if(show)rig.Pose(page==Page.Gear||page==Page.Paint?viewing:page==Page.Reward?reward:weapon,aim&&playing&&!Melee,chargeAt>=0,Reloading&&!Melee,stand,fx,feed.Live?Vector2.zero:velocity,Mathf.Clamp01((hitAt-Time.time)*4),result);
         key.intensity=Mathf.Lerp(key.intensity,feed.Live ? .6f+feed.Light:1.1f,Time.deltaTime*3);
         sound.Bed(playing);
-        Gift();Curtain();
+        Gift();Extras();Dawn();Curtain();
 #if UNITY_EDITOR||LK_CAPTURE||LK_PREVIEW||LK_HARNESS
         // The real picture of the camera is never covered: the hall exists only without it.
         hall.Show((!feed.Live||feed.Simulated)&&!Photo,page==Page.Game||page==Page.Result?1:.62f);

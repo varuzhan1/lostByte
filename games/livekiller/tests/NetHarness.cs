@@ -23,7 +23,7 @@ namespace UnityEngine {
     }
 }
 namespace UnityEngine.Networking {
-    public class UploadHandlerRaw {public UploadHandlerRaw(byte[] body){}}
+    public class UploadHandlerRaw {public byte[] data;public UploadHandlerRaw(byte[] body){data=body;}}
     public class DownloadHandlerBuffer {public string text;}
     public class UnityWebRequest:IDisposable {
         public enum Result {Success,Failure}
@@ -34,9 +34,10 @@ namespace UnityEngine.Networking {
         static HttpClient http=new HttpClient(new HttpClientHandler{UseProxy=false,AllowAutoRedirect=false});
         HttpRequestMessage request;
         public UnityWebRequest(string path,string method){request=new HttpRequestMessage(new HttpMethod(method),path);}
-        public void SetRequestHeader(string key,string value)=>request.Headers.Add(key,value);
+        public void SetRequestHeader(string key,string value){if(key!="Content-Type")request.Headers.Add(key,value);}
         public object SendWebRequest(){
-            using var res=http.Send(request);
+            if(uploadHandler!=null&&uploadHandler.data.Length>0){request.Content=new ByteArrayContent(uploadHandler.data);request.Content.Headers.Add("Content-Type","application/json");}
+            HttpResponseMessage res;try{res=http.Send(request);}catch(HttpRequestException){result=Result.Failure;responseCode=0;downloadHandler.text="";return null;}
             result=res.IsSuccessStatusCode?Result.Success:Result.Failure;
             responseCode=(int)res.StatusCode;
             downloadHandler.text=res.Content.ReadAsStringAsync().GetAwaiter().GetResult();
@@ -46,6 +47,20 @@ namespace UnityEngine.Networking {
     }
 }
 public static class NetHarness {
+    static void Run(IEnumerator e){while(e.MoveNext())if(e.Current is IEnumerator child)Run(child);}
+    static void Need(bool ok,string what){if(!ok)throw new Exception("cloud: "+what);}
+    // Two phones of one player against the real server: saves, a conflict, a lost answer, no network.
+    public static void Saves(string address){
+        Need(Cloud.Open("http://example.com")==null&&Cloud.Open("https://10.0.0.1")==null&&Cloud.Open("")==null&&Cloud.Open("https://play.example.com")!=null,"addresses");
+        Cloud a=Cloud.Open(address,true),b=Cloud.Open(address,true);
+        var one=new Progress{version=Progress.Version,xp=100,kills=5};Progress two=new Progress{version=Progress.Version,xp=40,kills=9};two.guns.Add("LK-W07");
+        Run(a.Sync(one,p=>one=p));Need(a.status==200&&a.revision==1&&a.key.Length==64,"first save "+a.status);
+        b.key=a.key;Run(b.Sync(two,p=>two=p));Need(b.revision==2&&two.xp==100&&two.kills==9&&two.guns.Contains("LK-W07"),"joined "+b.revision+" "+two.xp);
+        one.xp=130;Run(a.Sync(one,p=>one=p));Need(a.revision==3&&one.xp==130&&one.kills==9&&one.guns.Contains("LK-W07"),"joined back "+a.revision);
+        a.revision=2;Run(a.Sync(one,p=>one=p));Need(a.status==200&&a.revision==3,"the same save after a lost answer "+a.revision);
+        var off=Cloud.Open("http://127.0.0.1:9",true);off.key=a.key;Run(off.Sync(one,p=>throw new Exception("changed without a network")));Need(off.status==0&&!off.busy,"no network");
+        var ice=new Progress{version=9,frozen=true};a.revision=3;Run(a.Sync(ice,p=>{}));Need(a.revision==3,"a save of a newer version was sent");
+    }
     public static void Test(){
         Link a=new Link(),b=new Link();
         var update=typeof(Link).GetMethod("Update",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);

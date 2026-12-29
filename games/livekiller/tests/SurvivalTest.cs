@@ -127,8 +127,8 @@ class SurvivalTest {
     Check(p.Buy(story,shop,guns[0],0,"reload",0)&&!p.Buy(story,shop,guns[0],0,"reload",0)&&p.Level(0,"reload")==1&&p.spent==70,"the same level twice");
     Check(!p.Buy(story,shop,guns[10],10,"magazine",0)&&!p.Buy(story,shop,guns[0],0,"swing",0)&&!p.Buy(story,shop,guns[0],0,"?",0),"a line of another weapon");
     for(int g=0;g<11;g++)foreach(string part in Shop.Lines(guns[g])){
-        p.xp=100000;p.spent=0;var before=p.Tuned(shop,guns[g],g);double rate=before.cooldown,mag=before.magazine,reload=before.reload;
-        for(int i=p.Level(g,part);i<3;i++){Check(p.Buy(story,shop,guns[g],g,part,i),"buy "+part);var now=p.Tuned(shop,guns[g],g);Check(part=="reload"?now.reload<reload:part=="magazine"?now.magazine>mag&&now.magazine%guns[g].Rounds==0:now.cooldown<rate,"no change of "+part+" "+guns[g].title);reload=now.reload;mag=now.magazine;rate=now.cooldown;}
+        p.xp=100000;p.spent=0;var before=p.Tuned(shop,guns[g],g);int power=before.power;double rate=before.cooldown,mag=before.magazine,reload=before.reload;
+        for(int i=p.Level(g,part);i<3;i++){Check(p.Buy(story,shop,guns[g],g,part,i),"buy "+part);var now=p.Tuned(shop,guns[g],g);Check(part=="power"?now.power>power:part=="reload"?now.reload<reload:part=="magazine"?now.magazine>mag&&now.magazine%guns[g].Rounds==0:now.cooldown<rate,"no change of "+part+" "+guns[g].title);power=now.power;reload=now.reload;mag=now.magazine;rate=now.cooldown;}
         Check(p.Price(shop,g,part)==-1&&!p.Buy(story,shop,guns[g],g,part,3),"a fourth level");
     }
     Check(guns[0].magazine==17&&guns[0].reload==1&&Emitter.Defaults()[0].cooldown==36,"the weapons of a duel have changed");
@@ -143,14 +143,14 @@ class SurvivalTest {
  static void Save(){
     Func<string,Progress> read=x=>js.Deserialize<Progress>(x);Func<Progress,string> write=x=>js.Serialize(x);
     string path=Path.Combine(Path.GetTempPath(),"lk-progress-"+System.Diagnostics.Process.GetCurrentProcess().Id+".json");
-    Action clean=()=>{foreach(string f in new[]{path,path+".bak",path+".new"})File.Delete(f);};
+    Action clean=()=>{foreach(string f in new[]{path,path+".bak",path+".new",path+".v1",path+".v2",path+".v3"})File.Delete(f);};
     Func<Progress> load=()=>{var x=Progress.Load(path,read);x.Settle(story,shop);return x;};
-    clean();var p=load();Check(p.version==3&&p.xp==0&&p.Rank==1&&p.Open(story.quests,0)&&!p.Open(story.quests,1)&&p.Arsenal(story,11)==1,"first run");
+    clean();var p=load();Check(p.version==Progress.Version&&p.xp==0&&p.Rank==1&&p.Open(story.quests,0)&&!p.Open(story.quests,1)&&p.Arsenal(story,11)==1,"first run");
     // Versions 1 and 2: weapons of the won missions stay although the experience is below the thresholds.
     foreach(int v in new[]{1,2}){
         clean();string medals=string.Join(",",story.quests.Take(4).Select(q=>"{\"id\":\""+q.id+"\",\"stars\":2,\"best\":700,\"plays\":3}"));
         File.WriteAllText(path,"{\"version\":"+v+",\"xp\":50"+(v==2?",\"gun\":\"LK-W03\"":"")+",\"medals\":["+medals+"]}");p=load();
-        Check(p.version==3&&p.xp==50&&p.Arsenal(story,11)==5&&Enumerable.Range(0,4).All(g=>p.Has(story,g))&&p.Of("1-2").best==700&&p.AllStars==8&&p.Chosen(story)==(v==2?2:Emitter.Swatter),"version "+v);
+        Check(p.version==Progress.Version&&p.xp==50&&p.Arsenal(story,11)==5&&Enumerable.Range(0,4).All(g=>p.Has(story,g))&&p.Of("1-2").best==700&&p.AllStars==8&&p.Chosen(story)==(v==2?2:Emitter.Swatter),"version "+v);
         Check(p.firsts.Count==4&&p.Save(path,write),"no second bonus of a first victory");p=load();Check(p.Arsenal(story,11)==5&&p.Points==50,"after moving over");
     }
     clean();File.WriteAllText(path,"{\"version\":2,\"xp\":400,\"medals\":[{\"id\":\"2-5\",\"stars\":1,\"best\":1,\"plays\":1}]}");p=load();Check(p.Arsenal(story,11)==5&&p.Has(story,9)&&p.Has(story,2)&&!p.Has(story,3),"old rights and thresholds together");

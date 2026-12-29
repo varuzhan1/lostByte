@@ -71,13 +71,19 @@ public class Arena {
     }
 
     @GetMapping("/history") synchronized Object history(HttpServletRequest r) {
-        return db.queryForList("select * from results where player=? order by ended_at desc limit 50",require(r,false).id);
+        return db.queryForList("select * from results where player=? order by ended_at desc limit 50",require(r,false).id).stream().map(Arena::upper).toList();
     }
 
     @GetMapping("/stats") synchronized Object stats(HttpServletRequest r) {
-        return db.queryForMap("select count(*) games, count(case when outcome='win' then 1 end) wins, " +
+        return upper(db.queryForMap("select count(*) games, count(case when outcome='win' then 1 end) wins, " +
                 "coalesce(sum(hits),0) hits, coalesce(sum(shots),0) shots, coalesce(sum(score),0) score " +
-                "from results where player=?",require(r,false).id);
+                "from results where player=?",require(r,false).id));
+    }
+    // The names of the columns in the answers do not depend on the database.
+    static Map<String,Object> upper(Map<String,Object> row) {
+        var out = new LinkedHashMap<String,Object>();
+        row.forEach((k,v) -> out.put(k.toUpperCase(Locale.ROOT),v));
+        return out;
     }
 
     @PostMapping("/create") synchronized Room.State create(HttpServletRequest r, @RequestParam(defaultValue="false") boolean duel) {
@@ -142,8 +148,10 @@ public class Arena {
         for (int i=0; i<2; i++) {
             var p = room.seats[i];
             String outcome = room.winner == 0 ? "draw" : room.winner == i+1 ? "win" : "loss";
-            db.update("merge into results(player,match_id,outcome,score,shots,hits) key(player,match_id) values(?,?,?,?,?,?)",
-                    p.guest, room.match, outcome, p.score, p.shots, p.hits);
+            // Two plain commands instead of MERGE: the same in H2 and in PostgreSQL.
+            if (db.update("update results set outcome=?,score=?,shots=?,hits=? where player=? and match_id=?", outcome, p.score, p.shots, p.hits, p.guest, room.match) == 0)
+                db.update("insert into results(player,match_id,outcome,score,shots,hits) values(?,?,?,?,?,?)",
+                        p.guest, room.match, outcome, p.score, p.shots, p.hits);
         }
         room.pending = false;
         matches++;

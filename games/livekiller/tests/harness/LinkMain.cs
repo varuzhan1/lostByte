@@ -1,1 +1,1 @@
-static class LinkMain {static void Main(){NetHarness.Test();System.Console.WriteLine("Link OK: two clients, charge, shot, reconnect, winner, rematch");}}
+static class LinkMain {static void Main(string[] a){NetHarness.Saves("http://127.0.0.1:"+a[0]);NetHarness.Test();System.Console.WriteLine("Link OK: two clients, charge, shot, reconnect, winner, rematch; saves of two phones, conflict, no network");}}

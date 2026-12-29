@@ -8,6 +8,8 @@ Shader "Orbit/Insect"
         [NoScaleOffset] _BumpMap ("Relief", 2D) = "bump" {}
         [NoScaleOffset] _Mask ("R metal, G shade, B colour shift, A smooth", 2D) = "black" {}
         _Edge ("Outline", Float) = 1
+        _Tint ("Colour of a rare kind, A how much", Color) = (1,1,1,0)
+        _Veil ("Hidden part", Range(0,1)) = 0
     }
     SubShader
     {
@@ -16,6 +18,7 @@ Shader "Orbit/Insect"
         #pragma target 3.0
         #include "UnityCG.cginc"
         #include "Lighting.cginc"
+        half4 _Tint; float _Veil;
         ENDCG
         Pass
         {
@@ -32,7 +35,7 @@ Shader "Orbit/Insect"
                 clip.xy+=d*float2(_ScreenParams.y/_ScreenParams.x,1)*_Edge*clip.w/460;
                 return clip;
             }
-            half4 frag():SV_Target { return half4(.02,.02,.022,1); }
+            half4 frag(float4 at:SV_POSITION):SV_Target { clip(frac(52.9829*frac(dot(at.xy,float2(.06711056,.00583715))))-_Veil*.97); return half4(.02,.02,.022,1); }
             ENDCG
         }
         Pass
@@ -64,6 +67,7 @@ Shader "Orbit/Insect"
             }
             half4 frag(Skin s):SV_Target
             {
+                clip(frac(52.9829*frac(dot(s.clip.xy,float2(.06711056,.00583715))))-_Veil*.88);
                 half4 m=tex2D(_Mask,s.uv);
                 half3 relief=UnpackNormal(tex2D(_BumpMap,s.uv));
                 half3 n=normalize(s.t*relief.x+s.b*relief.y+s.n*relief.z);
@@ -72,6 +76,7 @@ Shader "Orbit/Insect"
                 #ifdef UNITY_COLORSPACE_GAMMA
                 paint=GammaToLinearSpace(paint);
                 #endif
+                paint=lerp(paint,(dot(paint,half3(.3,.5,.2))*2.6+.05)*_Tint.rgb*_Tint.rgb,_Tint.a);
                 half3 key=normalize(_WorldSpaceLightPos0.xyz+half3(-.31,.68,-.25));
                 half nv=saturate(dot(n,v)),nl=saturate(dot(n,key));
                 half3 h=normalize(v+key),h2=normalize(v+half3(0,.35,0));

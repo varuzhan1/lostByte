@@ -78,7 +78,7 @@ async function link(){
   const port=await new Promise(r=>{const s=net.createServer().listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>r(p));});});
   fs.writeFileSync(path.join(dir,'Link.cs'),fs.readFileSync(path.join(root,'client/Assets/Net/Link.cs'),'utf8').replace(':8787',':'+port));
   const built=await run('link',dotnet,['builds/tools/roslyn/tasks/netcore/bincore/csc.dll','-nologo','-langversion:9','-nowarn:0649,0169,0414,1701,1702','-t:exe',
-    '-out:builds/harness/LinkTest.dll','@builds/harness/refs.rsp','builds/harness/Link.cs','tests/NetHarness.cs','tests/harness/LinkMain.cs']);
+    '-out:builds/harness/LinkTest.dll','@builds/harness/refs.rsp','builds/harness/Link.cs','client/Assets/Net/Cloud.cs',...fs.readdirSync(path.join(root,'client/Assets/Core')).filter(f=>f.endsWith('.cs')).map(f=>'client/Assets/Core/'+f),'tests/NetHarness.cs','tests/harness/LinkMain.cs']);
   if(!built.ok)return built;
   fs.copyFileSync(path.join(dir,'Harness.runtimeconfig.json'),path.join(dir,'LinkTest.runtimeconfig.json'));
   const server=cp.spawn(java('java'),['-jar','backend/target/arena-0.1.0.jar','--server.address=127.0.0.1','--server.port='+port],{cwd:root,stdio:'ignore'});
@@ -90,7 +90,7 @@ async function link(){
       await new Promise(r=>setTimeout(r,500));
     }
     if(!up)return {name:'link',ok:false,text:'The server has not started in 90 s'};
-    return await run('link',dotnet,['builds/harness/LinkTest.dll'],{limit:60000});
+    return await run('link',dotnet,['builds/harness/LinkTest.dll',String(port)],{limit:60000});
   }finally{server.kill();}
 }
 async function runTests(){
@@ -102,12 +102,12 @@ async function runTests(){
   };
   fs.mkdirSync(path.join(root,'builds'),{recursive:true});
   const first=[run('pipeline',process.execPath,['--test','scripts/ios.test.cjs','scripts/release.test.cjs']),backend()];
-  if(win&&exists(csc))first.push(legacy('core','core.exe',['client/Assets/Core/Balance.cs','client/Assets/Core/Match.cs','client/Assets/Core/Mission.cs','client/Assets/Core/Zones.cs','client/Assets/Core/Body.cs','client/Assets/Core/Shop.cs','client/Assets/Core/Progress.cs','tests/CoreTest.cs','tests/StoryTest.cs','tests/SurvivalTest.cs']),legacy('layouts','touch.exe',['client/Assets/TouchLayout.cs','tests/TouchChecks.cs'],432));
+  if(win&&exists(csc))first.push(legacy('core','core.exe',['client/Assets/Core/Balance.cs','client/Assets/Core/Match.cs','client/Assets/Core/Mission.cs','client/Assets/Core/Zones.cs','client/Assets/Core/Body.cs','client/Assets/Core/Shop.cs','client/Assets/Core/Progress.cs','client/Assets/Core/Life.cs','client/Assets/Core/Deals.cs','client/Assets/Core/Journal.cs','tests/CoreTest.cs','tests/StoryTest.cs','tests/SurvivalTest.cs','tests/LifeTest.cs']),legacy('layouts','touch.exe',['client/Assets/TouchLayout.cs','tests/TouchChecks.cs'],432));
   else skipped.push('core, layouts: Windows csc');
   // The first part compiles the client, the others use the same file side by side.
   if(roslyn)first.push(run('rig',bash(),['scripts/harness.sh','rigs']));else skipped.push('client, sound, duel, link: Roslyn package, see scripts/harness.sh');
   results.push(...await Promise.all(first));
-  if(roslyn)results.push(...await Promise.all([...Object.entries({client:'play',rules:'rules',story:'missions',space:'space',arsenal:'arms',camera:'gate',rooms:'rooms',workshop:'shop',user:'user',sound:'audio',duel:'duel'}).map(([name,part])=>run(name,bash(),['scripts/harness.sh',part])),link()]));
+  if(roslyn)results.push(...await Promise.all([...Object.entries({client:'play',rules:'rules',story:'missions',space:'space',arsenal:'arms',camera:'gate',rooms:'rooms',workshop:'shop',days:'days',user:'user',sound:'audio',duel:'duel'}).map(([name,part])=>run(name,bash(),['scripts/harness.sh',part])),link()]));
   skipped.push('Unity player and iPhone: only on a Mac and a device');
   for(const r of results)console.log((r.ok?'PASS ':'FAIL ')+r.name+(r.ok?'':'\n'+r.text.slice(-1500)));
   for(const s of skipped)console.log('SKIP '+s);

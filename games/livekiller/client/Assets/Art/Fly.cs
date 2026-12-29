@@ -28,14 +28,34 @@ public sealed class Fly : MonoBehaviour
     public Vector3 speed;               // metres in a second, given by the game
     public int kind;
     const float Fade=.35f;
-    readonly GameObject[] signs=new GameObject[3];
+    readonly GameObject[] signs=new GameObject[Mutant+1];
+    public const int Mutant=8;
+    Renderer[] skin; MaterialPropertyBlock paint; Color tint; float veil; int worn;
+    static readonly Color[] tints={ default,default,default,new Color(1,.70f,.16f,.80f),new Color(.62f,.68f,.74f,.45f),new Color(.45f,.85f,.55f,.35f),new Color(.62f,.80f,1,.55f),new Color(.95f,.20f,.10f,.50f),new Color(.62f,.22f,.80f,.55f) };
+    static readonly int Tint=Shader.PropertyToID("_Tint"), Veil=Shader.PropertyToID("_Veil");
     Rift.Body corpse;
-    // What the aggressive and the infected fly wear on the back: another outline, not only another colour.
+    void Paint()
+    {
+        if(skin==null) { var all=new List<Renderer>(); foreach(var r in body.GetComponentsInChildren<Renderer>(true)) if(!r.name.StartsWith("Sign")) all.Add(r); skin=all.ToArray(); paint=new MaterialPropertyBlock(); }
+        paint.SetColor(Tint,tint); paint.SetFloat(Veil,veil);
+        foreach(var r in skin) if(r) r.SetPropertyBlock(paint);
+    }
+    // How much of a ghost is gone, 0 to 1. Its shadowy points stay: an attentive eye still finds it.
+    public void Hide(float part)
+    {
+        if(!body||Mathf.Abs(part-veil)<.02f&&(part>0||veil==0)) return;
+        veil=part; Paint(); if(signs[worn]) signs[worn].SetActive(veil<.5f);
+    }
+    // The shell of an armoured fly is broken off.
+    public void Bare() { if(worn==0) return; if(signs[worn]) signs[worn].SetActive(false); worn=0; tint=default; Paint(); }
+    // What every kind wears on the body: another outline, not only another colour.
     public void Dress(int mood)
     {
         if(!body) return;
         if(mood>0&&!signs[mood]) signs[mood]=Forge.Sign(mood,body);
-        for(int i=1;i<3;i++) if(signs[i]) signs[i].SetActive(i==mood);
+        for(int i=1;i<signs.Length;i++) if(signs[i]) signs[i].SetActive(i==mood);
+        worn=mood; veil=0;
+        if(skin!=null||mood>2) { tint=tints[mood]; Paint(); }
     }
     Joint head, belly, tail, left, right, plateL, plateR;
     readonly Joint[] hips=new Joint[6], knees=new Joint[6], feet=new Joint[6];

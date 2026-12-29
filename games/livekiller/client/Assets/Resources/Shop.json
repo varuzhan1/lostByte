@@ -4,6 +4,7 @@
     {"gun": "LK-W06", "xp": 1350}, {"gun": "LK-W07", "xp": 1750}, {"gun": "LK-W08", "xp": 2200}, {"gun": "LK-W09", "xp": 2650}, {"gun": "LK-W10", "xp": 3100}
   ],
   "parts": [
+    {"id": "power", "en": "Damage", "ru": "Урон", "step": 0.1, "cost": [90, 180, 320]},
     {"id": "swing", "en": "Quick hand", "ru": "Быстрая рука", "step": 0.15, "cost": [60, 140, 260]},
     {"id": "recoil", "en": "Recoil control", "ru": "Контроль отдачи", "step": 0.06, "cost": [80, 160, 280]},
     {"id": "reload", "en": "Reload", "ru": "Перезарядка", "step": 0.1, "cost": [70, 140, 240]},
@@ -11,10 +12,14 @@
   ],
   "skins": [
     {"id": "field", "en": "Factory", "ru": "Заводской", "goal": "", "need": 0, "r": 1, "g": 1, "b": 1, "mix": 0, "shine": 0, "scale": 1},
-    {"id": "sand", "en": "Dry sand", "ru": "Сухой песок", "goal": "kills", "need": 60, "r": 0.62, "g": 0.50, "b": 0.33, "mix": 0.62, "shine": -0.10, "scale": 26},
-    {"id": "moss", "en": "Moss", "ru": "Мох", "goal": "chapter1", "need": 5, "r": 0.24, "g": 0.33, "b": 0.17, "mix": 0.66, "shine": -0.12, "scale": 34},
-    {"id": "bronze", "en": "Old bronze", "ru": "Старая бронза", "goal": "stars", "need": 15, "r": 0.66, "g": 0.42, "b": 0.20, "mix": 0.58, "shine": 0.18, "scale": 60},
-    {"id": "amber", "en": "Dark amber", "ru": "Тёмный янтарь", "goal": "sick", "need": 25, "r": 0.55, "g": 0.24, "b": 0.07, "mix": 0.60, "shine": 0.25, "scale": 18},
-    {"id": "night", "en": "Night steel", "ru": "Ночная сталь", "goal": "hard", "need": 3, "r": 0.12, "g": 0.15, "b": 0.20, "mix": 0.72, "shine": 0.20, "scale": 44}
+    {"id": "sand", "rare": 0, "en": "Dry sand", "ru": "Сухой песок", "goal": "kills", "need": 60, "r": 0.62, "g": 0.50, "b": 0.33, "mix": 0.62, "shine": -0.10, "scale": 26},
+    {"id": "moss", "rare": 0, "en": "Moss", "ru": "Мох", "goal": "chapter1", "need": 5, "r": 0.24, "g": 0.33, "b": 0.17, "mix": 0.66, "shine": -0.12, "scale": 34},
+    {"id": "bronze", "rare": 1, "en": "Old bronze", "ru": "Старая бронза", "goal": "stars", "need": 15, "r": 0.66, "g": 0.42, "b": 0.20, "mix": 0.58, "shine": 0.18, "scale": 60},
+    {"id": "amber", "rare": 1, "en": "Dark amber", "ru": "Тёмный янтарь", "goal": "sick", "need": 25, "r": 0.55, "g": 0.24, "b": 0.07, "mix": 0.60, "shine": 0.25, "scale": 18},
+    {"id": "night", "rare": 2, "en": "Night steel", "ru": "Ночная сталь", "goal": "hard", "need": 3, "r": 0.12, "g": 0.15, "b": 0.20, "mix": 0.72, "shine": 0.20, "scale": 44},
+    {"id": "aurora", "rare": 2, "en": "Aurora", "ru": "Аврора", "goal": "weeks", "need": 1, "r": 0.10, "g": 0.42, "b": 0.40, "mix": 0.66, "shine": 0.28, "scale": 22},
+    {"id": "gilded", "rare": 2, "en": "Gilded", "ru": "Позолота", "goal": "gold", "need": 15, "r": 0.86, "g": 0.62, "b": 0.20, "mix": 0.74, "shine": 0.34, "scale": 90},
+    {"id": "venom", "rare": 2, "en": "Venom", "ru": "Яд", "goal": "chapter3", "need": 5, "r": 0.30, "g": 0.50, "b": 0.08, "mix": 0.68, "shine": 0.22, "scale": 30},
+    {"id": "crimson", "rare": 3, "en": "Crimson legend", "ru": "Багровая легенда", "goal": "kills", "need": 3000, "r": 0.52, "g": 0.05, "b": 0.07, "mix": 0.76, "shine": 0.34, "scale": 38}
   ]
 }

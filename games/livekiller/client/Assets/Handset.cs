@@ -16,6 +16,7 @@ public partial class Arena {
         feed.AllowSpatial=!duel;
         feed.StartFeed();
         if(motion&&!duel&&SystemInfo.supportsGyroscope&&!feed.Spatial)Input.gyro.enabled=true;
+        if(!resume)ClipStart();      // before the battle: the question of iOS does not interrupt it
     }
     void StartCalibrated(){
         HapticFeedbackController.Prepare();

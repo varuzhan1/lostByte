@@ -31,10 +31,13 @@ public sealed class Buzz {
     static Vector3 At(Unit u)=>new Vector3((float)u.x,(float)u.y,(float)u.z);
     // The tone of the kind: house fly, green bottle, horsefly, bluebottle, boss, nest, Queen.
     static readonly float[] tone={1,1.10f,.84f,1.22f,.72f,1,.62f}, loud={.62f,.62f,.80f,.60f,1,.70f,1};
+    // The voice of every mood: calm, aggressive, infected, golden, armoured, medic, ghost, diver.
+    static readonly float[] voice={1,1.16f,.80f,1.34f,.74f,1.04f,.90f,1.24f};
     public void Hear(Match game,Transform ear,float lunge){
         float gain=SoundSettings.Gain(Bus.Fly);
         if(gain<=.001f||game.done){Silence();return;}
         if(wings==null)Make();
+        var story=game as Mission;bool mutant=story!=null&&story.quest.mutant;
         order.Clear();worth.Clear();var here=ear.position;
         foreach(var u in game.units){
             if(u.stage==Stage.Down||u.stage==Stage.Rest&&u.kind!=Mission.Nest)continue;
@@ -56,7 +59,8 @@ public sealed class Buzz {
             float speed=Mathf.Sqrt((float)(u.vx*u.vx+u.vy*u.vy+u.vz*u.vz)),own=1+.045f*Mathf.Sin((float)u.offset*7.3f);
             bool angry=u.stage==Stage.Attack||u.stage==Stage.Warn,scared=u.stage==Stage.Evade||u.stage==Stage.Retreat;
             float pitch=u.kind==Mission.Nest?own:tone[u.kind]*own*(.93f+.10f*Mathf.Min(1.4f,speed/1.4f))*(u.stage==Stage.Attack?1.17f:angry?1.07f:scared?1.12f:1)
-                *(u.mood==Unit.Angry?1.16f:u.mood==Unit.Sick?.80f*(1+.07f*Mathf.Sin(Time.time*19)):1);      // the aggressive one is shrill, the infected one is low and trembles
+                *(u.mood==Unit.Sick||mutant&&u.kind==Mission.Queen?.80f*(1+.07f*Mathf.Sin(Time.time*19)):voice[u.mood])      // the aggressive one is shrill, the infected one is low and trembles
+                *(u.mood==Unit.Diver&&u.stage==Stage.Attack?1.25f:u.mood==Unit.Medic?1+.05f*Mathf.Sin(Time.time*6):1);      // a dive howls, a medic sings
             float volume=loud[u.kind]*(u.kind==Mission.Nest?1:.72f+.22f*Mathf.Min(1,speed/lunge)+(angry?.25f:0))*Mathf.Min(1,u.age/60f)*gain*.55f;
             float k=1-Mathf.Exp(-12*dt);w.pitch=fresh?pitch:Mathf.Lerp(w.pitch,pitch,k);w.volume=Mathf.Lerp(w.volume,volume,k);
             // The head hides a sound that comes from behind: it is darker there.

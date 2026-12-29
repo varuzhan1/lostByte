@@ -25,6 +25,7 @@ public partial class Arena {
         sensitivity=Mathf.Clamp(PlayerPrefs.GetFloat("sensitivity",1),.4f,2.2f);
         quality=Mathf.Clamp(PlayerPrefs.GetInt("quality",3),0,3);
         Calm=PlayerPrefs.GetInt("calm",SystemCalm()?1:0)==1;
+        clips=Recorder.Able&&PlayerPrefs.GetInt("clips",0)==1;
         grade=Mathf.Clamp(PlayerPrefs.GetInt("grade",1),0,config.balance.grades.Length-1);
         host=config.endpoint??"";
         Texture2D Art(string name)=>Resources.Load<Texture2D>("Hud/"+name);
@@ -148,7 +149,7 @@ public partial class Arena {
             if(Row(3,T("Area checked","Площадка проверена"),true))page=PlayerPrefs.GetInt("asked")==1?Page.Home:Page.Permissions;break;
         case Page.Permissions:
             Header(T("Camera access","Доступ к камере"));
-            Label(new Rect(50,147,840,120),T("The flies live in your real room, so the game needs the camera. The picture and the map of the room stay on this phone: nothing is recorded or sent. iOS will ask for the permission before the first game.","Мухи живут в твоей настоящей комнате, поэтому игре нужна камера. Картинка и карта комнаты остаются на телефоне: ничего не записывается и не отправляется. Перед первой игрой iOS спросит разрешение."),22,white);
+            Label(new Rect(50,147,840,120),T("The flies live in your real room, so the game needs the camera. The picture and the map of the room stay on this phone: nothing is sent, and a video is made only if you switch it on. iOS will ask for the permission before the first game.","Мухи живут в твоей настоящей комнате, поэтому игре нужна камера. Картинка и карта комнаты остаются на телефоне: ничего не отправляется, а видео пишется, только если его включить. Перед первой игрой iOS спросит разрешение."),22,white);
             if(Row(3,T("Clear","Понятно"),true)){PlayerPrefs.SetInt("asked",1);PlayerPrefs.Save();page=Page.Home;}break;
         case Page.Calibration: Ready();break;
         case Page.CameraIssue:
@@ -165,9 +166,12 @@ public partial class Arena {
         case Page.Home:
             Header(config.title);
             if(Row(0,T("Swarm Protocol","Протокол «Рой»"),true))page=Page.Story;
-            if(Row(1,T("Fly swarm","Атака мух")))Calibrate(true);
-            if(Row(2,T("Training","Тренировка")))Calibrate(false);
-            if(config.duel&&Btn(new Rect(640,330,272,48),T("Duel","Дуэль")))OpenDuel();
+            if(Btn(new Rect(50,208,161,50),T("Fly swarm","Атака мух")))Calibrate(true);
+            if(Btn(new Rect(219,208,161,50),T("Training","Тренировка")))Calibrate(false);
+            if(Row(2,T("Modes","Режимы")))page=Page.Modes;
+            {int done=0;foreach(var d in progress.duties)if(d.paid)done++;bool present=progress.CanGift(Now);
+            if(Btn(new Rect(640,330,272,48),present?T("Take the present","Подарок дня"):T("Today:  ","Сегодня:  ")+done+" / "+progress.duties.Count,present))page=Page.Day;}
+            if(config.duel&&Btn(new Rect(395,385,230,48),T("Duel","Дуэль")))OpenDuel();
             if(Row(3,T("Arsenal:  ","Арсенал:  ")+Called(weapon))){viewing=weapon;page=Page.Gear;}
             if(Btn(new Rect(50,385,158,48),T("Profile","Профиль")))page=Page.Profile;
             if(Btn(new Rect(215,385,165,48),T("Settings","Настройки")))page=Page.Options;
@@ -181,11 +185,11 @@ public partial class Arena {
         case Page.Gear: GearPage();break;
         case Page.Reward: RewardPage();break;
         case Page.Credits: Credits();break;
-        case Page.Profile:
-            Header(T("Guest   /   Local stats","Гость   /   Статистика"));
-            Label(new Rect(50,140,650,190),T("Matches   ","Матчи   ")+PlayerPrefs.GetInt("matches")+T("\nScore   ","\nОчки   ")+PlayerPrefs.GetInt("points")+T("\nAccuracy   ","\nТочность   ")+100*PlayerPrefs.GetInt("hits")/Mathf.Max(1,PlayerPrefs.GetInt("shots"))+"%"+T("\nBest training   ","\nРекорд тренировки   ")+PlayerPrefs.GetInt("record0")+T("\nBest fly swarm   ","\nРекорд «Атаки мух»   ")+PlayerPrefs.GetInt("record1")+T("\nBest level   ","\nЛучший уровень   ")+PlayerPrefs.GetInt("level")+" / "+config.balance.levels.Length,24,white);
-            if(config.diagnostics&&Row(3,T("Diagnostics","Диагностика"))){if(stats==null)CaptureStats();page=Page.Diagnostics;}
-            Back();break;
+        case Page.Profile: ProfilePage();break;
+        case Page.Modes: ModesPage();break;
+        case Page.Day: DayPage();break;
+        case Page.Honours: HonoursPage();break;
+        case Page.Data: DataPage();break;
         case Page.Diagnostics:
             Header(T("Session diagnostics","Диагностика сессии"));
             Label(new Rect(50,139,840,70),Application.version+" ("+config.build+")   /   "+SystemInfo.deviceModel+"\n"+SystemInfo.operatingSystem,21,white);
@@ -239,6 +243,7 @@ if(mission!=null)MissionResult();else SoloResult();break;
         Header(far?lost?"GAME OVER":T("Victory!","Победа!"):lost?T("Time is up","Время вышло"):T("Training passed","Тренировка пройдена"));
         Label(new Rect(50,134,700,40),far?lost?T("The flies have won this time.","На этот раз победили мухи."):T("All the levels are cleared. Not a single fly is left.","Все уровни пройдены. Не осталось ни одной мухи."):T("Hits needed: ","Нужно попаданий: ")+config.balance.trainingGoal,18,white);
         if(newBest)Title(new Rect(560,134,350,40),T("New record!","Новый рекорд!"),26,orange,false);
+        ClipButton();Label(new Rect(50,170,860,22),News(),15,orange);
         Fact(0,T("SCORE","ОЧКИ"),Say(score),white);
         Fact(1,T("BEST RESULT","ЛУЧШИЙ РЕЗУЛЬТАТ"),Say(record),white);
         Fact(2,T("FLIES DESTROYED","УНИЧТОЖЕНО МУХ"),Say(solo.kills),white);
@@ -303,7 +308,7 @@ if(mission!=null)MissionResult();else SoloResult();break;
         fx=Slide(T("Flashes and blood","Вспышки и кровь"),fx,1);
         if(Btn(new Rect(456,327,456,50),Calm?T("Less motion:  on","Меньше движения:  вкл."):T("Less motion:  off","Меньше движения:  выкл.")))Calm=!Calm;
         if(Btn(new Rect(456,267,456,50),T("Sound and haptics","Звук и вибрация"))){Save();page=Page.Sound;}
-        if(Btn(new Rect(456,398,240,49),T("Camera access","Доступ к камере"))){Save();feed.OpenSettings();}
+        if(Btn(new Rect(456,398,240,49),T("Data and video","Данные и видео"))){Save();page=Page.Data;}
         if(Btn(new Rect(745,398,167,49),T("Save","Сохранить"),true)){Save();page=Page.Home;}
     }
     // ---------- the screen of a match ----------
@@ -325,8 +330,8 @@ if(mission!=null)MissionResult();else SoloResult();break;
     void SoloHud(){
         Health(T("HEALTH","ЗДОРОВЬЕ"),hp,config.balance.health);
         Pic(new Rect(335,6,290,68),banner,new Color(1,1,1,opacity));
-        Label(new Rect(386,14,62,20),solo.campaign?mission!=null?T("MISSION","ЗАДАНИЕ"):T("LEVEL","УРОВЕНЬ"):T("TIME","ВРЕМЯ"),10,cyan,true);
-        Title(new Rect(386,30,62,30),mission!=null?mission.quest.id:solo.campaign?Say("",solo.level,"/10"):Say(Mathf.CeilToInt(seconds)),19,white);
+        Label(new Rect(386,14,62,20),solo.campaign?mission!=null?mission.quest.Extra?mission.quest.Waves?T("WAVE","ВОЛНА"):T("BOSS","БОСС"):T("MISSION","ЗАДАНИЕ"):T("LEVEL","УРОВЕНЬ"):T("TIME","ВРЕМЯ"),10,cyan,true);
+        Title(new Rect(386,30,62,30),mission!=null?mission.quest.Extra?mission.quest.Waves?Say(mission.wave):"—":mission.quest.id:solo.campaign?Say("",solo.level,"/10"):Say(Mathf.CeilToInt(seconds)),19,white);
         Title(new Rect(444,14,92,52),Say(score),score>99999?22:27,white);
         int many=solo.Multiplier;
         Label(new Rect(530,14,46,20),T("SERIES","СЕРИЯ"),10,cyan,true);
@@ -385,12 +390,12 @@ if(mission!=null)MissionResult();else SoloResult();break;
             if(u.hp<u.full)Gauge(new Rect(v.x-24,top,48,5),(float)u.hp/u.full,orange);
             if(u.stage==Stage.Warn||u.stage==Stage.Attack){
                 // The shape of the sign tells who attacks, the bar tells when: nothing depends on colour or sound.
-                Shade(new Rect(v.x-40,top-36,80,32),u.mood==Unit.Sick?"!!!":u.mood==Unit.Angry?"▲!":"!",28,orange,true);
+                Shade(new Rect(v.x-40,top-36,80,32),threat[Mathf.Clamp(u.mood,0,threat.Length-1)],28,orange,true);
                 if(u.stage==Stage.Warn&&u.kind<Mission.Nest)Gauge(new Rect(v.x-22,top-6,44,4),(u.age-u.since)/(float)(solo.Warning(u)*Match.Rate),white);
             }
         }
         if(duel)DuelHud();else SoloHud();
-        Round(pads.pause,pauseArt);
+        Round(pads.pause,pauseArt);ClipHud();
         Vector2 c=Virtual(new Vector2(Screen.width*.5f,Screen.height*.5f));
         // The reticle never tells what is under it; it only confirms a hit that has already happened.
         bool hit=Time.time<flashAt;float wide=hit?31:27;

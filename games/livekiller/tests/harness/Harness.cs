@@ -20,14 +20,14 @@ static class Harness {
         float scale=Get<float>("scale");var o=Get<Vector2>("origin");var p=new Vector2(x,y)*scale+o;p=new Vector2(p.x,Screen.height-p.y);
         Input.touches.Clear();Input.touches.Add(new Touch{fingerId=8,position=p,phase=TouchPhase.Began});Stub.Frame(1/60f);Input.touches.Clear();Input.touches.Add(new Touch{fingerId=8,position=p,phase=TouchPhase.Ended});Stub.Frame(1/60f);Input.touches.Clear();
     }
-    static void Boot(bool russian=true,bool keep=false,bool all=true,bool real=false){
+    static void Boot(bool russian=true,bool keep=false,bool all=true,bool real=false){if(Arena.clock==null)Arena.clock=new DateTime(2027,3,1,12,0,0);      // a day without events
         phone=real;sees=frames=true;Stub.Before=()=>{if(arena)Phone();};Time.timeScale=1;
         foreach(var g in Stub.objects.ToArray())if(!g.dead)UnityEngine.Object.Destroy(g);
         PlayerPrefs.d.Clear();if(!keep&&Directory.Exists(Application.persistentDataPath))Directory.Delete(Application.persistentDataPath,true);Directory.CreateDirectory(Application.persistentDataPath);if(!keep&&all)File.WriteAllText(Path.Combine(Application.persistentDataPath,"progress.json"),Won("LK-W01",10));Input.touches.Clear();Application.systemLanguage=russian?SystemLanguage.Russian:SystemLanguage.English;
         arena=new GameObject("Arena",typeof(Camera),typeof(AudioListener)).AddComponent<Arena>();
         Get<Feed>("feed").Stand=!real;
     }
-    static readonly string[] Ids={"1-1","1-2","1-3","1-4","1-5","2-1","2-2","2-3","2-4","2-5"};
+    static readonly string[] Ids={"1-1","1-2","1-3","1-4","1-5","2-1","2-2","2-3","2-4","2-5","3-1","3-2","3-3","3-4","3-5"};
     // A save of a player who has won the first n missions.
     static string Won(string gun,int n,int version=2)=>"{\"version\":"+version+",\"xp\":50,\"gun\":\""+gun+"\",\"medals\":["+string.Join(",",Ids.Take(n).Select(i=>"{\"id\":\""+i+"\",\"stars\":1,\"best\":0,\"plays\":1}"))+"]}";
     static object Call(string n,params object[] a)=>typeof(Arena).GetMethod(n,F).Invoke(arena,a);
@@ -147,7 +147,7 @@ static class Harness {
         var quests=Get<Story>("story").quests;
         var story=Get<Story>("story");
         for(int k=0;k<quests.Length;k++){
-            var q=quests[k];if(q.chapter==2&&Page=="Story"&&!Seen(q.id))Click("Глава 2");Click("Начать");Check(Page=="Calibration","calibration");Click("Готов");Check(Page=="Game","mission");
+            var q=quests[k];if(q.chapter>1&&Page=="Story"&&!Seen(q.id))Click("Глава "+q.chapter);Click("Начать");Check(Page=="Calibration","calibration");Click("Готов");Check(Page=="Game","mission");
             var m=(Mission)Get<Match>("solo");Check(m.quest.id==q.id,"mission "+m.quest.id+" instead of "+q.id);Run(.6f);
             foreach(var pair in Get<Dictionary<Unit,GameObject>>("actors"))if(pair.Key.kind==Mission.Nest){var tr=pair.Value.transform;Vector3 face=tr.rotation*Vector3.up;Check(Vector3.Dot(face,tr.position)<0,"a nest shows its bottom");}
             Check(Stub.gui.Any(g=>g.text==q.ru),"title of the mission");int turned=0,stages=0,had=Get<Progress>("progress").xp;
@@ -161,7 +161,7 @@ static class Harness {
                 foreach(var pair in Get<Dictionary<Unit,GameObject>>("actors"))if(pair.Value.GetComponent<Fly>().sitting!=(pair.Key.stage==Stage.Rest))turned++;}
             Check(Page=="Result"&&m.outcome==1,"the bot did not finish "+q.id+": "+m.Progress+"/"+m.Total+" "+Page+" hits "+m.hits+"/"+m.shots);Check(turned==0,"pose of a sitting fly");Check(stages==q.Rooms-1,"stages "+stages);Run(.1f);
             Check(Seen("Задание выполнено")&&Seen("Опыт +")&&Seen("задание ")&&Seen("первая победа"),"result page with the sources of the experience");
-            var own=Get<Progress>("progress");Check(own.xp-had==m.Xp+m.FirstXp,"experience "+(own.xp-had)+" "+m.Xp);
+            var own=Get<Progress>("progress");Check(own.xp-had==m.Xp+m.FirstXp+Get<Income>("income").tasks,"experience "+(own.xp-had)+" "+m.Xp);
             Console.WriteLine($"mission {q.id}: {m.tick/120}s, stars {m.Stars}, xp +{own.xp-had} = {own.xp}, hits {m.hits}/{m.shots}, weapons {own.Arsenal(story,11)}");
             // Everything that the experience has reached belongs to the player at once and is shown after a moment, one after another.
             var shop=Get<Shop>("shop");foreach(var g in shop.gates)Check(own.Has(story,Story.Gun(g.gun))==(own.xp>=g.xp),"threshold of "+g.gun);
@@ -172,7 +172,7 @@ static class Harness {
                 if(k%2==0){Click("Экипировать");Check(Get<int>("weapon")==prize,"equip the reward");}else{int w=Get<int>("weapon");Click("Продолжить");Check(Get<int>("weapon")==w,"continue keeps the weapon");}
             }
             Check(Page=="Result","back to the result");Run(4);Check(Page=="Result","the reward is shown once");
-            Check(Stub.gui.Any(g=>g.text=="Следующее задание")==(k<quests.Length-1),"next mission button");Click("Задания");Check(Page=="Story"&&own.xp-had==m.Xp+m.FirstXp,"back to the missions, paid once");
+            Check(Stub.gui.Any(g=>g.text=="Следующее задание")==(k<quests.Length-1),"next mission button");Click("Задания");Check(Page=="Story"&&own.xp-had==m.Xp+m.FirstXp+Get<Income>("income").tasks,"back to the missions, paid once");
         }
         int xp=Get<Progress>("progress").xp;Boot(true,true);quests=Get<Story>("story").quests;Check(Get<Progress>("progress").xp==xp&&xp>0&&Get<Progress>("progress").Open(quests,9),"progress after a restart");
         // Pause, defeat and the free mode after a mission.
@@ -245,7 +245,7 @@ static class Harness {
     // The swatter, the arsenal, the drops, the wounds.
     static void Arms(){
         Boot(true,false,false);Check(Get<int>("weapon")==10,"the first weapon is the swatter");var p=Get<Progress>("progress");var story=Get<Story>("story");
-        Check(p.Arsenal(story,11)==1&&story.quests.Select(q=>q.unlock).Distinct().Count()==10&&story.quests.All(q=>Story.Gun(q.unlock)>=0),"one weapon at first, ten rewards");
+        Check(p.Arsenal(story,11)==1&&story.quests.Where(q=>q.chapter<3).Select(q=>q.unlock).Distinct().Count()==10&&story.quests.Where(q=>q.chapter<3).All(q=>Story.Gun(q.unlock)>=0),"one weapon at first, ten rewards");
         Start(true);Call("Next");Check(Get<int>("weapon")==10,"a quick switch gave a closed weapon");for(int i=0;i<10;i++){Call("Take",i);Check(Get<int>("weapon")==10,"a closed weapon was taken");}
         Run(.1f);Check(!Seen("Магазин пуст")&&!Seen("Перезаряд"),"no cartridges for the swatter");
         // The blow: only what the net meets, once for each fly, never at a distance.
@@ -260,7 +260,7 @@ static class Harness {
         // Old and broken saves, and an old choice in the settings.
         string file=Path.Combine(Application.persistentDataPath,"progress.json");
         PlayerPrefs.SetInt("gun",5);File.Delete(file);File.Delete(file+".bak");Boot2();Check(Get<int>("weapon")==10,"an old choice opened a weapon");
-        File.WriteAllText(file,"{\"version\":1,\"xp\":80,\"medals\":[{\"id\":\"1-1\",\"stars\":2,\"best\":10,\"plays\":1}]}");Boot2();p=Get<Progress>("progress");Check(p.version==3&&p.xp==80&&p.Has(story,0)&&p.Arsenal(story,11)==2,"a save of the first version");
+        File.WriteAllText(file,"{\"version\":1,\"xp\":80,\"medals\":[{\"id\":\"1-1\",\"stars\":2,\"best\":10,\"plays\":1}]}");Boot2();p=Get<Progress>("progress");Check(p.version==Progress.Version&&p.xp==80&&p.Has(story,0)&&p.Arsenal(story,11)==2,"a save of the first version");
         Call("Take",0);Boot2();Check(Get<int>("weapon")==0,"the choice after a restart");File.WriteAllText(file,"{broken");Boot2();Check(Get<Progress>("progress").xp==80,"the copy of a broken save");
         void Boot2(){var prefs=new Dictionary<string,object>();foreach(var k in PlayerPrefs.d)prefs[k.Key]=k.Value;foreach(var g in Stub.objects.ToArray())if(!g.dead)UnityEngine.Object.Destroy(g);arena=new GameObject("Arena",typeof(Camera),typeof(AudioListener)).AddComponent<Arena>();Get<Feed>("feed").Stand=true;}
         // Drops: only from near kills in the view, few of them, the middle and the buttons stay clean, gone after a restart.
@@ -418,7 +418,7 @@ static class Harness {
         int rooms=m.emptied;Stub.Call(arena,"Pause");sees=false;Click("Продолжить");Run(1);Click("Начать с этого места");head.position=Vector3.zero;f.stand=Walls();sees=true;Run(1.5f);Click("Готов");Run(.5f);Check(m.emptied==rooms&&m.stage==2&&m.zones.active.bound&&!m.zones.all[0].bound&&!m.Away,"a new link of the room");
         Wipe(m);Check(Page=="Result"&&m.outcome==1&&m.emptied==2,"victory after two rooms "+Page);var p=Get<Progress>("progress");int xp=p.xp;Check(!p.Add(m,Get<Shop>("shop")).fresh&&p.xp==xp,"paid twice");
         // Leaving in the middle keeps what has been earned, once.
-        Click("Играть заново");Run(1.2f);Click("Готов");m=(Mission)Get<Match>("solo");for(int i=0;i<60*20&&m.kills<2;i++){m.hp=100;m.rounds[m.weapon]=9;var u=m.units.FirstOrDefault(q=>q.stage!=Stage.Spawn&&q.kind<Mission.Nest);if(u!=null&&m.cooldown==0)m.Fire(u);Stub.Frame(1/60f);}int part=m.KillXp;xp=p.xp;Stub.Call(arena,"Pause");Click("Выйти");Check(part>0&&p.xp==xp+m.Xp,"experience of an unfinished mission");
+        Click("Играть заново");Run(1.2f);Click("Готов");m=(Mission)Get<Match>("solo");for(int i=0;i<60*20&&m.kills<2;i++){m.hp=100;m.rounds[m.weapon]=9;var u=m.units.FirstOrDefault(q=>q.stage!=Stage.Spawn&&q.kind<Mission.Nest);if(u!=null&&m.cooldown==0)m.Fire(u);Stub.Frame(1/60f);}int part=m.KillXp;xp=p.xp;Stub.Call(arena,"Pause");Click("Выйти");Check(part>0&&p.xp==xp+m.Xp+Get<Income>("income").tasks,"experience of an unfinished mission");
         // Long waves: nothing piles up.
         Click("НАЗАД");Click("Атака мух");Run(1.2f);Click("Готов");Run(20);int things=0;
         for(int round=0;round<3;round++){f.StartFeed();Call("StartSolo",true);var s=Get<Match>("solo");Wipe(s);Check(s.outcome==1,"waves");Run(4);
@@ -428,14 +428,46 @@ static class Harness {
             Check(flies.Length<=5*(s.rules.levels.Max(l=>l.active)+3),"models pile up "+flies.Length);if(round>0)Check(now<=things,"objects pile up "+things+" -> "+now);things=now;}
         Console.WriteLine("rooms: traces, fall, leaving, medkit, next room, lost map, pay, waves");
     }
+    // The day, the modes, the honours, the career: every page, every button, both languages, texts inside their frames.
+    static void Days(){
+        string dir="builds/pages";Directory.CreateDirectory(dir);Arena.clock=new DateTime(2026,12,30,12,0,0);
+        void Shot(string n){Run(.1f);Hud(dir+"/"+n+".png");}
+        Boot();Run(1.4f);Click("Площадка");Click("Понятно");var p=Get<Progress>("progress");Shot("ru-home");
+        Click("Подарок дня");Check(Page=="Day"&&p.duties.Count==3&&Seen("Событие: Охота на золотую муху"),"the page of the day");Shot("ru-day");
+        int coins=p.Points;Click("Забрать подарок");Check(p.giftStep==1&&p.Points==coins+40&&!Stub.gui.Any(g=>g.text=="Забрать подарок"),"a present");Shot("ru-day2");
+        Click("Достижения");Check(Page=="Honours"&&Seen("Первая муха"),"honours");Shot("ru-honours");Click("Сегодня");Check(Page=="Day","back to the day");Click("НАЗАД");Check(Page=="Home"&&Seen("Сегодня:"),"home");
+        Click("Профиль");Check(Seen("Следующее звание")||Seen("Высшее"),"profile");Shot("ru-profile");Click("НАЗАД");
+        Click("Настройки");Click("Данные и видео");Check(Page=="Data"&&!Seen("Видео игры:"),"no button of a video without the recorder");Shot("ru-data");Click("Журнал игры");Check(Get<Journal>("journal").on,"journal on");Click("Закрыть");Click("Сохранить");
+        foreach(var id in new[]{"Выживание","Одна жизнь","Охота на босса","Спаси торт"}){
+            Click("Режимы");Click(id);Run(.1f);Check(Page=="Modes"&&Seen("Рекорда пока нет"),"mode "+id);Shot("ru-mode");Click("Начать");Check(Page=="Calibration","calibration "+Page);Click("Готов");
+            var m=(Mission)Get<Match>("solo");Check(m.quest.Extra&&(m.kits>0||m.quest.fragile),"a mode "+id);Run(2);Shot("ru-game-"+m.quest.id);
+            var cake=Get<GameObject>("cakeView");Check((cake!=null&&cake.activeSelf)==(m.cake!=null),"the cake in "+id);
+            m.kills=m.Endless?70:3;m.wave=Math.Max(m.wave,m.Endless?4:0);if(m.quest.cake>0||m.quest.limit>0){m.phase=3;typeof(Match).GetMethod("End",F).Invoke(m,new object[]{1});}else{m.hp=1;for(int i=0;i<60*200&&!m.done;i++){m.hp=1;Stub.Frame(1/60f);}}Run(.3f);
+            Check(Page=="Result"&&p.Of(m.quest.id,false).plays==1,"result of "+id+" "+Page);for(int i=0;i<4&&Page!="Result"||Get<int>("reward")>=0;i++){Run(3);if(Page=="Reward")Click("Продолжить");}Shot("ru-result-"+m.quest.id);Check(!Seen("Следующее задание"),"a next mission after a mode");Click("Режимы");Check(Page=="Modes","back to the modes "+Page);Click("НАЗАД");
+        }
+        Check(Get<Journal>("journal").notes.Count>=8,"notes "+Get<Journal>("journal").notes.Count);Check(p.honours.Contains("first")&&p.honours.Contains("k100")&&p.Count("survive")>0,"honours after the games");
+        // Every rare kind wears its own sign, a pooled fly loses the old one, a ghost fades, the shell falls off.
+        var story=Get<Story>("story");Start(true);var g=Get<Match>("solo");g.units.Clear();for(int k=0;k<8;k++)g.units.Add(new Unit(0,g.rules){x=k*.4-1.4,z=2,age=300,stage=Stage.Rest,on=Surface.Plain()[0],until=99999,mood=k,shell=k==4});
+        Stub.Call(arena,"DrawUnits");var actors=Get<Dictionary<Unit,GameObject>>("actors");
+        string Signs(GameObject o)=>string.Join(",",Stub.objects.Where(x=>!x.dead&&x.name.StartsWith("Sign ")&&x.activeInHierarchy&&x.transform.IsChildOf(o.transform)).Select(x=>x.name));
+        foreach(var u in g.units)Check(Signs(actors[u])==(u.mood==0?"":"Sign "+u.mood),"the sign of "+u.mood+": "+Signs(actors[u]));
+        var shelled=g.units[4];shelled.shell=false;Stub.Call(arena,"DrawUnits");Check(Signs(actors[shelled])=="","a broken shell");
+        Stub.Call(arena,"Pause");Click("Выйти");
+        // A new day while the program is open, and a fresh player who has nothing open yet.
+        string before=string.Join(",",p.duties.Select(d=>d.id+d.gun));Arena.clock=new DateTime(2026,12,31,0,5,0);Run(3);Check(p.today==Life.Day(new DateTime(2026,12,31))&&p.CanGift(Arena.clock.Value),"the next day");
+        Boot(all:false);Run(1.4f);Click("Площадка");Click("Понятно");Click("Режимы");Check(Seen("закрыто")&&Seen("после задания 1-1")&&!Stub.gui.Any(x=>x.text=="Начать"),"closed modes");Shot("ru-closed");
+        Boot(russian:false);Run(1.4f);Click("Area checked");Click("Clear");Shot("en-home");foreach(var n in new[]{"Take the present","Modes","Profile","Settings"}){Click(n);Shot("en-"+Page);if(n=="Take the present"){Click("Achievements");Shot("en-honours");}if(n=="Settings"){Click("Data and video");Shot("en-data");Click("Close");Click("Save");}else Click("BACK");}
+        Click("Arsenal");Click("Paints");Shot("en-paint");Click("BACK");Click("Improvements");Shot("en-improve");
+        Arena.clock=null;
+    }
     static void Workshop(){
         string file=Path.Combine(Application.persistentDataPath,"progress.json");
         void Again(string text){Boot();File.WriteAllText(file,text);Reload();}
         void Reload(){foreach(var g in Stub.objects.ToArray())if(!g.dead)UnityEngine.Object.Destroy(g);arena=new GameObject("Arena",typeof(Camera),typeof(AudioListener)).AddComponent<Arena>();Get<Feed>("feed").Stand=true;Run(1.4f);if(Page=="Safety")Click("Площадка");if(Page=="Permissions")Click("Понятно");}
         Again("{\"version\":2,\"xp\":230,\"gun\":\"LK-W01\",\"medals\":[{\"id\":\"1-1\",\"stars\":3,\"best\":10,\"plays\":1}]}");var p=Get<Progress>("progress");
-        Check(p.version==3&&p.xp==230&&p.Has(Get<Story>("story"),0)&&p.Has(Get<Story>("story"),1)&&Get<int>("weapon")==0&&p.Stars("1-1")==3,"a save of the second version");
+        Check(p.version==Progress.Version&&p.xp==230&&p.Has(Get<Story>("story"),0)&&p.Has(Get<Story>("story"),1)&&Get<int>("weapon")==0&&p.Stars("1-1")==3,"a save of the second version");
         Click("Арсенал");Click("Улучшения");Check(Page=="Workshop","workshop "+Page);Click("Магазин");Check(Seen("Сейчас:")&&Seen("После:")&&Seen("17")&&Seen("19"),"before and after");
-        Click("Улучшить за 80");Check(p.Points==150&&p.xp==230&&p.Level(0,"magazine")==1,"bought: "+p.Points);Check(Seen("Улучшить за 160")&&Seen("Не хватает очков: 10"),"the next price");Click("Улучшить за 160");Check(p.Points==150&&p.Level(0,"magazine")==1,"bought without points");
+        Click("Улучшить за 80");Check(p.Points==150&&p.xp==230&&p.Level(0,"magazine")==1,"bought: "+p.Points);Check(Seen("Улучшить за 160")&&Seen("Не хватает монет: 10"),"the next price");Click("Улучшить за 160");Check(p.Points==150&&p.Level(0,"magazine")==1,"bought without points");
         Click("НАЗАД");Check(Page=="Gear","back to the arsenal");Click("НАЗАД");Start(true);var m=Get<Match>("solo");Check(m.guns[0].magazine==19&&m.Ammo==19&&arena.config.weapons[0].magazine==17,"the improvement in the game only");Run(.1f);Check(Seen(" / 19"),"on the screen");
         // Reload: the simulation, the sound and the hands take the same time.
         Stub.Call(arena,"Pause");Click("Выйти");p.xp+=500;Click("Арсенал");Click("Улучшения");Click("Перезарядка");Click("Улучшить за 70");Click("НАЗАД");Click("НАЗАД");Start(true);m=Get<Match>("solo");Run(.1f);Check(Math.Abs(WeaponAudioController.ReloadTime-1.44f)<.001f&&m.ReloadTicks==173,"reload "+WeaponAudioController.ReloadTime+" "+m.ReloadTicks);
@@ -471,10 +503,10 @@ static class Harness {
             g.DrawString(i.text,font,brush,r,fmt);}
         b.Save(file);
     }
-    static void Part(string what){if(what=="gate"){Gate();Console.WriteLine(checks+" checks passed");return;}if(what=="rooms"){Rooms();Console.WriteLine(checks+" checks passed");return;}if(what=="shop"){Workshop();Console.WriteLine(checks+" checks passed");return;}if(what=="rules")Rules();else if(what=="missions")Missions();else if(what=="space")Space();else if(what=="arms")Arms();else Rigs();Console.WriteLine(checks+" checks passed");}
+    static void Part(string what){if(what=="gate"){Gate();Console.WriteLine(checks+" checks passed");return;}if(what=="rooms"){Rooms();Console.WriteLine(checks+" checks passed");return;}if(what=="days"){Days();Console.WriteLine(checks+" checks passed");return;}if(what=="shop"){Workshop();Console.WriteLine(checks+" checks passed");return;}if(what=="rules")Rules();else if(what=="missions")Missions();else if(what=="space")Space();else if(what=="arms")Arms();else Rigs();Console.WriteLine(checks+" checks passed");}
     static void Main(string[] a){
         CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
-        if(a[0]=="play")Play();else if(a[0]=="rules"||a[0]=="rigs"||a[0]=="missions"||a[0]=="space"||a[0]=="arms"||a[0]=="gate"||a[0]=="rooms"||a[0]=="shop")Part(a[0]);else if(a[0]=="balance")Balance();else if(a[0]=="duel")Duel();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
+        if(a[0]=="play")Play();else if(a[0]=="rules"||a[0]=="rigs"||a[0]=="missions"||a[0]=="space"||a[0]=="arms"||a[0]=="gate"||a[0]=="rooms"||a[0]=="days"||a[0]=="shop")Part(a[0]);else if(a[0]=="balance")Balance();else if(a[0]=="duel")Duel();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
         else{
             Directory.CreateDirectory(a[1]);
             for(int w=0;w<11;w++){Boot();Start(true);Set("weapon",w);Get<Match>("solo").weapon=w;Bot(3.2f,60,()=>false);Run(.7f);Export(a[1]+"/weapon"+w);}

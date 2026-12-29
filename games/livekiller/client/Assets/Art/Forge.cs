@@ -58,10 +58,11 @@ public static class Forge
     }
 
     static Material lacquer;
-    static readonly Mesh[] shapes=new Mesh[4];
+    static readonly Mesh[] shapes=new Mesh[Boxed+3];
+    const int Boxed=9;      // from here on: the medkit, the cake, its stand
     static GameObject Part(string name,int shape,Transform parent)
     {
-        if(!shapes[shape]) shapes[shape]=shape==3?Medkit():Growth(shape);
+        if(!shapes[shape]) shapes[shape]=shape==Boxed?Medkit():shape>Boxed?Table(shape-Boxed-1):Growth(shape);
         var o=new GameObject(name);
         o.transform.SetParent(parent,false);
         o.AddComponent<MeshFilter>().sharedMesh=shapes[shape];
@@ -70,8 +71,33 @@ public static class Forge
         r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows=false;
         return o;
     }
-    public static GameObject Sign(int mood,Transform body) => Part(mood==1?"Spines":"Sores",mood,body);
-    public static GameObject Kit() => Part("Medkit",3,null);
+    public static GameObject Sign(int mood,Transform body) => Part("Sign "+mood,mood,body);
+    public static GameObject Kit() => Part("Medkit",Boxed,null);
+    public static GameObject Cake() { var o=Part("Cake",Boxed+1,null); Part("Stand",Boxed+2,o.transform); return o; }
+    // A cake of two layers with cream and berries, 13 cm high; a round table under it, one metre high here and as high as needed in the game.
+    static Mesh Table(int what)
+    {
+        var v=new List<Vector3>(); var n=new List<Vector3>(); var c=new List<Color32>(); var t=new List<int>();
+        void Drum(float x,float z,float low,float high,float r,Color32 side,Color32 top)
+        {
+            const int A=20;
+            for(int i=0;i<A;i++)
+            {
+                float a=2*PI*i/A,b=2*PI*(i+1)/A; var p=new Vector3(Cos(a),0,Sin(a)); var q=new Vector3(Cos(b),0,Sin(b)); var at=new Vector3(x,0,z); int k=v.Count;
+                foreach(var w in new[]{ p,q }) foreach(float y in new[]{ low,high }) { v.Add(at+w*r+Vector3.up*y); n.Add(w); c.Add(side); }
+                t.AddRange(new[]{ k,k+1,k+2,k+1,k+3,k+2 }); k=v.Count;
+                v.Add(at+Vector3.up*high); v.Add(at+p*r+Vector3.up*high); v.Add(at+q*r+Vector3.up*high); for(int j=0;j<3;j++) { n.Add(Vector3.up); c.Add(top); } t.AddRange(new[]{ k,k+1,k+2 });
+            }
+        }
+        var cream=new Color32(246,232,206,110); var sponge=new Color32(150,88,44,60); var berry=new Color32(176,24,40,170); var plate=new Color32(226,226,222,190); var wood=new Color32(98,62,36,120);
+        if(what==0)
+        {
+            Drum(0,0,0,.008f,.15f,plate,plate); Drum(0,0,.008f,.040f,.12f,sponge,cream); Drum(0,0,.040f,.050f,.123f,cream,cream); Drum(0,0,.050f,.082f,.118f,sponge,cream); Drum(0,0,.082f,.100f,.123f,cream,cream);
+            for(int i=0;i<9;i++) { float a=2*PI*i/9; Drum(Cos(a)*.092f,Sin(a)*.092f,.100f,.122f,.016f,berry,berry); } Drum(0,0,.100f,.130f,.022f,berry,berry);
+        }
+        else { Drum(0,0,-.03f,0,.20f,wood,wood); Drum(0,0,-.98f,-.03f,.022f,wood,wood); Drum(0,0,-1f,-.975f,.13f,wood,wood); }
+        return Finish(v,n,c,t);
+    }
     // Aggressive: a comb of long spines from the head to the belly. Infected: swollen pale bubbles all over the back.
     static Mesh Growth(int mood)
     {
@@ -86,25 +112,64 @@ public static class Forge
             }
             for(int j=0;j<B;j++) for(int i=0;i<A;i++) { int k=first+j*(A+1)+i; t.AddRange(new[]{ k,k+1,k+A+1, k+1,k+A+2,k+A+1 }); }
         }
-        void Spine(Vector3 at,Vector3 tip,float r)
+        void Spine(Vector3 at,Vector3 tip,float r,Color32 root,Color32 end)
         {
-            const int A=6; var axis=(tip-at).normalized; var x=Vector3.Cross(axis,Vector3.forward).normalized; var y=Vector3.Cross(axis,x);
+            const int A=6; var axis=(tip-at).normalized; var x=Vector3.Cross(axis,Abs(axis.z)>.9f?Vector3.up:Vector3.forward).normalized; var y=Vector3.Cross(axis,x);
             for(int i=0;i<A;i++)
             {
                 float a=2*PI*i/A, b=2*PI*(i+1)/A; var p=x*Cos(a)+y*Sin(a); var q=x*Cos(b)+y*Sin(b); int k=v.Count;
                 v.Add(at+p*r); v.Add(at+q*r); v.Add(tip); var side=(p+q).normalized; n.Add(p); n.Add(q); n.Add(side);
-                c.Add(new Color32(46,14,8,150)); c.Add(new Color32(46,14,8,150)); c.Add(new Color32(255,96,30,170)); t.AddRange(new[]{ k,k+2,k+1 });
+                c.Add(root); c.Add(root); c.Add(end); t.AddRange(new[]{ k,k+2,k+1 });
             }
         }
-        if(mood==1) for(int i=0;i<6;i++) { float z=.30f-i*.13f; Spine(new Vector3((i%2*2-1)*.03f,.10f,z),new Vector3((i%2*2-1)*.11f,.40f-.03f*i,z-.13f),.035f); }
-        else
+        void Slab(Vector3 at,Vector3 half,Color32 paint)
+        {
+            foreach(var d in new[]{ Vector3.right,Vector3.right*-1,Vector3.up,Vector3.down,Vector3.forward,Vector3.forward*-1 })
+            {
+                var a=Abs(d.y)>.5f?Vector3.forward:Vector3.up; var b=Vector3.Cross(d,a); int k=v.Count;
+                foreach(var q in new[]{ d-a-b,d+a-b,d+a+b,d-a+b }) { v.Add(at+Vector3.Scale(q,half)); n.Add(d); c.Add(paint); }
+                t.AddRange(new[]{ k,k+1,k+2,k,k+2,k+3 });
+            }
+        }
+        // A plate of a shell: the upper half of a flattened ball, open below.
+        void Shield(Vector3 at,Vector3 half,Color32 low,Color32 high)
+        {
+            const int A=12,B=4; int first=v.Count;
+            for(int j=0;j<=B;j++) for(int i=0;i<=A;i++)
+            {
+                float p=PI*.5f*j/B, a=2*PI*i/A; var d=new Vector3(Sin(p)*Cos(a),Cos(p),Sin(p)*Sin(a));
+                v.Add(at+Vector3.Scale(d,half)); n.Add(new Vector3(d.x/half.x,d.y/half.y,d.z/half.z).normalized); c.Add(Color.Lerp(low,high,d.y));
+            }
+            for(int j=0;j<B;j++) for(int i=0;i<A;i++) { int k=first+j*(A+1)+i; t.AddRange(new[]{ k,k+1,k+A+1, k+1,k+A+2,k+A+1 }); }
+        }
+        var steel=new Color32(120,130,142,230); var edge=new Color32(48,54,62,200);
+        if(mood==3)      // golden: a crown
+            for(int i=0;i<8;i++) { float a=2*PI*i/8; var at=new Vector3(Cos(a)*.10f,.14f,.18f+Sin(a)*.10f); Spine(at,at+new Vector3(Cos(a)*.05f,.17f,Sin(a)*.05f),.030f,new Color32(150,92,10,220),new Color32(255,214,90,240)); }
+        else if(mood==4) // armoured: three overlapping plates
+        { Shield(new Vector3(0,.05f,.17f),new Vector3(.21f,.20f,.17f),edge,steel); Shield(new Vector3(0,.04f,-.08f),new Vector3(.23f,.22f,.20f),edge,steel); Shield(new Vector3(0,.02f,-.34f),new Vector3(.19f,.18f,.20f),edge,steel); }
+        else if(mood==5) // medic: a green case with a white cross on the back
+        {
+            var green=new Color32(24,140,74,130); var white=new Color32(244,244,236,140);
+            Slab(new Vector3(0,.24f,-.05f),new Vector3(.13f,.07f,.13f),green); Slab(new Vector3(0,.315f,-.05f),new Vector3(.10f,.008f,.032f),white); Slab(new Vector3(0,.316f,-.05f),new Vector3(.032f,.008f,.10f),white);
+            foreach(float x in new[]{ -.133f,.133f }) { Slab(new Vector3(x,.24f,-.05f),new Vector3(.006f,.022f,.085f),white); Slab(new Vector3(x,.24f,-.05f),new Vector3(.007f,.055f,.026f),white); }
+        }
+        else if(mood==6) // ghost: long pale threads behind the body
+            for(int i=0;i<7;i++) { float x=(i-3)*.05f; Spine(new Vector3(x,.06f-.02f*(i%2),-.32f),new Vector3(x*2.6f,.12f*Sin(i*1.9f),-.92f-.10f*(i%3)),.022f,new Color32(120,160,200,90),new Color32(226,242,255,60)); }
+        else if(mood==7) // diver: a lance in front, two fins behind
+        {
+            Spine(new Vector3(0,0,.34f),new Vector3(0,-.03f,1.02f),.055f,new Color32(70,10,8,200),new Color32(255,70,30,230));
+            foreach(float x in new[]{ -1f,1f }) { Spine(new Vector3(.08f*x,.10f,-.20f),new Vector3(.36f*x,.30f,-.62f),.05f,new Color32(70,10,8,170),new Color32(230,60,30,190)); Spine(new Vector3(.08f*x,0,-.25f),new Vector3(.30f*x,-.16f,-.66f),.045f,new Color32(70,10,8,170),new Color32(230,60,30,190)); }
+        }
+        else if(mood==1||mood==8) for(int i=0;i<6;i++) { float z=.30f-i*.13f; Spine(new Vector3((i%2*2-1)*.03f,.10f,z),new Vector3((i%2*2-1)*.11f,.40f-.03f*i,z-.13f),.035f,new Color32(46,14,8,150),mood==8?new Color32(190,90,255,190):new Color32(255,96,30,170)); }
+        if(mood==2||mood==8)
         {
             var at=new[]{ new Vector4(0,.17f,-.20f,.12f),new Vector4(.11f,.12f,-.34f,.09f),new Vector4(-.12f,.12f,-.30f,.10f),new Vector4(.10f,.16f,-.04f,.075f),new Vector4(-.09f,.18f,.02f,.085f),new Vector4(.02f,.15f,-.46f,.08f),new Vector4(.03f,.20f,.13f,.055f) };
-            foreach(var b in at) Ball(new Vector3(b.x,b.y,b.z),b.w,new Color32(92,74,30,110),new Color32(226,226,120,150));
+            foreach(var b in at) Ball(new Vector3(b.x,b.y,b.z),b.w,mood==8?new Color32(50,20,70,120):new Color32(92,74,30,110),mood==8?new Color32(150,240,90,190):new Color32(226,226,120,150));
         }
+        if(mood==8) foreach(float x in new[]{ -1f,1f }) for(int i=0;i<3;i++) Spine(new Vector3(.10f*x,.06f,.26f-.22f*i),new Vector3((.44f-.04f*i)*x,.26f,.44f-.34f*i),.045f,new Color32(40,14,52,170),new Color32(190,90,255,200));
         return Finish(v,n,c,t);
     }
-    // A white case with a red cross on the lid and on the front.
+    // A white case with a green cross (the red one is a protected emblem) on the lid and on the front.
     static Mesh Medkit()
     {
         var v=new List<Vector3>(); var n=new List<Vector3>(); var c=new List<Color32>(); var t=new List<int>();
@@ -117,7 +182,7 @@ public static class Forge
                 t.AddRange(new[]{ k,k+1,k+2,k,k+2,k+3 });
             }
         }
-        var white=new Color32(236,232,222,120); var red=new Color32(206,34,30,110); var dark=new Color32(70,66,60,150);
+        var white=new Color32(236,232,222,120); var red=new Color32(24,140,74,110); var dark=new Color32(70,66,60,150);
         Box(new Vector3(0,.05f,0),new Vector3(.10f,.05f,.07f),white); Box(new Vector3(0,.052f,0),new Vector3(.101f,.004f,.071f),dark); Box(new Vector3(0,.112f,0),new Vector3(.035f,.006f,.010f),dark);
         Box(new Vector3(0,.1005f,0),new Vector3(.034f,.001f,.011f),red); Box(new Vector3(0,.1006f,0),new Vector3(.011f,.001f,.034f),red);
         Box(new Vector3(0,.050f,-.0705f),new Vector3(.034f,.011f,.0015f),red); Box(new Vector3(0,.050f,-.0706f),new Vector3(.011f,.034f,.0015f),red);

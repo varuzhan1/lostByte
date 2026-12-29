@@ -221,6 +221,222 @@
         },
         "security": []
       }
+    },
+    "/v1/player": {
+      "post": {
+        "summary": "Create a player; the key is shown once",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "{key}"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete the player and all data",
+        "security": [
+          {
+            "player": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Unknown key"
+          }
+        }
+      }
+    },
+    "/v1/save": {
+      "get": {
+        "summary": "Read the save",
+        "security": [
+          {
+            "player": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{revision, body}"
+          },
+          "401": {
+            "description": "Unknown key"
+          }
+        }
+      },
+      "put": {
+        "summary": "Write the save",
+        "security": [
+          {
+            "player": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "body": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "body"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{revision}"
+          },
+          "401": {
+            "description": "Unknown key"
+          },
+          "409": {
+            "description": "Newer save: {revision, body}"
+          }
+        }
+      }
+    },
+    "/v1/scores": {
+      "get": {
+        "summary": "Leaderboard",
+        "security": [],
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grade",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "all"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rows"
+          }
+        }
+      },
+      "post": {
+        "summary": "One result, once per run",
+        "security": [
+          {
+            "player": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "run": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string"
+                  },
+                  "grade": {
+                    "type": "integer"
+                  },
+                  "score": {
+                    "type": "integer"
+                  },
+                  "seconds": {
+                    "type": "integer"
+                  },
+                  "wave": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "run",
+                  "mode",
+                  "grade",
+                  "score",
+                  "seconds",
+                  "wave"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Impossible result"
+          },
+          "401": {
+            "description": "Unknown key"
+          }
+        }
+      }
+    },
+    "/v1/notes": {
+      "post": {
+        "summary": "Up to 100 events with known names",
+        "security": [
+          {
+            "player": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Unknown name"
+          },
+          "401": {
+            "description": "Unknown key"
+          }
+        }
+      }
+    },
+    "/v1/report": {
+      "get": {
+        "summary": "DAU, WAU, MAU, retention; needs ARENA_ADMIN",
+        "responses": {
+          "200": {
+            "description": "Report"
+          },
+          "404": {
+            "description": "No ARENA_ADMIN key"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -228,6 +444,12 @@
       "guest": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "player": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "Key <64 hex characters>"
       }
     },
     "schemas": {

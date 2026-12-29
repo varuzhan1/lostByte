@@ -4,6 +4,7 @@ using Rift;
 public class GameConfig:ScriptableObject {
     public string title="Shot Zone";
     public bool duel,diagnostics;
+    public bool cloud;      // saves and leaderboards on the server of endpoint; off until there is one
     public string endpoint="",environment="test",build="1";
     // Always the values of the code: a saved asset must not bring back old weapons.
     [System.NonSerialized] public Emitter[] weapons=Emitter.Arsenal();

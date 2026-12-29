@@ -87,7 +87,7 @@ public class MonoBehaviour:Behaviour {public bool useGUILayout=true;
     public Coroutine StartCoroutine(IEnumerator e){if(e.MoveNext())co.Add(e);return new Coroutine();}public void StopAllCoroutines()=>co.Clear();
     public void Invoke(string n,float t)=>timers.Add((Time.time+t,n));public void CancelInvoke(string n)=>timers.RemoveAll(x=>x.n==n);
 }
-public class Transform:Component {public System.Collections.IEnumerator GetEnumerator()=>kids.ToArray().GetEnumerator();
+public class Transform:Component {public Transform GetChild(int i)=>kids[i];public bool IsChildOf(Transform t){for(var x=this;x!=null;x=x.parent)if(x==t)return true;return false;}public System.Collections.IEnumerator GetEnumerator()=>kids.ToArray().GetEnumerator();
     public Vector3 localPosition,localScale=Vector3.one;public Quaternion localRotation=Quaternion.identity;public Transform parent;internal List<Transform> kids=new List<Transform>();
     public void SetParent(Transform p,bool stay=true){parent?.kids.Remove(this);parent=p;p?.kids.Add(this);}
     public Vector3 World(Vector3 v){v=localRotation*Vector3.Scale(localScale,v)+localPosition;return parent?parent.World(v):v;}
@@ -121,7 +121,8 @@ public class Mesh:Object {
     public void RecalculateNormals(){}public void RecalculateBounds(){}public void MarkDynamic(){}public Rendering.IndexFormat indexFormat;public void UploadMeshData(bool b){}public int vertexCount=>vertices.Length;
 }
 public class MeshFilter:Component {public Mesh sharedMesh;}
-public class Renderer:Component {public bool enabled=true,receiveShadows;public Material sharedMaterial;public Rendering.ShadowCastingMode shadowCastingMode;}
+public class Renderer:Component {public bool enabled=true,receiveShadows;public Material sharedMaterial;public Rendering.ShadowCastingMode shadowCastingMode;public MaterialPropertyBlock block;public void SetPropertyBlock(MaterialPropertyBlock b)=>block=b;}
+public class MaterialPropertyBlock {public Dictionary<int,Color> colors=new Dictionary<int,Color>();public Dictionary<int,float> floats=new Dictionary<int,float>();public void SetColor(int a,Color b)=>colors[a]=b;public void SetFloat(int a,float b)=>floats[a]=b;}
 public class MeshRenderer:Renderer {}
 // The harness has no models: the rig then keeps its empty anchor, and only the code around it is checked.
 public enum SkinQuality{Bone1,Bone2,Bone4}public struct LOD {public LOD(float h,Renderer[] r){}}public class LODGroup:Component {public Vector3 localReferencePoint;public float size;public void SetLODs(LOD[] l){}}
@@ -131,7 +132,7 @@ public class Animation:Behaviour {public bool playAutomatically;public Animation
 public struct Bounds {public Vector3 center,size;public Bounds(Vector3 c,Vector3 s){center=c;size=s;}public void Encapsulate(Vector3 p){}}
 public enum TextureFormat{RGBAHalf}public enum CubemapFace{PositiveX}public class Cubemap:Texture {public Cubemap(int s,TextureFormat f,bool m){}public void SetPixels(Color[] c,CubemapFace f,int m){}public void Apply(bool a,bool b){}}
 public class ResourceRequest {public bool isDone=true;public Object asset;}
-public class Shader:Object {}
+public class Shader:Object {public static int PropertyToID(string s)=>s.GetHashCode();}
 public class Texture:Object {public int width=1,height=1;}public class Texture2D:Texture {public static Texture2D whiteTexture=new Texture2D();}
 public class Material:Object {public Texture mainTexture;public Shader shader;public Material(Shader s){shader=s;}public void SetVector(string a,Vector4 b){}public void SetTexture(string a,Texture b){}public void SetFloat(string a,float b){}}
 public class TextAsset:Object {public string text;}

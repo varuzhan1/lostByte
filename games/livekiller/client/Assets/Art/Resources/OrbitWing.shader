@@ -1,7 +1,7 @@
 // Wings: a thin film with veins, a faint play of colours and a glint. The same shader draws the blur of a beating wing.
 Shader "Orbit/Wing"
 {
-    Properties { _MainTex ("Film", 2D) = "white" {} }
+    Properties { _MainTex ("Film", 2D) = "white" {} _Veil ("Hidden part", Range(0,1)) = 0 }
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" }
@@ -14,7 +14,7 @@ Shader "Orbit/Wing"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            sampler2D _MainTex;
+            sampler2D _MainTex; float _Veil;
             struct Film
             {
                 float4 pos : SV_POSITION;
@@ -39,7 +39,7 @@ Shader "Orbit/Wing"
                     // The fan of the beat: densest where the wing turns back, nothing at the root.
                     half s=f.uv.x-1,b=f.uv.y;
                     half ends=exp(-b*9)+exp(-(1-b)*9);
-                    half a=(.050+.085*ends)*smoothstep(0,.22,s)*(1-smoothstep(.80,1,s))*smoothstep(0,.05,b)*smoothstep(0,.05,1-b);
+                    half a=(.050+.085*ends)*smoothstep(0,.22,s)*(1-smoothstep(.80,1,s))*smoothstep(0,.05,b)*smoothstep(0,.05,1-b)*(1-_Veil*.9);
                     return half4(tex2Dlod(_MainTex,float4(.72,.5,0,3)).rgb*1.15,a);
                 }
                 half4 c=tex2D(_MainTex,f.uv);
@@ -49,7 +49,7 @@ Shader "Orbit/Wing"
                 half3 play=.5+.5*cos(6.283*(nv*1.4+f.uv.y*1.3+half3(0,.33,.67)));
                 half glint=pow(saturate(abs(dot(n,normalize(v+half3(-.3,.9,-.2))))),24)*still;
                 c.rgb=lerp(c.rgb,c.rgb*.6+play*.5,.18*still)+glint*.35;
-                c.a=saturate(c.a+c.a*(1-nv)*.5+glint*.22*step(.02,c.a));
+                c.a=saturate(c.a+c.a*(1-nv)*.5+glint*.22*step(.02,c.a))*(1-_Veil*.9);
                 return c;
             }
             ENDCG

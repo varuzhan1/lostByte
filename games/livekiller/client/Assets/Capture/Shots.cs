@@ -28,6 +28,7 @@ public partial class Arena {
             if(Array.IndexOf(args,"-story")>=0){yield return Chapter();continue;}
             if(Array.IndexOf(args,"-moods")>=0){quest=story.quests[0];weapon=viewing=Emitter.Swatter;StartSolo(true);bare=true;yield return new WaitForSeconds(3);levelAt=-99;yield return Moods();bare=false;ExitGame();continue;}
             if(Array.IndexOf(args,"-new")>=0){yield return Fresh();continue;}
+            if(Array.IndexOf(args,"-full")>=0){yield return Kinds();continue;}
             OwnAll();
             weapon=4;page=Page.Home;while(!rig.Shows(4))yield return null;yield return new WaitForSeconds(1);yield return Snap("home");
             for(int i=0;i<config.weapons.Length;i++){weapon=viewing=i;page=Page.Gear;while(!rig.Shows(i))yield return null;yield return new WaitForSeconds(1.2f);yield return Snap("gear");}
@@ -67,6 +68,35 @@ public partial class Arena {
         for(int n=0;n<3;n++){
             Clear();for(int k=0;k<3;k++){var f=Hang(k==2?1:0,-.62f+k*.31f,.08f,.80f,.4f,0,n==2?.9f:-.5f,n==1?Stage.Warn:Stage.Patrol);f.mood=k;f.since=f.age-60;}
             yield return Hold(1);yield return Picture(new[]{"moods","moods-attack","moods-back"}[n]);
+        }
+    }
+    // The rare kinds, the mutant, the cake, and the pages of the day, the modes and the career.
+    IEnumerator Kinds(){
+        clock=new DateTime(2026,12,30,12,0,0);progress=new Progress{version=Progress.Version,frozen=true,xp=1150,kills=212};OwnAll();progress.Settle(story,shop,life);progress.Dawn(Now);
+        weapon=viewing=4;page=Page.Home;while(!rig.Shows(4))yield return null;yield return new WaitForSeconds(1);yield return Picture("p1-home");
+        foreach(var p in new[]{Page.Day,Page.Modes,Page.Honours,Page.Profile,Page.Data,Page.Story}){page=p;yield return new WaitForSeconds(.3f);yield return Picture("p2-"+p);}
+        viewing=0;OpenShop(Page.Workshop);yield return new WaitForSeconds(.5f);yield return Picture("p3-workshop");CloseShop();viewing=0;OpenShop(Page.Paint);
+        for(int i=6;i<shop.skins.Length;i++){look=i;while(!rig.Shows(0))yield return null;yield return new WaitForSeconds(.5f);yield return Picture("p4-paint-"+shop.skins[i].id);}CloseShop();
+        if(!ru)yield break;
+        void Clear(){ClearUnits();solo.units.Clear();}
+        quest=story.quests[0];weapon=Emitter.Swatter;StartSolo(true);bare=true;yield return new WaitForSeconds(2);levelAt=-99;
+        for(int n=0;n<3;n++){
+            Clear();for(int k=0;k<5;k++){var f=Hang(k%2,-.70f+k*.32f,k%2*.16f,.95f,.4f,0,n==2?.9f:-.5f,n==1?Stage.Warn:Stage.Patrol);f.mood=Unit.Gold+k;f.shell=k==1;f.since=f.age-60;f.offset=-9;}
+            yield return Hold(1);yield return Picture("k"+n+"-kinds");
+        }
+        Clear();for(int k=0;k<4;k++){var f=Hang(1,-.55f+k*.36f,.08f,.80f,.4f,0,-.5f);f.mood=Unit.Ghost;f.offset=-9;f.age=360+k*16;}yield return Hold(.6f);yield return Picture("k3-ghosts");
+        Clear();{var f=Hang(0,-.2f,.08f,.7f,.4f,0,-.5f);f.mood=Unit.Armour;f.shell=true;var g=Hang(0,.2f,.08f,.7f,.4f,0,-.5f);g.mood=Unit.Armour;g.shell=true;yield return Hold(.5f);g.shell=false;yield return Hold(.3f);yield return Picture("k4-shell");}
+        bare=false;ExitGame();
+        foreach(string id in new[]{"3-5","bosshunt","defend","survival"}){
+            quest=story.quests.Concat(modes.quests).First(q=>q.id==id);weapon=0;StartSolo(true);yield return new WaitForSeconds(3.2f);
+            if(id=="3-5"){for(int i=0;i<2;i++){var b=mission.boss;yaw=Mathf.Atan2((float)b.x,(float)b.z)*Mathf.Rad2Deg;tilt=-Mathf.Atan2((float)b.y,new Vector2((float)b.x,(float)b.z).magnitude)*Mathf.Rad2Deg;b.open=i==1;yield return new WaitForSeconds(.35f);yield return Picture("m-mutant"+i);}}
+            else if(id=="defend"){
+                yaw=Mathf.Atan2((float)mission.cake.x,(float)mission.cake.z)*Mathf.Rad2Deg;tilt=38;
+                float began=Time.time;while(Time.time-began<25&&!mission.units.Any(u=>u.eats&&u.stage==Stage.Rest)){solo.hp=100;yield return null;}yield return Picture("m-cake");
+                began=Time.time;while(Time.time-began<14){solo.hp=100;yield return null;}yield return Picture("m-cake-eaten");
+            }else yield return Picture("m-"+id);
+            yield return new WaitForSeconds(id=="survival"?6:0);if(id=="survival"){solo.hp=1;solo.kits=0;float began=Time.time;while(page==Page.Game&&Time.time-began<40)yield return null;yield return new WaitForSeconds(.5f);yield return Picture("m-result");}
+            ExitGame();quest=null;
         }
     }
     // What is new for the player: the first level with the swatter, distances, a hit, the closed arsenal, the reward.

@@ -11,10 +11,21 @@ public class Level {
     public double around,close;                             // share of the circle around the player (0 is the whole one); how often a fly comes near
     public bool boss;                                       // the last fly of the level is the huge one
     public double angry,sick;                               // shares of the aggressive and of the infected flies
+    public double special;                                  // share of the rare kinds below
+    public int[] kinds;                                     // their weights: golden, armoured, medic, ghost, diver
+    // The level of an endless game after so many waves. Every number has a border: the crowd stays small, a warning stays long enough.
+    public Level Grow(int wave){
+        var l=(Level)MemberwiseClone();int n=Math.Max(0,wave-1);
+        l.active=Math.Min(7,active+n/3);l.attackers=Math.Min(3,attackers+n/5);
+        l.speed=speed*Math.Min(1.7,1+.045*n);l.attackSeconds=Math.Max(2,attackSeconds/Math.Min(2,1+.07*n));l.spawnSeconds=Math.Max(.6,spawnSeconds/(1+.05*n));
+        l.bite=(int)Math.Round(bite*Math.Min(10,1+.03*n+.006*n*n));           // this one ends every game at last
+        l.angry=Math.Min(.4,angry+.02*n);l.sick=Math.Min(.3,sick+.015*n);l.special=Math.Min(.45,special+.025*n);
+        return l;
+    }
     // The same level for the chosen difficulty. Whole numbers stay whole and never fall to nothing.
     public Level With(Grade g){
         var l=(Level)MemberwiseClone();
-        l.flies=g.Count(flies);l.speed=speed*g.speed;l.attackSeconds=Math.Max(2,attackSeconds/g.attempts);
+        l.flies=g.Count(flies);l.speed=speed*g.speed;l.special=special*g.special;l.attackSeconds=Math.Max(2,attackSeconds/g.attempts);
         l.bite=Math.Max(1,(int)Math.Round(bite*g.harm,MidpointRounding.AwayFromZero));
         return l;
     }
@@ -23,7 +34,7 @@ public class Level {
 [Serializable]
 public class Grade {
     public string id,en,ru;
-    public double flies,speed,attempts,harm,xp;             // factors of the numbers of a level and of the experience
+    public double flies,speed,attempts,harm,xp,special;             // factors of the numbers of a level and of the experience
     public int kitStart,kitRoom,streak;                     // medkits at the start and for a cleared room; hits in a row for the side goal
     public int Count(int n){return n<=0?n:Math.Max(1,(int)Math.Round(n*flies,MidpointRounding.AwayFromZero));}
 }
@@ -39,7 +50,8 @@ public class Balance {
     public Temper[] tempers;
     public int kitHeal,kitMost,sickHealth;                  // health of one medkit, the largest stock
     public double reactSeconds,behindPart,returnSeconds;    // the shortest warning; how much longer from behind; quiet time after a pause
-    public int xpNest,xpBoss,xpBonus,xpRoom;
+    public int xpNest,xpBoss,xpBonus,xpRoom,xpWave,mendHealth;
+    public double mendSeconds;                              // a medic helps so often
     public Grade Middle { get { return grades[1]; } }
     public int hitPoints,killPoints,maxMultiplier,hitsPerStep;
     public int health,levelHeal,lowHealth;

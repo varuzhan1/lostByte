@@ -15,6 +15,7 @@ MonoBehaviour:
   title: Shot Zone
   duel: 0
   diagnostics: 0
+  cloud: 0
   endpoint: 
   environment: production
   build: 1

@@ -111,7 +111,7 @@ public partial class Arena:MonoBehaviour {
         foreach(var pair in actors){pair.Value.SetActive(false);pool[pair.Key.skin].Push(pair.Value);}
         actors.Clear();
         foreach(var fly in falling)fly.Finish();
-        falling.Clear();splats=0;buzz.Silence();if(traces)traces.Clear();
+        falling.Clear();splats=0;buzz.Silence();if(traces)traces.Clear();DropSpits();
     }
     void DrawUnits(){
         removed.Clear();
@@ -130,6 +130,13 @@ public partial class Arena:MonoBehaviour {
             Transform tr=go.transform;
             tr.position=new Vector3((float)u.x,(float)u.y,(float)u.z);
             var fly=go.GetComponent<Fly>();fly.open=u.open;fly.sitting=u.stage==Stage.Rest;fly.speed=Way(u);fly.angry=u.stage==Stage.Warn||u.stage==Stage.Attack;fly.Hide((float)u.Veil);if(u.mood==Unit.Armour&&!u.shell)fly.Bare();
+            if(fly.kind!=Mission.Nest){
+                // Visual only. Leave the simulation, surface selection and the hit centre alone.
+                double dx=u.gx-u.x,dy=u.gy-u.y,dz=u.gz-u.z;
+                fly.approach=u.stage==Stage.Patrol&&u.Lands
+                    ? Mathf.Clamp01((.25f-(float)(dx*dx+dy*dy+dz*dz))/.24f):0;
+                fly.distant=(tr.position-transform.position).sqrMagnitude>100*u.size*u.size;
+            }
             if(fly.sitting){
                 // Feet on the surface, the back away from it.
                 var s=u.on;
@@ -174,10 +181,10 @@ public partial class Arena:MonoBehaviour {
         if(quest!=null)StartMission();
         else{solo=new Match(waves,tuned,config.balance,++games*7919+System.Environment.TickCount,Hard);solo.weapon=weapon;solo.walls=feed.Spatial?new List<Surface>():Surface.Plain();}
         if(feed.Spatial)feed.Recenter();
-        feltBites=0;biteAt=-9;restAt=-1;blind=false;lostAt=seenAt=-1;income=null;
+        slapped=0;spitsSeen=callsSeen=0;feltBites=0;biteAt=-9;restAt=-1;blind=false;lostAt=seenAt=-1;income=null;
         Celebrate();StartRound();learnAt=0;
     }
-    int games;
+    int games,slapped;
     void StartRound(){
         previousHp=hp=duel?100:solo.hp;ammo=Gun.magazine;System.Array.Clear(pops,0,pops.Length);shownLevel=0;alarmAt=0;previousHits=shots=hits=score=result=0;
         HapticFeedbackController.Prepare();aim=held=newBest=false;chargeAt=-1;readyAt=dryAt=0;lastSecond=-1;Center();page=Page.Game;
@@ -203,7 +210,7 @@ public partial class Arena:MonoBehaviour {
     }
     void Finish(int outcome){
         result=outcome;page=Page.Result;Sfx(result>0?Fx.Victory:result<0?Fx.Defeat:Fx.Draw);Feel(result>0?Haptic.Victory:Haptic.Event);Rest();
-        buzz.Silence();splats=0;
+        buzz.Silence();splats=0;DropSpits();
         if(!duel)feed.StopFeed();ClipStop();
         AudioListener.pause=false;
         PlayerPrefs.SetInt("matches",PlayerPrefs.GetInt("matches")+1);
@@ -224,19 +231,21 @@ public partial class Arena:MonoBehaviour {
         if(ammo<=0){if(held)return;dryAt=Time.time+.8f;readyAt=Time.time+.25f;rig.Dry();sound.player.Play(weapon,EquipmentSound.Cue.Empty);Feel(Haptic.Switch);return;}
         if(gun.mode==FireMode.Swing){Strike(gun);return;}
         if(gun.mode==FireMode.Hold&&(chargeAt<0||Time.time-chargeAt<.62f||Time.time-chargeAt>3.9f))return;
-        Unit target=Sight();
+        Unit target=Sight();bool stopped=false;
         if(duel){
             if(!net.Online||!feed.Live||!feed.Calibrated)return;
             net.Send("fire",weapon,feed.Locked?feed.Opponent:0);
         }else{
+            var way=view.ViewportPointToRay(new Vector3(.5f,.5f,0));int parried=solo.parries;solo.Point(way.origin.x,way.origin.y,way.origin.z,way.direction.x,way.direction.y,way.direction.z);
             if(!solo.Fire(target))return;
-            var way=view.ViewportPointToRay(new Vector3(.5f,.5f,0));solo.Alarm(way.origin.x,way.origin.y,way.origin.z,way.direction.x,way.direction.y,way.direction.z);
+            if(solo.parries>parried){target=null;stopped=true;}
+            solo.Alarm(way.origin.x,way.origin.y,way.origin.z,way.direction.x,way.direction.y,way.direction.z);
         }
         readyAt=Time.time+gun.cooldown/120f+(duel?Slack:0);
-        endpoint=duel&&feed.Visible?RivalPlace(true):target==null?view.ViewportPointToRay(new Vector3(.5f,.5f,0)).GetPoint(6):actors[target].transform.position;
+        endpoint=stopped?new Vector3((float)solo.parryX,(float)solo.parryY,(float)solo.parryZ):duel&&feed.Visible?RivalPlace(true):target==null?view.ViewportPointToRay(new Vector3(.5f,.5f,0)).GetPoint(6):actors[target].transform.position;
         registered=duel?feed.Locked:solo.points>0;
-        if(!duel&&target==null)Graze(view.ViewportPointToRay(new Vector3(.5f,.5f,0)),Mathf.Clamp01(gun.power/60f));
-        if(!duel&&registered)Wound(target,endpoint,solo.points,target.stage==Stage.Down);
+        if(stopped)Splat();else if(!duel&&target==null)Graze(view.ViewportPointToRay(new Vector3(.5f,.5f,0)),Mathf.Clamp01(gun.power/60f));
+        if(!duel&&registered&&target!=null)Wound(target,endpoint,solo.points,target.stage==Stage.Down);
         Pulse();
         if(gun.mode==FireMode.Burst){bursts=2;Invoke(nameof(Echo),.075f);}
     }
@@ -346,7 +355,7 @@ public partial class Arena:MonoBehaviour {
             if(mode==FireMode.Hold?held&&!fire:fire&&(!held||mode==FireMode.Auto))Trigger();
             if(!fire)chargeAt=-1;held=fire;
             if(!duel){
-                Lead();Stance();solo.Update(Time.deltaTime);bloodClock+=Time.deltaTime;Blows();DrawUnits();BiteSide();
+                Lead();Stance();solo.Update(Time.deltaTime);bloodClock+=Time.deltaTime;if(solo.parries>slapped&&Melee){Splat();sound.Play(Fx.Slap);Feel(Haptic.Slap);rig.Contact();}slapped=solo.parries;Blows();DrawUnits();DrawSpits();BiteSide();
                 buzz.Hear(solo,transform,(float)config.balance.lungeSpeed);
                 hp=solo.hp;shots=solo.shots;hits=solo.hits;ammo=solo.Ammo;score=solo.score;
                 seconds=solo.campaign?solo.tick/120f:config.balance.trainingSeconds-solo.tick/120f;
@@ -369,7 +378,7 @@ public partial class Arena:MonoBehaviour {
         rig.gameObject.SetActive(show);
         if(show)rig.Pose(page==Page.Gear||page==Page.Paint?viewing:page==Page.Reward?reward:weapon,aim&&playing&&!Melee,chargeAt>=0,Reloading&&!Melee,stand,fx,feed.Live?Vector2.zero:velocity,Mathf.Clamp01((hitAt-Time.time)*4),result);
         key.intensity=Mathf.Lerp(key.intensity,feed.Live ? .6f+feed.Light:1.1f,Time.deltaTime*3);
-        sound.Bed(playing);
+        Lit();sound.Bed(playing);
         Gift();Extras();Dawn();Curtain();
 #if UNITY_EDITOR||LK_CAPTURE||LK_PREVIEW||LK_HARNESS
         // The real picture of the camera is never covered: the hall exists only without it.

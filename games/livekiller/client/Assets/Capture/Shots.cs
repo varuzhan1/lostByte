@@ -28,6 +28,7 @@ public partial class Arena {
             if(Array.IndexOf(args,"-story")>=0){yield return Chapter();continue;}
             if(Array.IndexOf(args,"-moods")>=0){quest=story.quests[0];weapon=viewing=Emitter.Swatter;StartSolo(true);bare=true;yield return new WaitForSeconds(3);levelAt=-99;yield return Moods();bare=false;ExitGame();continue;}
             if(Array.IndexOf(args,"-new")>=0){yield return Fresh();continue;}
+            if(Array.IndexOf(args,"-boss")>=0){yield return Bosses();continue;}
             if(Array.IndexOf(args,"-touch")>=0){yield return Clay();continue;}
             if(Array.IndexOf(args,"-full")>=0){yield return Kinds();continue;}
             OwnAll();
@@ -69,6 +70,39 @@ public partial class Arena {
         for(int n=0;n<3;n++){
             Clear();for(int k=0;k<3;k++){var f=Hang(k==2?1:0,-.62f+k*.31f,.08f,.80f,.4f,0,n==2?.9f:-.5f,n==1?Stage.Warn:Stage.Patrol);f.mood=k;f.since=f.age-60;}
             yield return Hold(1);yield return Picture(new[]{"moods","moods-attack","moods-back"}[n]);
+        }
+    }
+    // Every kind in the air, landing, sitting and killed, the nest, a dark and a bright room, the attacks of the bosses, the first page.
+    IEnumerator Bosses(){
+        OwnAll();weapon=viewing=4;page=Page.Home;while(!rig.Shows(4))yield return null;yield return new WaitForSeconds(1);yield return Picture("b0-home");
+        void Clear(){ClearUnits();solo.units.Clear();}
+        quest=story.quests[2];weapon=Emitter.Swatter;StartSolo(true);bare=true;yield return new WaitForSeconds(3);levelAt=-99;
+        Unit Sit(int k,double x,double y,double z,int wall){var u=new Unit(k,solo.rules){x=x,y=y,z=z,age=300,stage=Stage.Rest,on=mission.room[wall]};solo.units.Add(u);return u;}
+        for(int k=0;k<7;k++){
+            float s=(float)new Unit(k,solo.rules).size;
+            if(k!=5){Clear();Hang(k,-s*.8f,.02f,s*2.4f,.55f,.05f,-.5f);var o=Hang(k,s*.8f,.02f,s*2.4f,-.6f,0,.1f);o.open=k==6;yield return Hold(1.2f);yield return Picture("b1-air"+k);}
+            else{Clear();var n=new Unit(k,solo.rules){x=0,y=0,z=Surface.Half,age=300,stage=Stage.Rest,on=mission.room[1],brood=9};solo.units.Add(n);yield return Hold(1);yield return Picture("b1-nest");}
+        }
+        Clear();for(int k=0;k<5;k++)Sit(k,-.6+.3*k,-.05,Surface.Half,1);yield return Hold(1.5f);yield return Picture("b2-wall");
+        Clear();tilt=55;transform.rotation=Quaternion.Euler(55,0,0);for(int k=0;k<5;k++)Sit(k,-.4+.2*k,Surface.Floor,.95,0);yield return Hold(1.5f);yield return Picture("b2-floor");tilt=0;transform.rotation=Quaternion.identity;
+        foreach(float d in new[]{0f,.5f,1f}){dim=d;Clear();for(int k=0;k<5;k++)Hang(k,-.6f+.3f*k,.05f,1.1f,.4f,0,-.5f);yield return Hold(1.6f);yield return Picture("b3-light"+(int)(d*10));}dim=-1;
+        yield return Hold(1);bare=false;ExitGame();
+        foreach(string id in new[]{"1-5","2-5","3-5"}){
+            quest=story.quests.First(q=>q.id==id);weapon=0;StartSolo(true);float began=Time.time,turn=0;int seen=0;bool air=false;
+            while(page!=Page.Result&&Time.time-began<45&&seen<3){
+                if(page==Page.Pause)page=Page.Game;
+                solo.hp=100;foreach(var u in solo.units.ToArray())if(u.kind<Mission.Nest)solo.units.Remove(u);
+                var b=mission.boss;if(b!=null){
+                    bool own=mission.act!=Mission.Plain||mission.spits.Count>0;
+                    if(!own||id!="2-5"){yaw=Mathf.Atan2((float)b.x,(float)b.z)*Mathf.Rad2Deg;tilt=-Mathf.Atan2((float)b.y,new Vector2((float)b.x,(float)b.z).magnitude)*Mathf.Rad2Deg;}
+                    turn=own?turn+Time.deltaTime:0;
+                    if(turn>.7f&&!air){air=true;yield return Picture("b4-"+id+"-"+seen++);}
+                    if(mission.spits.Count>0&&mission.spits[0].age>45&&seen<3){yield return Picture("b4-"+id+"-spit");seen=3;}
+                    if(!own)air=false;
+                }
+                yield return null;
+            }
+            Debug.Log("SHOTS boss "+id+" own attacks seen "+seen+" fps "+(1/Time.smoothDeltaTime).ToString("F0"));ExitGame();quest=null;
         }
     }
     // The arsenal with its button, nests on a wall, on the floor and close to the eye, their wounds, the fight without signs, the update.

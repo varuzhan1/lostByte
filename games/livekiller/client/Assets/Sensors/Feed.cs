@@ -31,6 +31,7 @@ public sealed partial class Feed : MonoBehaviour
     public bool Visible { get { return Simulated ? StandVisible : Live && track.Visible(Time.realtimeSinceStartup); } }
     public bool Locked { get { return Simulated ? StandLocked : Live && track.Locked(Time.realtimeSinceStartup); } }
     public float Light { get; private set; } = .5f;
+    public Color Warmth { get; private set; } = Color.white;      // the colour of the lamps in the room
     public int Opponent
     {
         get { return opponent; }

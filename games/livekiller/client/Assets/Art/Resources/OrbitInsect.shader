@@ -20,6 +20,7 @@ Shader "Orbit/Insect"
         #include "UnityCG.cginc"
         #include "Lighting.cginc"
         half4 _Tint; float _Veil; float4 _Cut;
+        half4 _Room;      // brightness and colour of the real room, set by the game every frame
         ENDCG
         Pass
         {
@@ -98,6 +99,8 @@ Shader "Orbit/Insect"
                 half3 r=reflect(-v,n);
                 half window=smoothstep(.42,.80,r.y)*smoothstep(rough*1.4,0,abs(r.x-.25)-.35);
                 lit+=fresnel*m.g*(lerp(half3(.30,.28,.26),half3(.75,.82,.90),r.y*.5+.5)+window*1.6*(1-rough));
+                lit*=_Room.rgb;
+                // The pale rim does not get dark: a dark fly is still seen in a dark room.
                 lit+=pow(1-saturate(dot(normalize(s.n),v)),4)*half3(.13,.15,.17);
                 lit=lit/(1+max(0,max(lit.r,max(lit.g,lit.b))-.75)*.8);
                 #ifdef UNITY_COLORSPACE_GAMMA

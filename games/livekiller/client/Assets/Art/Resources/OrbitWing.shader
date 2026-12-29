@@ -14,7 +14,7 @@ Shader "Orbit/Wing"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            sampler2D _MainTex; float _Veil;
+            sampler2D _MainTex; float _Veil; half4 _Room;
             struct Film
             {
                 float4 pos : SV_POSITION;
@@ -40,7 +40,7 @@ Shader "Orbit/Wing"
                     half s=f.uv.x-1,b=f.uv.y;
                     half ends=exp(-b*9)+exp(-(1-b)*9);
                     half a=(.050+.085*ends)*smoothstep(0,.22,s)*(1-smoothstep(.80,1,s))*smoothstep(0,.05,b)*smoothstep(0,.05,1-b)*(1-_Veil*.9);
-                    return half4(tex2Dlod(_MainTex,float4(.72,.5,0,3)).rgb*1.15,a);
+                    return half4(tex2Dlod(_MainTex,float4(.72,.5,0,3)).rgb*1.15*_Room.rgb,a);
                 }
                 half4 c=tex2D(_MainTex,f.uv);
                 c.a*=f.uv.x>.5?.42:1;
@@ -49,6 +49,7 @@ Shader "Orbit/Wing"
                 half3 play=.5+.5*cos(6.283*(nv*1.4+f.uv.y*1.3+half3(0,.33,.67)));
                 half glint=pow(saturate(abs(dot(n,normalize(v+half3(-.3,.9,-.2))))),24)*still;
                 c.rgb=lerp(c.rgb,c.rgb*.6+play*.5,.18*still)+glint*.35;
+                c.rgb*=_Room.rgb;
                 c.a=saturate(c.a+c.a*(1-nv)*.5+glint*.22*step(.02,c.a))*(1-_Veil*.9);
                 return c;
             }

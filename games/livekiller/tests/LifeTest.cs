@@ -14,7 +14,7 @@ class LifeTest {
  static Mission New(string id,int seed=1,Grade g=null,int gun=0){return new Mission(Q(id),Emitter.Arsenal(),n,null,seed,g,gun);}
  static Unit Put(Match m,int mood,double z=1.5,int kind=0){var u=new Unit(kind,m.rules){z=z,age=300,stage=Stage.Patrol,mood=mood,shell=mood==Unit.Armour,aimAt=9999,turnAt=9999};m.units.Add(u);return u;}
  static void Hit(Match m,Unit u){m.cooldown=0;m.recharge=0;m.rounds[m.weapon]=9;m.Fire(u);}
- public static void Run(){Kinds();Mutant();Modes();Days();Money();Saves();Notes();Tune();Console.WriteLine("life: "+checks+" checks");}
+ public static void Run(){Kinds();Mutant();Tricks();Modes();Days();Money();Saves();Notes();Tune();Console.WriteLine("life: "+checks+" checks");}
  static void Kinds(){
     Check(n.tempers.Length==8&&n.tempers.All(t=>t.warn>=n.reactSeconds)&&n.tempers[Unit.Gold].will==0,"tempers");
     var m=New("3-2");m.units.Clear();var a=Put(m,Unit.Armour);int hp=a.hp;Hit(m,a);Check(a.hp==hp&&!a.shell&&m.hits==1,"the shell takes the first hit");Hit(m,a);Check(a.hp<hp||a.stage==Stage.Down,"the second hit");
@@ -39,6 +39,29 @@ class LifeTest {
     for(int seed=1;seed<=6;seed++){var m=New("3-5",seed);int last=-9999;bool was=false;m.boss.hp=q.bossHealth/4;m.phase=2;
         for(int i=0;i<120*60&&!m.done;i++){m.hp=100;m.Update(1/120.0);bool now=m.boss.stage==Stage.Warn||m.boss.stage==Stage.Attack;if(now&&!was){if(m.tick-last<120*3.5)series++;}if(was&&!now)last=m.tick;was=now;hidden|=m.boss.Veil>.9;Check(!now||m.boss.Veil==0,"a hidden attack of the mutant");foreach(var u in m.units.ToArray())if(u!=m.boss&&u.stage!=Stage.Spawn){u.shell=false;u.hp=1;Hit(m,u);}}}
     Check(series>6&&hidden,"series and hiding "+series);
+ }
+ // Every boss has its own attack, each of them has an answer.
+ static Mission Until(string id,int act,Predicate<Mission> stop,int seed=1){
+    var m=New(id,seed);m.weapon=0;for(int i=0;i<120*90&&!((act<0||m.act==act)&&stop(m));i++){m.hp=100;foreach(var u in m.units.ToArray())if(u.kind<Mission.Nest)m.units.Remove(u);m.Update(1/120.0);}
+    Check(stop(m)&&(act<0||m.act==act)&&!m.done,"no trick "+act+" in "+id);return m;
+ }
+ static void Tricks(){
+    // The call: left alone it brings flies, a tenth of her health stops it.
+    var m=Until("1-5",Mission.Call,x=>true);Check(m.calls==1,"calls "+m.calls);int before=m.Left;while(m.act==Mission.Call)m.Update(1/120.0);Check(m.Left>before&&m.stopped==0,"nobody has come");
+    m=Until("1-5",Mission.Call,x=>x.boss.open);before=m.Left;Hit(m,m.boss);m.Update(1/60.0);Check(m.stopped==1&&m.act==Mission.Plain&&m.Left==before,"the call goes on "+m.stopped);
+    // The flank: the look of the player is forward, the attack comes from behind with a longer warning.
+    int back=0;for(int seed=1;seed<=5;seed++){m=Until("2-5",Mission.Flank,x=>true,seed);double near=9;while(m.act==Mission.Flank){m.Update(1/120.0);near=Math.Min(near,Math.Sqrt(m.boss.x*m.boss.x+m.boss.z*m.boss.z));}Check(near>.35,"through the head "+near);if(m.boss.z<0)back++;Check(m.boss.blindSide&&!m.boss.open,"no warning from behind");}
+    Check(back>=4,"in front of the player "+back);
+    // The spit: a player who stands still is hit once, a shot knocks it down, a step aside avoids it.
+    m=Until("3-5",-1,x=>x.spits.Count>0);m.hp=100;int bites=m.bites;while(m.spits.Count>0)m.Update(1/120.0);Check(m.bites==bites+1&&m.hp<100,"the spit does nothing");
+    m=Until("3-5",-1,x=>x.spits.Count>0);bites=m.bites;var s=m.spits[0];double n1=Math.Sqrt(s.x*s.x+s.y*s.y+s.z*s.z);m.cooldown=0;m.rounds[0]=9;m.Point(0,0,0,-s.x/n1,-s.y/n1,-s.z/n1);m.Fire(null);Check(m.parries==0&&m.spits.Count==1,"a shot backwards");
+    int hits=m.hits;m.cooldown=0;m.Point(0,0,0,s.x/n1,s.y/n1,s.z/n1);Check(m.Fire(null)&&m.parries==1&&m.spits.Count==0&&m.hits==hits+1&&m.combo>0,"the spit is not knocked down");
+    m=Until("3-5",-1,x=>x.spits.Count>0);bites=m.bites;s=m.spits[0];m.Stand(s.vz>0?-.4*Math.Sign(-s.vx+.001):.4,0,0,.5);for(int i=0;i<120*2&&m.spits.Contains(s);i++)m.Update(1/120.0);Check(m.bites==bites,"no way to avoid it");
+    // The swatter reaches it at arm's length.
+    m=Until("3-5",-1,x=>x.spits.Count>0);s=m.spits[0];double far;do{m.Update(1/120.0);far=Math.Sqrt(s.x*s.x+s.y*s.y+s.z*s.z);}while(far>1.1);double fx=s.x/far,fy=s.y/far,fz=s.z/far,h=Math.Sqrt(fx*fx+fz*fz);
+    m.Face(fz/h,0,-fx/h,-fx*fy/h,h,-fz*fy/h,fx,fy,fz);m.weapon=Emitter.Swatter;m.cooldown=0;Check(m.Fire(null),"no swing");for(int i=0;i<40;i++)m.Update(1/120.0);Check(m.parries==1&&!m.spits.Contains(s)&&m.combo>0,"the swatter misses the spit");
+    // A pause and the end leave nothing in the air.
+    m=Until("3-5",-1,x=>x.spits.Count>0);m.Settle();Check(m.spits.Count==0,"after a pause");
  }
  static void Modes(){
     Check(modes.quests.Length==4&&modes.quests.All(q=>q.mode==q.id&&q.after!=null&&q.ru!=""&&story.quests.Any(s=>s.id==q.after)),"modes");

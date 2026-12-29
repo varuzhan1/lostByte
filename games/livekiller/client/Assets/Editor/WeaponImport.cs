@@ -6,7 +6,7 @@ public class WeaponImport : AssetPostprocessor
 {
     bool Ours => assetPath.Contains("/Resources/Weapons/");
     bool Insect => assetPath.Contains("/Resources/Insects/");
-    public override uint GetVersion() => 6;
+    public override uint GetVersion() => 7;
     // Flies: only a skeleton, Art/Fly.cs moves it.
     void OnPreprocessModel()
     {
@@ -16,7 +16,7 @@ public class WeaponImport : AssetPostprocessor
             f.bakeAxisConversion=true;
             f.materialImportMode=ModelImporterMaterialImportMode.None;
             f.importLights=f.importCameras=f.importBlendShapes=f.importVisibility=f.importAnimation=false;
-            f.animationType=ModelImporterAnimationType.None;
+            f.animationType=ModelImporterAnimationType.Generic;
             f.importNormals=ModelImporterNormals.Import;
             f.importTangents=ModelImporterTangents.CalculateMikk;
             f.meshCompression=ModelImporterMeshCompression.Off;

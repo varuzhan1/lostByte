@@ -90,7 +90,7 @@ public sealed partial class Feed {
                 anchors=space.AddComponent<ARAnchorManager>();rays=space.AddComponent<ARRaycastManager>();
                 capture=gameObject.AddComponent<ARCameraManager>();
                 capture.requestedFacingDirection=CameraFacingDirection.World;
-                capture.requestedLightEstimation=LightEstimation.AmbientIntensity;
+                capture.requestedLightEstimation=LightEstimation.AmbientIntensity|LightEstimation.AmbientColor;
                 // No AROcclusionManager: with it a phone with LiDAR hides every fly that is farther than the real wall or curtain.
                 backdrop=gameObject.AddComponent<ARCameraBackground>();
                 sessionObject=new GameObject("Arena tracking");
@@ -117,6 +117,10 @@ public sealed partial class Feed {
         lastFrame=Time.realtimeSinceStartup;
         if(frame.lightEstimation.averageBrightness.HasValue)
             Light=Mathf.Lerp(Light,Mathf.Clamp01(frame.lightEstimation.averageBrightness.Value),.18f);
+        if(frame.lightEstimation.averageColorTemperature.HasValue){
+            var c=Mathf.CorrelatedColorTemperatureToRGB(Mathf.Clamp(frame.lightEstimation.averageColorTemperature.Value,2500,9000));
+            Warmth=Color.Lerp(Warmth,c/Mathf.Max(.01f,c.maxColorComponent),.1f);
+        }
         if(!HasIntrinsics&&capture.TryGetIntrinsics(out var lens)){Intrinsics=lens;HasIntrinsics=true;}
         Tracking=rotation!=null&&ARSession.state==ARSessionState.SessionTracking;
         if(Tracking)trackedAt=Time.realtimeSinceStartup;

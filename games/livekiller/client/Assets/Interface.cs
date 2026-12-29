@@ -177,8 +177,8 @@ public partial class Arena {
             if(Btn(new Rect(50,385,158,48),T("Profile","Профиль")))page=Page.Profile;
             if(Btn(new Rect(215,385,165,48),T("Settings","Настройки")))page=Page.Options;
             if(Btn(new Rect(640,385,272,48),T("Difficulty:  ","Сложность:  ")+Named(Hard)))Grade((grade+1)%config.balance.grades.Length);
-            Label(new Rect(480,178,430,26),NextGun(),16,white);Gauge(new Rect(480,206,430,7),NextPart(),cyan);
-            Label(new Rect(480,145,430,38),T("LOADOUT    /    ","СНАРЯЖЕНИЕ    /    ")+Called(weapon),19,cyan);break;
+            Label(new Rect(480,170,430,22),NextGun(),14,white);Gauge(new Rect(480,193,300,5),NextPart(),cyan);
+            Label(new Rect(480,136,430,34),T("LOADOUT    /    ","СНАРЯЖЕНИЕ    /    ")+Called(weapon),19,cyan);break;
         case Page.Story: StoryPage();break;
         case Page.Zone: ZonePage();break;
         case Page.Workshop: WorkshopPage();break;

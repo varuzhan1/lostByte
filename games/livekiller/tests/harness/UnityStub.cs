@@ -52,7 +52,7 @@ public struct Quaternion {
     public Vector3 eulerAngles{get{var f=this*Vector3.forward;var u=this*Vector3.up;var r=this*Vector3.right;float W(float a)=>(a%360+360)%360;
         return new Vector3(W(-MathF.Asin(Math.Clamp(f.y,-1,1))*Mathf.Rad2Deg),W(MathF.Atan2(f.x,f.z)*Mathf.Rad2Deg),W(MathF.Atan2(r.y,u.y)*Mathf.Rad2Deg));}}
 }
-public struct Color {public float r,g,b,a;public Color(float x,float y,float z,float w=1){r=x;g=y;b=z;a=w;}public static Color operator+(Color a,Color b)=>new Color(a.r+b.r,a.g+b.g,a.b+b.b,a.a+b.a);public static Color white=>new Color(1,1,1);public static Color yellow=>new Color(1,.92f,.016f);
+public struct Color {public float r,g,b,a;public Color(float x,float y,float z,float w=1){r=x;g=y;b=z;a=w;}public static Color operator*(Color a,float k)=>new Color(a.r*k,a.g*k,a.b*k,a.a*k);public static Color operator+(Color a,Color b)=>new Color(a.r+b.r,a.g+b.g,a.b+b.b,a.a+b.a);public static Color white=>new Color(1,1,1);public static Color yellow=>new Color(1,.92f,.016f);
     public static Color Lerp(Color a,Color b,float t)=>new Color(a.r+(b.r-a.r)*t,a.g+(b.g-a.g)*t,a.b+(b.b-a.b)*t,a.a+(b.a-a.a)*t);}
 public struct Color32 {public byte r,g,b,a;public Color32(byte x,byte y,byte z,byte w){r=x;g=y;b=z;a=w;}
     static byte B(float f)=>(byte)Math.Round(Math.Clamp(f,0,1)*255);public static implicit operator Color32(Color c)=>new Color32(B(c.r),B(c.g),B(c.b),B(c.a));public static implicit operator Color(Color32 c)=>new Color(c.r/255f,c.g/255f,c.b/255f,c.a/255f);}
@@ -132,7 +132,7 @@ public class Animation:Behaviour {public bool playAutomatically;public Animation
 public struct Bounds {public Vector3 center,size;public Bounds(Vector3 c,Vector3 s){center=c;size=s;}public void Encapsulate(Vector3 p){}}
 public enum TextureFormat{RGBAHalf}public enum CubemapFace{PositiveX}public class Cubemap:Texture {public Cubemap(int s,TextureFormat f,bool m){}public void SetPixels(Color[] c,CubemapFace f,int m){}public void Apply(bool a,bool b){}}
 public class ResourceRequest {public bool isDone=true;public Object asset;}
-public class Shader:Object {public static int PropertyToID(string s)=>s.GetHashCode();}
+public class Shader:Object {public static int PropertyToID(string s)=>s.GetHashCode();public static Color global;public static void SetGlobalColor(int id,Color c)=>global=c;}
 public class Texture:Object {public int width=1,height=1;}public class Texture2D:Texture {public static Texture2D whiteTexture=new Texture2D();}
 public class Material:Object {public Texture mainTexture;public Shader shader;public Material(Shader s){shader=s;}public void SetVector(string a,Vector4 b){}public void SetTexture(string a,Texture b){}public void SetFloat(string a,float b){}}
 public class TextAsset:Object {public string text;}

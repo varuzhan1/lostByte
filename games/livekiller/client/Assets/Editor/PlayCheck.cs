@@ -48,6 +48,7 @@ public static class PlayCheck {
                 // Every kind: three levels of detail, pictures, and all joints that Fly.cs moves.
                 for(int k=0;k<7;k++){
                     var one=Forge.Insect(k);
+                    if(k!=5)CheckHouseFly(one.GetComponent<Fly>());
                     int bodies=0;foreach(var r in one.GetComponentsInChildren<Renderer>(true)){
                         if(!r.sharedMaterial||!r.sharedMaterial.mainTexture||!r.sharedMaterial.shader.isSupported)throw new Exception("Fly material "+k);
                         var shape=r is SkinnedMeshRenderer skinned?skinned.sharedMesh:r.GetComponent<MeshFilter>().sharedMesh;
@@ -104,6 +105,46 @@ public static class PlayCheck {
             RenderTexture.ReleaseTemporary(target);UnityEngine.Object.Destroy(shot);
         }
     }
+    // Exercise the imported rig in Unity, including switches used when a pooled fly returns.
+    static void CheckHouseFly(Fly f){
+        var pose=typeof(Fly).GetMethod("Pose",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+        void Step(float dt)=>pose.Invoke(f,new object[]{dt});
+        f.Wake(.5f);
+        var wing=f.still.GetComponent<SkinnedMeshRenderer>();
+        if(wing.sharedMaterial.mainTexture.name!="Wing_"+(f.kind==0?"House":"0"+(f.kind==6?6:f.kind+1)))throw new Exception("House wing atlas");
+        if(!f.still.activeSelf||f.blur.activeSelf)throw new Exception("Near wing");
+        var body=Array.Find(f.body.GetComponentsInChildren<SkinnedMeshRenderer>(true),r=>r.name=="Body0");
+        if(!body)throw new Exception("House body rig");
+        Vector3[] Snapshot(SkinnedMeshRenderer renderer){
+            var baked=new Mesh();
+            try{renderer.BakeMesh(baked);return baked.vertices;}
+            finally{UnityEngine.Object.Destroy(baked);}
+        }
+        var flight=Snapshot(body);
+        var extended=Snapshot(wing);
+        f.distant=true;Step(.1f);
+        if(f.still.activeSelf||!f.blur.activeSelf)throw new Exception("Distant wing");
+        f.sitting=true;Step(.3f);
+        var rest=Snapshot(body);
+        int moved=0;
+        for(int i=0;i<rest.Length;i++)
+            if(rest[i].y<-.14f && (rest[i]-flight[i]).sqrMagnitude>.001f)moved++;
+        if(moved<20)throw new Exception("Legs did not extend at rest");
+        if(!f.still.activeSelf||f.blur.activeSelf)throw new Exception("Rest wing");
+        var mesh=new Mesh();
+        try{
+            wing.BakeMesh(mesh);
+            var folded=mesh.vertices;
+            int tips=0;for(int i=0;i<folded.Length;i++)if((folded[i]-extended[i]).sqrMagnitude>.04f)tips++;
+            if(tips<20)throw new Exception("Wing stroke missing");
+            var centre=f.body.InverseTransformPoint(wing.transform.TransformPoint(mesh.bounds.center));
+            if(centre.z>=0)throw new Exception("Folded wings should point towards tail: "+centre);
+            Debug.Log("Fly "+f.kind+": near, far, rest; folded centre "+centre+" moved "+moved+" / "+tips);
+        }finally{UnityEngine.Object.Destroy(mesh);}
+        f.Wake(.1f);
+        if(f.sitting||f.distant||!f.still.activeSelf)throw new Exception("House fly reuse");
+    }
+
     static void Exit(int code){
         SessionState.EraseString(Key);
         EditorApplication.Exit(code);

@@ -257,7 +257,7 @@ static class Harness {
         int shots=m.shots;Set("readyAt",0f);m.cooldown=0;Call("Trigger");Call("Trigger");Call("Trigger");Check(m.shots==shots+1,"one swing at a time");
         // The arsenal: everything can be looked at, closed things cannot be taken.
         Stub.Call(arena,"Pause");Click("Выйти");Click("Арсенал");Run(.2f);Click("Bulwark");Run(.1f);Check(Seen("Заблокировано")&&Seen("Опыт ")&&Get<int>("weapon")==10&&Get<int>("viewing")==8,"a closed weapon in the arsenal");Click("Мухобойка");Click("НАЗАД");
-        Touched();
+        Touched();Tricks();
         // Old and broken saves, and an old choice in the settings.
         string file=Path.Combine(Application.persistentDataPath,"progress.json");
         PlayerPrefs.SetInt("gun",5);File.Delete(file);File.Delete(file+".bak");Boot2();Check(Get<int>("weapon")==10,"an old choice opened a weapon");
@@ -386,6 +386,19 @@ static class Harness {
         Console.WriteLine("gate: start, fight, long loss, background, blink");
     }
     // The wishes of the owner after the first fights at home: a button of choice, a clean picture, nests that answer, an update that cannot be skipped.
+    // The own attacks of the bosses on the screen.
+    static void Tricks(){
+        Set("quest",Get<Story>("story").quests[14]);Start(true);var m=(Mission)Get<Match>("solo");m.Choose(0);Set("weapon",0);while(m.boss==null)Run(.2f);Run(1);
+        arena.transform.rotation=Quaternion.identity;m.units.RemoveAll(u=>u.kind<Mission.Nest);int spat=m.spat;
+        m.spits.Clear();m.spits.Add(new Mission.Spit{z=1.6,vz=-1.7});m.spat++;Stub.Frame(1/60f);var seen=Get<List<GameObject>>("spitViews");
+        Check(seen.Count(o=>o.activeSelf)==m.spits.Count&&m.spits.Count>0,"the spit is not seen");Check(Seen("Сбей плевок"),"no word about the spit");
+        int had=m.parries;Set("readyAt",0f);m.cooldown=0;m.rounds[0]=9;Set("ammo",9);Call("Trigger");Check(m.parries==had+1,"the shot misses the spit");Check(Math.Abs(Get<Vector3>("endpoint").z-m.parryZ)<.01,"the shot ends behind the spit");
+        m.spits.Clear();Stub.Frame(1/60f);Check(seen.All(o=>!o.activeSelf),"the spit stays in the air");
+        foreach(int act in new[]{Mission.Call,Mission.Flank,Mission.Spew}){m.act=act;m.boss.stage=Stage.Warn;Check(Call2<string>("Trick",m)!=null,"no word about "+act);}
+        m.act=Mission.Plain;m.boss.stage=Stage.Patrol;m.units.RemoveAll(u=>u.kind<Mission.Nest);Stub.Frame(1/600f);Check(Seen("Осталось здесь")==(m.Left>0),"an empty count beside the boss "+m.Left);
+        m.spits.Add(new Mission.Spit{z=1.6,vz=-1.7});Stub.Frame(1/60f);Stub.Call(arena,"Pause");Click("Выйти");Check(seen.All(o=>!o.activeSelf),"the spit stays after the fight");if(Page!="Home")Click("НАЗАД");
+    }
+    static T Call2<T>(string name,params object[] a)=>(T)typeof(Arena).GetMethod(name,F).Invoke(arena,a);
     static void Touched(){
         if(!Get<Progress>("progress").guns.Contains("LK-W01"))Get<Progress>("progress").guns.Add("LK-W01");
         Click("Арсенал");int had=Get<int>("weapon");Click("Vesper");Run(.1f);Check(Get<int>("weapon")==had&&Get<int>("viewing")==0&&Seen("Выбрать"),"looking is not choosing");Click("Выбрать");Run(.1f);Check(Get<int>("weapon")==0&&Seen("Выбрано"),"the button of choice");
@@ -415,6 +428,9 @@ static class Harness {
     static void Rooms(){
         Boot(real:true);var f=Get<Feed>("feed");f.stand=Walls();Run(1.4f);Click("Площадка");Click("Понятно");Click("Протокол");Click("Глава 1");Click("1-3.");Click("Начать");Run(1.2f);Around();Click("Готов");
         var m=(Mission)Get<Match>("solo");var head=arena.transform;Check(m.zones.all.Count==1&&m.zones.active!=null&&m.Rooms==2,"the first room");Run(3);
+        // The flies follow the light of the room, never into the dark.
+        void Lamp(float v){typeof(Feed).GetProperty("Light").SetValue(f,v);Run(2);}
+        Lamp(.5f);Check(Math.Abs(Shader.global.r-1)<.03,"light of a usual room "+Shader.global.r);Lamp(0);Check(Shader.global.r>.42&&Shader.global.r<.55,"a dark room "+Shader.global.r);Lamp(1);Check(Shader.global.r>1.05&&Shader.global.r<1.2,"a bright room "+Shader.global.r);Lamp(.5f);
         // Shots past the flies: a trace on the found wall, none in the air, never more than the pool.
         m.units.Clear();head.rotation=Quaternion.identity;m.Choose(m.weapon);int Count()=>Get<Marks>("traces")==null?0:Get<Marks>("traces").Count;
         void Miss(){Set("readyAt",0f);m.cooldown=0;m.rounds[m.weapon]=9;Set("ammo",9);m.units.Clear();Call("DrawUnits");Call("Trigger");}

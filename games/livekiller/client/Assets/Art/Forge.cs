@@ -33,7 +33,7 @@ public static class Forge
             m.SetTexture("_BumpMap",Resources.Load<Texture2D>(path+"_Normal"));
             m.SetTexture("_Mask",Resources.Load<Texture2D>(path+"_Mask"));
             var f=films[kind]=new Material(Resources.Load<Shader>("OrbitWing"));
-            f.SetTexture("_MainTex",Resources.Load<Texture2D>("Insects/Wing"+(kind==2||kind==4?"_Horsefly":kind==6?"_Queen":"")));
+            if(kind!=5) f.SetTexture("_MainTex",Resources.Load<Texture2D>("Insects/Wing_"+(kind==0?"House":Models[kind].Substring(4))));
         }
         var model=Object.Instantiate(source,root.transform,false);
         fly.Rig(model.transform);
@@ -92,6 +92,7 @@ public static class Forge
         o.AddComponent<MeshFilter>().sharedMesh=clay; var view=o.AddComponent<MeshRenderer>(); view.sharedMaterial=GetMaterial(ref veil,"OrbitVeil");
         view.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off; view.receiveShadows=false; return o;
     }
+    public static GameObject Spit() => Part("Spit",0,null);
     public static GameObject Kit() => Part("Medkit",Boxed,null);
     public static GameObject Cake() { var o=Part("Cake",Boxed+1,null); Part("Stand",Boxed+2,o.transform); return o; }
     // A cake of two layers with cream and berries, 13 cm high; a round table under it, one metre high here and as high as needed in the game.
@@ -163,7 +164,12 @@ public static class Forge
             for(int j=0;j<B;j++) for(int i=0;i<A;i++) { int k=first+j*(A+1)+i; t.AddRange(new[]{ k,k+1,k+A+1, k+1,k+A+2,k+A+1 }); }
         }
         var steel=new Color32(120,130,142,230); var edge=new Color32(48,54,62,200);
-        if(mood==3)      // golden: a crown
+        if(mood==0)      // a spit: a drop with a tail of smaller ones, its front is at z>0
+        {
+            var low=new Color32(60,96,10,200); var high=new Color32(196,240,70,235);
+            Ball(new Vector3(0,0,.12f),.5f,low,high); Ball(new Vector3(.10f,.08f,-.42f),.27f,low,high); Ball(new Vector3(-.09f,-.05f,-.74f),.16f,low,high);
+        }
+        else if(mood==3) // golden: a crown
             for(int i=0;i<8;i++) { float a=2*PI*i/8; var at=new Vector3(Cos(a)*.10f,.14f,.18f+Sin(a)*.10f); Spine(at,at+new Vector3(Cos(a)*.05f,.17f,Sin(a)*.05f),.030f,new Color32(150,92,10,220),new Color32(255,214,90,240)); }
         else if(mood==4) // armoured: three overlapping plates
         { Shield(new Vector3(0,.05f,.17f),new Vector3(.21f,.20f,.17f),edge,steel); Shield(new Vector3(0,.04f,-.08f),new Vector3(.23f,.22f,.20f),edge,steel); Shield(new Vector3(0,.02f,-.34f),new Vector3(.19f,.18f,.20f),edge,steel); }

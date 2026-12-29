@@ -159,12 +159,13 @@ public partial class Arena {
         var m=mission;
         if(m.boss!=null){
             Gauge(new Rect(330,79,300,8),(float)Mathf.Max(0,m.boss.hp)/m.boss.full,m.boss.open?cyan:orange);
-            Shade(new Rect(330,90,300,18),m.boss.open?T("The shell is open: strike!","Панцирь раскрыт: бей!"):Task(m),13,m.boss.open?cyan:white);
+            string trick=Trick(m);Shade(new Rect(330,90,300,18),trick??(m.boss.open?T("The shell is open: strike!","Панцирь раскрыт: бей!"):Task(m)),13,m.act==Mission.Flank||m.spits.Count>0?orange:m.boss.open?cyan:white);
         }else{
             if(!m.Endless)Gauge(new Rect(400,79,160,6),(float)m.Progress/m.Total,cyan);
             Shade(new Rect(340,86,280,18),m.Endless?Minutes(m.tick/Match.Rate):Task(m),m.Endless?16:13,white);
         }
-        Shade(new Rect(330,m.boss!=null?108:104,300,18),Say(T("Left here: ","Осталось здесь: "),m.Left)+(m.Rooms>1?Say(T("     Room ","     Комната "),m.stage,Of(m.Rooms)):""),12,m.Left<=1?cyan:white);
+        // Beside a living boss the swarm is only its help: without it there is nothing to count.
+        if(m.boss==null||m.boss.hp<=0||m.Left>0)Shade(new Rect(330,m.boss!=null?108:104,300,18),Say(T("Left here: ","Осталось здесь: "),m.Left)+(m.Rooms>1?Say(T("     Room ","     Комната "),m.stage,Of(m.Rooms)):""),12,m.Left<=1?cyan:white);
         CakeHud();
         if(m.Away){
             var z=m.zones.active;Pic(new Rect(230,140,500,70),bar,new Color(ink.r,ink.g,ink.b,.55f));

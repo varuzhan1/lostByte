@@ -77,6 +77,7 @@ public class Quest {
     public int rooms;                      // rooms or stages that follow each other; 0 is one
     public int fronts;                     // sides from which one wave comes: 0 all, 1 one, 2 two opposite ones
     public bool mutant;                    // the boss attacks in series and hides in its last phase
+    public string trick;                   // the own attack of the boss: call, flank or spit
     public string mode;                    // a game outside the campaign (Resources/Modes.json): it has a record instead of stars
     public bool Extra { get { return !string.IsNullOrEmpty(mode); } }
     public string after;                   // the mission that opens the mode
@@ -380,6 +381,7 @@ public class Mission : Match {
             if(done)return;
         }
         if(born.Count>0){units.AddRange(born);born.Clear();}
+        if(spits.Count>0){Drip(l);if(done)return;}
         Spend();if(done||resting)return;
         // A nest without flies dries up: with the swatter it is also a way to win.
         if(dry.Count>0){foreach(Unit u in dry){u.stage=Stage.Down;units.Remove(u);Nested();if(done||resting)break;}dry.Clear();}
@@ -415,7 +417,79 @@ public class Mission : Match {
 
     public override void Forget(){
         var nests=units.FindAll(u=>u.kind==Nest);foreach(Unit n in nests)units.Remove(n);base.Forget();units.AddRange(nests);
-        bare=true;Refit(new List<Surface>());
+        spits.Clear();bare=true;Refit(new List<Surface>());
+    }
+
+    // Every second attack of a boss is its own one.
+    // call: she hangs still and open and calls the swarm; enough damage stops her. flank: she flies around the player and attacks from behind.
+    // spit: slow drops that can be shot, struck or avoided by leaning aside.
+    public const int Plain=0,Call=1,Flank=2,Spew=3;
+    public int act,calls,stopped,spat;     // the attack now; calls begun and broken off; drops thrown
+    int attacks,actHp,spew;
+    double behind;
+    public class Spit { public double x,y,z,vx,vy,vz; public int age; }
+    public readonly List<Spit> spits=new List<Spit>();
+    const double SpitSpeed=1.7,SpitSize=.15,SpitReach=.23;
+    void Begin(Unit u){
+        u.stage=Stage.Warn;u.since=u.age;act=Plain;u.blindSide=false;
+        if(again>0||string.IsNullOrEmpty(quest.trick)||++attacks%2!=0)return;
+        act=quest.trick=="call"?Call:quest.trick=="flank"?Flank:Spew;actHp=u.hp;
+        if(act==Call)calls++;
+        if(act==Spew)spew=1+(phase>0?1:0);
+        if(act==Flank)behind=Math.Atan2(look[6],look[8])+Math.PI;
+    }
+    // Returns false when the ordinary attack goes on from here.
+    bool Trick(Unit u,Level l,double d){
+        double t=(u.age-u.since)/120.0;
+        if(act==Call){
+            u.open=true;double k=(1.9-d)*.8/Math.Max(.01,d);u.wx=(u.x-px)*k;u.wy=(py+.25-u.y)*.8;u.wz=(u.z-pz)*k;
+            if(actHp-u.hp>=Math.Max(1,u.full/10)){stopped++;Retreat(u);}
+            else if(t>=2.8){reserve+=Math.Max(1,Math.Min(2,l.active-Flies));spawnAt=Math.Min(spawnAt,tick+Ticks(.3));Retreat(u);}
+            return true;
+        }
+        if(act==Flank){
+            // Along a circle, never through the head of the player.
+            u.open=false;double a=Math.Atan2(u.x-px,u.z-pz),left=Math.Atan2(Math.Sin(behind-a),Math.Cos(behind-a));
+            if(Math.Abs(left)<.35||t>2.4){act=Plain;u.since=u.age;u.blindSide=true;return true;}
+            double go=a+Math.Sign(left)*Math.Min(.7,Math.Abs(left));Goal(u,go,1.8,.2);
+            double x=u.gx-u.x,y=u.gy-u.y,z=u.gz-u.z,n=Math.Max(.001,Math.Sqrt(x*x+y*y+z*z));
+            u.wx=x/n*2.8;u.wy=y/n*2.8;u.wz=z/n*2.8;return true;
+        }
+        if(act==Spew){
+            u.open=true;double k=(2.1-d)*.8/Math.Max(.01,d);u.wx=(u.x-px)*k;u.wy=(py+.15-u.y)*.8;u.wz=(u.z-pz)*k;
+            if(t<1.1)return true;
+            // Never at once at arm's length and never through a wall: then it bites as usual.
+            if(d<1.2&&t<2.5)return true;
+            if(d<1.2||Blocked(u)){act=Plain;u.since=u.age;return true;}
+            spits.Add(new Spit{x=u.x,y=u.y,z=u.z,vx=(px-u.x)/d*SpitSpeed,vy=(py-.03-u.y)/d*SpitSpeed,vz=(pz-u.z)/d*SpitSpeed});spat++;
+            if(--spew>0)u.since=u.age-Ticks(.45);else Retreat(u);
+            return true;
+        }
+        return false;
+    }
+    void Drip(Level l){
+        for(int i=spits.Count-1;i>=0;i--){
+            var s=spits[i];s.age++;s.x+=s.vx*Step120;s.y+=s.vy*Step120;s.z+=s.vz*Step120;
+            double x=s.x-px,y=s.y-py,z=s.z-pz;
+            if(x*x+y*y+z*z<SpitReach*SpitReach){spits.RemoveAt(i);if(boss!=null)Bite(l,boss);if(done)return;}
+            else if(s.age>Ticks(3)){spits.RemoveAt(i);missed++;}
+        }
+    }
+    protected override bool Parry(bool hand){
+        int best=-1;double near=1e9;
+        for(int i=0;i<spits.Count;i++){
+            var s=spits[i];double t,miss;
+            if(hand){
+                double x=s.x-px,y=s.y-py,z=s.z-pz;t=x*look[6]+y*look[7]+z*look[8];
+                if(t>1.35)continue;miss=Math.Sqrt(Math.Max(0,x*x+y*y+z*z-t*t))-Paddle*lens;
+            }else{
+                double x=s.x-point[0],y=s.y-point[1],z=s.z-point[2];t=x*point[3]+y*point[4]+z*point[5];
+                miss=Math.Sqrt(Math.Max(0,x*x+y*y+z*z-t*t));
+            }
+            if(t<=0||miss>SpitSize||t>=near)continue;near=t;best=i;
+        }
+        if(best<0)return false;
+        parryX=spits[best].x;parryY=spits[best].y;parryZ=spits[best].z;spits.RemoveAt(best);return true;
     }
 
     // The Queen: a slow arc before the player, then full circles around, then sharp jumps. She opens her soft side only while she attacks.
@@ -431,10 +505,11 @@ public class Mission : Match {
             else if(u.age>=u.turnAt){Goal(u,Next(-Math.PI,Math.PI),Next(l.near,l.far),Next(-.2,.5));u.turnAt=u.age+Ticks(Next(.8,1.4));}
             double x=u.gx-u.x,y=u.gy-u.y,z=u.gz-u.z,n=Math.Max(.001,Math.Sqrt(x*x+y*y+z*z)),v=pace*Math.Min(1,n/.35);
             u.wx=x/n*v;u.wy=y/n*v;u.wz=z/n*v;
-            if(tick>=bossAt){u.stage=Stage.Warn;u.since=u.age;}
+            if(tick>=bossAt)Begin(u);
+        }else if(u.stage==Stage.Warn&&Trick(u,l,d)){push=Math.Max(push,act==Flank?20:9);
         }else if(u.stage==Stage.Warn){
             u.open=true;double k=(1.7-d)*.8/Math.Max(.01,d);u.wx=(u.x-px)*k;u.wy=(u.y-py)*k*.6;u.wz=(u.z-pz)*k;
-            if(u.age-u.since>=Ticks(rules.warnSeconds*1.6)&&(d<2.2||u.age-u.since>Ticks(3))){u.stage=Stage.Attack;u.locked=false;}
+            if(u.age-u.since>=Ticks(rules.warnSeconds*1.6*(u.blindSide?rules.behindPart:1))&&(d<2.2||u.age-u.since>Ticks(3))){u.stage=Stage.Attack;u.locked=false;}
         }else if(u.stage==Stage.Attack){
             push=16;double v=rules.lungeSpeed*.85;
             if(!u.locked){u.wx=(px-u.x)/d*v;u.wy=(py-.05-u.y)/d*v;u.wz=(pz-u.z)/d*v;if(d<v*.45)u.locked=true;}
@@ -446,7 +521,7 @@ public class Mission : Match {
     }
     int again;      // attacks of a series that have already been made
     void Goal(Unit u,double angle,double far,double high){u.gx=px+Math.Sin(angle)*far;u.gz=pz+Math.Cos(angle)*far;u.gy=py+high;Inside(u);}
-    void Retreat(Unit u){u.stage=Stage.Patrol;u.open=false;u.turnAt=0;ring=Math.Atan2(u.x-px,u.z-pz);bossAt=tick+Ticks(quest.bossSeconds*(1-.18*phase)*Next(.85,1.15));if(quest.mutant&&u.hp>0&&again<phase){again++;bossAt=tick+Ticks(1.4);}else again=0;}
+    void Retreat(Unit u){u.stage=Stage.Patrol;u.open=u.blindSide=false;act=Plain;u.turnAt=0;ring=Math.Atan2(u.x-px,u.z-pz);bossAt=tick+Ticks(quest.bossSeconds*(1-.18*phase)*Next(.85,1.15));if(quest.mutant&&u.hp>0&&again<phase){again++;bossAt=tick+Ticks(1.4);}else again=0;}
     protected override int Damage(Emitter gun,Unit u){
         if(u.kind!=Queen)return gun.power;
         int harm=u.open?gun.power:Math.Max(1,(int)Math.Round(gun.power*quest.shell));
@@ -458,7 +533,7 @@ public class Mission : Match {
         return harm;
     }
     protected override void Killed(Unit u){
-        if(u.kind==Queen){phase=3;reserve=0;Check();return;}
+        if(u.kind==Queen){phase=3;reserve=0;spits.Clear();Check();return;}
         if(u.kind==Nest){Nested();return;}
         cleared++;Check();
     }
@@ -467,6 +542,6 @@ public class Mission : Match {
         if(found<NestsHere){if(quest.goal=="source")AddNest(Side());}
         else{reserve=0;Check();}
     }
-    public override void Settle(){base.Settle();if(boss!=null&&boss.hp>0&&(boss.stage==Stage.Warn||boss.stage==Stage.Attack))Retreat(boss);}
+    public override void Settle(){base.Settle();spits.Clear();if(boss!=null&&boss.hp>0&&(boss.stage==Stage.Warn||boss.stage==Stage.Attack))Retreat(boss);}
 }
 }

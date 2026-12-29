@@ -100,7 +100,7 @@ public class Match {
     protected int spawnAt,attackAt,safeUntil,nextLevelAt=-1,turn;
     // The player in the frame of the room: metres, y up. The flies live in the same frame and do not know where the camera looks.
     public double px,py,pz,pvx,pvy,pvz;
-    readonly double[] look={1,0,0,0,1,0,0,0,1};      // right, up, forward: only for the swing of the hand
+    protected readonly double[] look={1,0,0,0,1,0,0,0,1};      // right, up, forward: only for the swing of the hand
     public double lens=1;                            // how much narrower the camera of the phone is than the one the hand is drawn for
     bool placed;
     // Real or virtual walls: nobody flies through them.
@@ -457,6 +457,7 @@ public class Match {
     public readonly List<Blow> blows=new List<Blow>();      // read and cleared by the game
     readonly HashSet<Unit> struck=new HashSet<Unit>();
     public int swing=-1;
+    bool swatted;      // this swing has knocked down a spit
     public const double SwingBack=.11,SwingHit=.13,SwingEnd=.52,Paddle=.10;      // seconds; the radius of the net in metres
     // The middle of the net in the frame of the camera. part: 0 at the end of the backswing, 1 at the end of the blow.
     // The model in the hand (Art/Rig.cs) follows the same line, so what is seen is what hits.
@@ -479,12 +480,13 @@ public class Match {
                 double t=Math.Max(0,Math.Min(1,(ex*dx+ey*dy+ez*dz)/(dx*dx+dy*dy+dz*dz)));
                 ex-=dx*t;ey-=dy*t;ez-=dz*t;double r=Paddle*lens+u.size*.6;
                 if(ex*ex+ey*ey+ez*ez>r*r)continue;
-                if(struck.Count==0)hits++;
+                if(struck.Count==0&&!swatted)hits++;
                 struck.Add(u);points=0;Land(u);
                 blows.Add(new Blow{unit=u,points=points,dead=u.stage==Stage.Down});
             }
         }
-        if(from<SwingHit&&to>=SwingHit&&struck.Count==0){combo=0;Missed();}
+        if(to>0&&from<SwingHit&&Parry(true)){if(struck.Count==0&&!swatted)hits++;swatted=true;Parried();}
+        if(from<SwingHit&&to>=SwingHit&&struck.Count==0&&!swatted){combo=0;Missed();}
         if(to>=SwingHit+(SwingEnd-SwingBack-SwingHit)*guns[weapon].recover)swing=-1;
     }
     protected virtual int Damage(Emitter gun,Unit target){return gun.power;}
@@ -515,18 +517,25 @@ public class Match {
     public bool Fire(Unit target){
         if(Swings){
             if(swing>=0||!Begin())return false;
-            charge=-1;points=0;cooldown=guns[weapon].cooldown;shots++;swing=0;struck.Clear();return true;
+            charge=-1;points=0;cooldown=guns[weapon].cooldown;shots++;swing=0;swatted=false;struck.Clear();return true;
         }
         if(guns[weapon].mode==FireMode.Hold&&(charge<0||tick-charge<72||tick-charge>480)) {charge=-1;return false;}
         if(!Begin())return false;
         charge=-1;points=0;
         Emitter gun=guns[weapon];
         onlyHand=false;rounds[weapon]=Math.Max(0,rounds[weapon]-gun.Rounds); cooldown=gun.cooldown;shots++;
+        if(Parry(false)){hits++;Parried();return true;}
         if(target==null||!units.Contains(target)||target.stage==Stage.Spawn){
             combo=0;Missed();return true;
         }
         hits++;Land(target);return true;
     }
+    // A thing in the air that is no fly and can be knocked down. point: the line of the last shot, set before Fire.
+    protected readonly double[] point=new double[6];
+    public void Point(double ox,double oy,double oz,double dx,double dy,double dz){point[0]=ox;point[1]=oy;point[2]=oz;point[3]=dx;point[4]=dy;point[5]=dz;}
+    public int parries;public double parryX,parryY,parryZ;
+    protected virtual bool Parry(bool hand){return false;}
+    void Parried(){parries++;combo++;best=Math.Max(combo,best);points=rules.hitPoints*Multiplier;score+=points;}
     void Land(Unit target){
         combo++;best=Math.Max(combo,best);
         if(BonusOpen&&combo>=Streak){bonusTaken=true;bonuses++;Gain(1);}

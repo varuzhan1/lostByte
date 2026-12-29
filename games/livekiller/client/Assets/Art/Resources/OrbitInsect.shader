@@ -10,6 +10,7 @@ Shader "Orbit/Insect"
         _Edge ("Outline", Float) = 1
         _Tint ("Colour of a rare kind, A how much", Color) = (1,1,1,0)
         _Veil ("Hidden part", Range(0,1)) = 0
+        _Cut ("Surface that hides what is behind it", Vector) = (0,0,0,1)
     }
     SubShader
     {
@@ -18,7 +19,7 @@ Shader "Orbit/Insect"
         #pragma target 3.0
         #include "UnityCG.cginc"
         #include "Lighting.cginc"
-        half4 _Tint; float _Veil;
+        half4 _Tint; float _Veil; float4 _Cut;
         ENDCG
         Pass
         {
@@ -27,15 +28,16 @@ Shader "Orbit/Insect"
             #pragma vertex vert
             #pragma fragment frag
             float _Edge;
-            float4 vert(appdata_base v):SV_POSITION
+            struct Rim { float4 clip : SV_POSITION; float side : TEXCOORD0; };
+            Rim vert(appdata_base v)
             {
                 float4 clip=UnityObjectToClipPos(v.vertex);
                 float2 d=TransformViewToProjection(mul((float3x3)UNITY_MATRIX_IT_MV,v.normal).xy);
                 d/=max(length(d),1e-4);
                 clip.xy+=d*float2(_ScreenParams.y/_ScreenParams.x,1)*_Edge*clip.w/460;
-                return clip;
+                Rim o; o.clip=clip; o.side=dot(_Cut,float4(mul(unity_ObjectToWorld,v.vertex).xyz,1)); return o;
             }
-            half4 frag(float4 at:SV_POSITION):SV_Target { clip(frac(52.9829*frac(dot(at.xy,float2(.06711056,.00583715))))-_Veil*.97); return half4(.02,.02,.022,1); }
+            half4 frag(Rim s):SV_Target { clip(s.side); clip(frac(52.9829*frac(dot(s.clip.xy,float2(.06711056,.00583715))))-_Veil*.97); return half4(.02,.02,.022,1); }
             ENDCG
         }
         Pass
@@ -68,6 +70,7 @@ Shader "Orbit/Insect"
             half4 frag(Skin s):SV_Target
             {
                 clip(frac(52.9829*frac(dot(s.clip.xy,float2(.06711056,.00583715))))-_Veil*.88);
+                clip(dot(_Cut,float4(s.at,1)));
                 half4 m=tex2D(_Mask,s.uv);
                 half3 relief=UnpackNormal(tex2D(_BumpMap,s.uv));
                 half3 n=normalize(s.t*relief.x+s.b*relief.y+s.n*relief.z);

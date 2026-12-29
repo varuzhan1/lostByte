@@ -10,6 +10,7 @@ public class Surface {
     public double ax,ay,az;      // half of the first side
     public double bx,by,bz;      // half of the second side
     public double nx,ny,nz;      // across it, length 1
+    public double[] edge;        // the outline that the phone has really seen: pairs of metres along the two sides; null is the whole piece
     double la,lb;
     public bool guess;           // not found by the phone: the floor goes on beyond what has been seen, or the plain room of the tests
     public Surface(Place kind,double[] middle,double[] a,double[] b){
@@ -22,6 +23,18 @@ public class Surface {
     public bool Covers(double px,double py,double pz,double more){
         double u=((px-x)*ax+(py-y)*ay+(pz-z)*az)/la,v=((px-x)*bx+(py-y)*by+(pz-z)*bz)/lb;
         return Math.Abs(u)<=la+more&&Math.Abs(v)<=lb+more;
+    }
+    // Inside the seen outline. Where the phone has only guessed a corner there may be a door or air.
+    public bool Holds(double px,double py,double pz,double margin=0){
+        if(margin>0){
+            for(int i=0;i<4;i++){double a=(i==0?margin:i==1?-margin:0)/la,b=(i==2?margin:i==3?-margin:0)/lb;if(!Holds(px+ax*a+bx*b,py+ay*a+by*b,pz+az*a+bz*b))return false;}
+            return true;
+        }
+        if(edge==null||edge.Length<6)return Covers(px,py,pz,0);
+        double u=((px-x)*ax+(py-y)*ay+(pz-z)*az)/la,v=((px-x)*bx+(py-y)*by+(pz-z)*bz)/lb;bool inside=false;
+        for(int i=0,j=edge.Length-2;i<edge.Length;j=i,i+=2)
+            if((edge[i+1]>v)!=(edge[j+1]>v)&&u<(edge[j]-edge[i])*(v-edge[i+1])/(edge[j+1]-edge[i+1])+edge[i])inside=!inside;
+        return inside;
     }
     // Metres along a ray of length 1 to this piece, or -1.
     public double Hit(double ox,double oy,double oz,double dx,double dy,double dz){
@@ -208,7 +221,7 @@ public class Mission : Match {
             if(s.guess||Math.Abs(s.ny)<.8||s.place==Place.Ceiling)continue;
             for(int i=0;i<24;i++){
                 double a=Next(-.8,.8),b=Next(-.8,.8),x=s.x+s.ax*a+s.bx*b,y=s.y+s.ay*a+s.by*b,z=s.z+s.az*a+s.bz*b,dx=x-px,dy=y-py,dz=z-pz,flat=Math.Sqrt(dx*dx+dz*dz);
-                if(flat<.6||flat>2.4||dy>.2||Covered(x,y,z,s))continue;
+                if(flat<.6||flat>2.4||dy>.2||!s.Holds(x,y,z)||Covered(x,y,z,s))continue;
                 double miss=Math.Abs(flat-1.3)+(s.place==Place.Table?0:.5);if(miss>=best)continue;
                 best=miss;g.placed=true;g.x=x;g.y=y;g.z=z;
             }
@@ -241,23 +254,43 @@ public class Mission : Match {
 
     double Side(){return (random.Next(2)==0?-1:1)*Next(.25,.95)*Around(Now);}
     // angle: the wanted direction from the player, radians from the first view to the right.
-    void AddNest(double angle){
+    bool AddNest(double angle,bool found=false){
         Surface s=null;double best=1e9,u0=0,v0=0;
         for(int i=0;i<90;i++){
             var c=room[random.Next(room.Count)];double a=Next(-.85,.85),b=Next(-.75,.75);
             double x=c.x+c.ax*a+c.bx*b-px,z=c.z+c.az*a+c.bz*b-pz,y=c.y+c.ay*a+c.by*b-py,flat=Math.Sqrt(x*x+z*z);
-            if(flat<.9)continue;
+            if(flat<.9||found&&c.guess||!c.Holds(px+x,py+y,pz+z,.14))continue;
             double turn=Math.Atan2(x,z)-angle;turn=Math.Abs(Math.Atan2(Math.Sin(turn),Math.Cos(turn)));
             double miss=turn+Math.Max(0,Math.Abs(y/flat)-.55)*3+Math.Max(0,flat-3.6)*.5;
+            if(real&&c.guess)miss+=8;                   // a surface that has been seen is better than a guess
             if(Covered(px+x,py+y,pz+z,c))miss+=6;      // not behind a wall and not under a table
             foreach(Unit o in units)if(o.kind==Nest){double dx=o.x-x-px,dy=o.y-y-py,dz=o.z-z-pz;if(dx*dx+dy*dy+dz*dz<1)miss+=3;}
             if(miss<best){best=miss;s=c;u0=a;v0=b;}
         }
-        if(s==null)s=room[0];
+        if(s==null){if(found)return false;s=room[0];}
         var n=new Unit(Nest,rules){stage=Stage.Rest,place=room.IndexOf(s),on=s};
         n.hp=n.full=quest.nestHealth;n.brood=Math.Max(1,plan.brood);n.until=Ticks(quest.nestSeconds*Next(.4,1));
         n.x=s.x+s.ax*u0+s.bx*v0;n.y=s.y+s.ay*u0+s.by*v0;n.z=s.z+s.az*u0+s.bz*v0;
-        units.Add(n);
+        units.Add(n);return true;
+    }
+    // The map of the room gets better during the game: a nest follows its surface. When the surface is gone, it moves to another one.
+    void Fasten(){
+        if(!real)return;
+        foreach(Unit n in units.FindAll(u=>u.kind==Nest)){
+            Surface own=null;double best=.3;
+            foreach(Surface s in room){
+                if(s.guess||n.on!=null&&Math.Abs(s.nx*n.on.nx+s.ny*n.on.ny+s.nz*n.on.nz)<.9)continue;
+                double d=s.Side(n.x,n.y,n.z);if(Math.Abs(d)<best&&s.Holds(n.x-s.nx*d,n.y-s.ny*d,n.z-s.nz*d)){best=Math.Abs(d);own=s;}
+            }
+            if(own!=null){double d=own.Side(n.x,n.y,n.z);n.x-=own.nx*d;n.y-=own.ny*d;n.z-=own.nz*d;n.on=own;n.loose=0;continue;}
+            if(++n.loose<2||!AddNest(Math.Atan2(n.x-px,n.z-pz),true))continue;
+            Replace(n);
+        }
+    }
+    // The nest that has just been added takes over everything from the old one.
+    void Replace(Unit old){
+        Unit n=units[units.Count-1];n.hp=old.hp;n.brood=old.brood;n.age=old.age;n.until=old.until;units.Remove(old);
+        foreach(Unit u in units)if(u.home==old)u.home=n;foreach(Unit u in born)if(u.home==old)u.home=n;
     }
     // The phone looks at a real room but has not found a surface yet: nobody sits down in the air.
     public bool bare;
@@ -270,6 +303,7 @@ public class Mission : Match {
         // The floor goes on beyond the part that has been seen. Without any floor it is taken at the height of a standing person.
         list.Add(new Surface(Place.Floor,new[]{px,floor<1e8?floor:py+Surface.Floor,pz},new[]{3.0,0,0},new[]{0,0,3.0}){guess=true});
         room.Clear();room.AddRange(list);
+        Fasten();
         if(cake!=null&&!cake.sure&&real&&!units.Exists(u=>u.eats&&u.stage==Stage.Rest))Serve();
         foreach(Unit u in units)if(u.kind<Nest&&u.Lands&&u.stage!=Stage.Rest){u.Up();base.Aim(u);}
     }
@@ -281,7 +315,7 @@ public class Mission : Match {
         var old=units.FindAll(u=>u.kind==Nest);units.RemoveAll(u=>u.kind==Nest);
         for(int i=0;i<old.Count;i++){
             if(quest.goal=="source")AddNest(Side());else AddNest(((i+.5)/old.Count*2-1)*Around(Now));
-            Unit n=units[units.Count-1];n.hp=old[i].hp;n.brood=old[i].brood;foreach(Unit u in units)if(u.home==old[i])u.home=n;n.age=old[i].age;n.until=old[i].until;
+            Replace(old[i]);
         }
     }
     // Where the cake stands: on a table that has been found, or on a stand on the floor, within reach of the hand.
@@ -293,7 +327,7 @@ public class Mission : Match {
             if(s.guess||s.place!=Place.Table||Math.Abs(s.ny)<.8)continue;
             for(int i=0;i<24;i++){
                 double a=Next(-.7,.7),b=Next(-.7,.7),x=s.x+s.ax*a+s.bx*b,y=s.y+s.ay*a+s.by*b,z=s.z+s.az*a+s.bz*b,dx=x-px,dz=z-pz,flat=Math.Sqrt(dx*dx+dz*dz);
-                if(flat<.5||flat>1.7||y>py-.2||Covered(x,y,z,s))continue;
+                if(flat<.5||flat>1.7||y>py-.2||!s.Holds(x,y,z)||Covered(x,y,z,s))continue;
                 double miss=Math.Abs(flat-.9);if(miss>=best)continue;best=miss;cake.x=x;cake.y=y;cake.z=z;cake.stand=0;own=s;sure=true;
             }
         }
@@ -372,7 +406,7 @@ public class Mission : Match {
         for(int i=0;i<10;i++){
             int n=random.Next(room.Count);var s=room[n];double a=Next(-.9,.9),b=Next(-.9,.9);
             double x=s.x+s.ax*a+s.bx*b,y=s.y+s.ay*a+s.by*b,z=s.z+s.az*a+s.bz*b,dx=x-px,dy=y-py,dz=z-pz,flat=Math.Sqrt(dx*dx+dz*dz);
-            if(flat<.9||flat>4||Math.Abs(dy)>flat*.75||Math.Abs(Math.Atan2(dx,dz))>Around(Now)||Covered(x,y,z,s))continue;
+            if(flat<.9||flat>4||Math.Abs(dy)>flat*.75||Math.Abs(Math.Atan2(dx,dz))>Around(Now)||!s.Holds(x,y,z)||Covered(x,y,z,s))continue;
             u.gx=x;u.gy=y;u.gz=z;u.place=n;u.turnAt=u.age;u.aimAt=u.age+Ticks(7);return;
         }
     }

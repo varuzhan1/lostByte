@@ -28,6 +28,7 @@ public partial class Arena {
             if(Array.IndexOf(args,"-story")>=0){yield return Chapter();continue;}
             if(Array.IndexOf(args,"-moods")>=0){quest=story.quests[0];weapon=viewing=Emitter.Swatter;StartSolo(true);bare=true;yield return new WaitForSeconds(3);levelAt=-99;yield return Moods();bare=false;ExitGame();continue;}
             if(Array.IndexOf(args,"-new")>=0){yield return Fresh();continue;}
+            if(Array.IndexOf(args,"-touch")>=0){yield return Clay();continue;}
             if(Array.IndexOf(args,"-full")>=0){yield return Kinds();continue;}
             OwnAll();
             weapon=4;page=Page.Home;while(!rig.Shows(4))yield return null;yield return new WaitForSeconds(1);yield return Snap("home");
@@ -69,6 +70,22 @@ public partial class Arena {
             Clear();for(int k=0;k<3;k++){var f=Hang(k==2?1:0,-.62f+k*.31f,.08f,.80f,.4f,0,n==2?.9f:-.5f,n==1?Stage.Warn:Stage.Patrol);f.mood=k;f.since=f.age-60;}
             yield return Hold(1);yield return Picture(new[]{"moods","moods-attack","moods-back"}[n]);
         }
+    }
+    // The arsenal with its button, nests on a wall, on the floor and close to the eye, their wounds, the fight without signs, the update.
+    IEnumerator Clay(){
+        progress=new Progress{version=Progress.Version,frozen=true,xp=700};OwnAll();progress.Settle(story,shop,life);progress.Dawn(Now);
+        foreach(int g in new[]{4,Emitter.Swatter}){viewing=g;page=Page.Gear;while(!rig.Shows(g))yield return null;yield return new WaitForSeconds(.6f);yield return Picture("t1-gear"+g);}
+        weapon=viewing=2;ownBuild=1;newBuild=2;page=Page.Home;yield return new WaitForSeconds(.3f);yield return Picture("t2-update");ownBuild=0;yield return new WaitForSeconds(.2f);
+        page=Page.Controls;yield return new WaitForSeconds(.3f);yield return Picture("t3-controls");if(!ru)yield break;
+        quest=story.quests[2];weapon=2;StartSolo(true);yield return new WaitForSeconds(3);levelAt=-99;bare=true;
+        void Clear(){ClearUnits();solo.units.Clear();}
+        Unit Nest(int wall,double x,double y,double z,int hp){var n=new Unit(Mission.Nest,solo.rules){x=x,y=y,z=z,age=300,stage=Stage.Rest,on=mission.room[wall],brood=9};n.full=100;n.hp=hp;solo.units.Add(n);return n;}
+        Clear();yaw=0;tilt=0;Nest(1,-1.1,.2,Surface.Half,100);Nest(1,0,.2,Surface.Half,60);Nest(1,1.0,.2,Surface.Half,15);yield return Hold(.8f);yield return Picture("t4-wall");
+        Clear();yaw=62;Nest(1,2.2,.1,Surface.Half,100);yield return Hold(.8f);yield return Picture("t5-side");
+        Clear();yaw=0;tilt=48;Nest(0,-.35,Surface.Floor,1.5,100);Nest(0,.35,Surface.Floor,1.4,30);yield return Hold(.8f);yield return Picture("t6-floor");
+        Clear();tilt=0;var hurt=Nest(1,0,.05,Surface.Half,100);yield return Hold(.6f);hurt.hp=60;Wound(hurt,new Vector3(0,.05f,(float)Surface.Half),20,false);yield return Hold(.12f);yield return Picture("t7-hit");
+        Clear();Hang(0,-.4f,.1f,1.1f,.4f,0,-.5f,Stage.Warn).hp=8;Hang(1,.1f,.2f,1.2f,-.4f,0,-.5f);yield return Hold(.6f);yield return Picture("t8-clean");
+        bare=false;ExitGame();quest=null;
     }
     // The rare kinds, the mutant, the cake, and the pages of the day, the modes and the career.
     IEnumerator Kinds(){

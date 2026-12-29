@@ -46,6 +46,11 @@ public sealed class Marks : MonoBehaviour
         next=(next+1)%Most; used=Min(Most,used+1); view.enabled=true;
         Draw();
     }
+    // Bits of clay from a nest: no spot stays in the air.
+    public void Crumbs(Vector3 at,Vector3 up)
+    {
+        Add(at,up,-up,0); int n=(next+Most-1)%Most; marks[n].size=0; marks[n].since-=.02f; Draw();
+    }
     public void Clear() { used=next=0; clock=0; if(view) view.enabled=false; }
     static float Any(ref uint s) { s=s*1664525u+1013904223u; return (s>>8)/16777216f; }
     void Quad(int k,Vector3 at,Vector3 a,Vector3 b,Color32 c)

@@ -257,6 +257,7 @@ static class Harness {
         int shots=m.shots;Set("readyAt",0f);m.cooldown=0;Call("Trigger");Call("Trigger");Call("Trigger");Check(m.shots==shots+1,"one swing at a time");
         // The arsenal: everything can be looked at, closed things cannot be taken.
         Stub.Call(arena,"Pause");Click("Выйти");Click("Арсенал");Run(.2f);Click("Bulwark");Run(.1f);Check(Seen("Заблокировано")&&Seen("Опыт ")&&Get<int>("weapon")==10&&Get<int>("viewing")==8,"a closed weapon in the arsenal");Click("Мухобойка");Click("НАЗАД");
+        Touched();
         // Old and broken saves, and an old choice in the settings.
         string file=Path.Combine(Application.persistentDataPath,"progress.json");
         PlayerPrefs.SetInt("gun",5);File.Delete(file);File.Delete(file+".bak");Boot2();Check(Get<int>("weapon")==10,"an old choice opened a weapon");
@@ -383,6 +384,27 @@ static class Harness {
         // A short blink holds the game and gives it back by itself.
         {var m=Get<Match>("solo");Run(2);sees=false;Run(.1f);int t=m.tick;sees=true;Run(.3f);Check(m.tick>t&&!Get<bool>("blind"),"a blink stopped the game");}
         Console.WriteLine("gate: start, fight, long loss, background, blink");
+    }
+    // The wishes of the owner after the first fights at home: a button of choice, a clean picture, nests that answer, an update that cannot be skipped.
+    static void Touched(){
+        if(!Get<Progress>("progress").guns.Contains("LK-W01"))Get<Progress>("progress").guns.Add("LK-W01");
+        Click("Арсенал");int had=Get<int>("weapon");Click("Vesper");Run(.1f);Check(Get<int>("weapon")==had&&Get<int>("viewing")==0&&Seen("Выбрать"),"looking is not choosing");Click("Выбрать");Run(.1f);Check(Get<int>("weapon")==0&&Seen("Выбрано"),"the button of choice");
+        Click("Bulwark");Run(.1f);Check(!Seen("Выбрать")&&!Seen("Выбрано"),"a closed weapon can be chosen");Click("Мухобойка");Click("Выбрать");Click("НАЗАД");
+        foreach(bool signs in new[]{false,true}){
+            Set("overhead",signs);Start(true);var m=Get<Match>("solo");m.units.Clear();var u=new Unit(2,m.rules){z=1.5,age=300,since=300,stage=Stage.Warn};u.hp=u.full/2;m.units.Add(u);Call("DrawUnits");Call("Wound",u,new Vector3(0,0,1.5f),10,false);Stub.Frame(1/60f);
+            Check(Stub.gui.Any(g=>g.text!=null&&g.text.EndsWith("!"))==signs&&Seen("+10")==signs,"signs over flies "+signs);Stub.Call(arena,"Pause");Click("Выйти");
+        }
+        Set("overhead",false);
+        // The wounds of a nest are seen on the nest.
+        Set("quest",Get<Story>("story").quests[1]);Start(true);{var m=(Mission)Get<Match>("solo");m.bare=false;var n=m.units.First(q=>q.kind==Mission.Nest);Call("DrawUnits");var fly=Get<Dictionary<Unit,GameObject>>("actors")[n].GetComponent<Fly>();int thud=Stub.sounds.Count(q=>q.Contains("Thud"));Set("weapon",0);
+            n.hp-=20;Call("Wound",n,new Vector3((float)n.x,(float)n.y,(float)n.z),10,false);Run(.05f);Check(Stub.sounds.Count(q=>q.Contains("Thud"))==thud+1&&Get<Marks>("traces").Count>0,"a nest answers");Set("weapon",10);}
+        Stub.Call(arena,"Pause");Click("Выйти");if(Page!="Home")Click("НАЗАД");
+        // The update.
+        Set("ownBuild",14);Set("tester",true);Call("Heard","{\"testflight\":14,\"store\":99}");Run(.1f);Check(Page=="Home","the newest version is closed");
+        foreach(string bad in new[]{null,"","<html>","{\"testflight\":-1}","{\"testflight\":9999999}"}){Call("Heard",bad);Run(.05f);Check(Page=="Home","a broken answer closes the game");}
+        Start(true);Call("Heard","{\"testflight\":15,\"store\":0}");Run(.2f);Check(Page=="Game","the game was broken off");Stub.Call(arena,"Pause");Click("Выйти");Run(.1f);
+        Check(Page=="Renewal"&&Seen("Обновить")&&!Seen("НАЗАД"),"an old version plays on "+Page);Call("Calibrate",true,false);Check(Page=="Renewal","a way around");
+        Call("Heard","{\"testflight\":14,\"store\":0}");Run(.1f);Check(Page=="Home","after the update "+Page);Set("ownBuild",0);
     }
     static List<Surface> Walls(double cx=0,double cz=0){
         double f=Surface.Floor,h=1.5,y=f+h,s=2.2;

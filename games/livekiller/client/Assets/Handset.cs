@@ -11,6 +11,7 @@ public partial class Arena {
     bool Local=>config.environment=="local";
     float Effects=>effective==0?fx*.6f:fx;
     void Calibrate(bool waves,bool resume=false){
+        if(Stale&&!resume){page=Page.Renewal;return;}
         waveChoice=waves;resuming=resume;settingsPending=false;
         page=Page.Calibration;calibrationStart=Time.unscaledTime;scan.Unsee();steadyAt=-1;AudioListener.pause=false;
         feed.AllowSpatial=!duel;

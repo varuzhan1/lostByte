@@ -28,6 +28,18 @@ public sealed class Fly : MonoBehaviour
     public Vector3 speed;               // metres in a second, given by the game
     public int kind;
     const float Fade=.35f;
+    GameObject patch; Vector4 cut=new Vector4(0,0,0,1); float harm;
+    static readonly int Cut=Shader.PropertyToID("_Cut");
+    // A nest is stuck to a surface: the part behind it is not drawn, clay and a shadow lie around, and every wound makes it darker.
+    public void Grow(Vector3 up,Vector3 at,float wound)
+    {
+        if(!body) return;
+        if(!patch) patch=Forge.Patch(transform);
+        patch.SetActive(true);
+        var c=new Vector4(up.x,up.y,up.z,.004f-Vector3.Dot(up,at));
+        if(Vector4.Distance(c,cut)<3e-4f&&Mathf.Abs(wound-harm)<.01f) return;
+        cut=c; harm=wound; tint=new Color(.34f,.17f,.11f,harm*.9f); Paint();
+    }
     readonly GameObject[] signs=new GameObject[Mutant+1];
     public const int Mutant=8;
     Renderer[] skin; MaterialPropertyBlock paint; Color tint; float veil; int worn;
@@ -37,7 +49,7 @@ public sealed class Fly : MonoBehaviour
     void Paint()
     {
         if(skin==null) { var all=new List<Renderer>(); foreach(var r in body.GetComponentsInChildren<Renderer>(true)) if(!r.name.StartsWith("Sign")) all.Add(r); skin=all.ToArray(); paint=new MaterialPropertyBlock(); }
-        paint.SetColor(Tint,tint); paint.SetFloat(Veil,veil);
+        paint.SetColor(Tint,tint); paint.SetFloat(Veil,veil); paint.SetVector(Cut,cut);
         foreach(var r in skin) if(r) r.SetPropertyBlock(paint);
     }
     // How much of a ghost is gone, 0 to 1. Its shadowy points stay: an attentive eye still finds it.
@@ -83,6 +95,7 @@ public sealed class Fly : MonoBehaviour
     public void Fall(Stack<GameObject> pool,Vector3 way,List<Rift.Surface> found)
     {
         home=pool; fall=0; room=found;
+        if(patch) { patch.SetActive(false); cut=new Vector4(0,0,0,1); Paint(); }
         // It keeps a half of its speed, the blow adds a little. From here the rules of a body lead it (Core/Body.cs).
         var v=way*.45f+Vector3.up*.55f+new Vector3(Mathf.Sin(clock*7),0,Mathf.Cos(clock*5))*.45f; var p=transform.position;
         corpse=new Rift.Body { x=p.x,y=p.y,z=p.z,vx=v.x,vy=v.y,vz=v.z };
@@ -97,7 +110,12 @@ public sealed class Fly : MonoBehaviour
     {
         float t=clock;
         if(!body) return;
-        if(kind==5) { body.localScale=Vector3.one*(1+.018f*Mathf.Sin(t*4.2f)); return; }
+        if(kind==5)
+        {
+            hit=Mathf.MoveTowards(hit,0,dt*3.2f);
+            float squeeze=hit*hit*.16f*Mathf.Cos(t*52), side=hit*.05f*Mathf.Sin(t*67);
+            body.localScale=new Vector3(1+squeeze*.5f,1-squeeze,1+squeeze*.5f)*(1+.018f*Mathf.Sin(t*4.2f)); body.localPosition=new Vector3(side,0,side*.6f); return;
+        }
         bool dead=Falling;
         bool big=kind==4||kind==6;
         hit=Mathf.MoveTowards(hit,0,dt*4.5f);

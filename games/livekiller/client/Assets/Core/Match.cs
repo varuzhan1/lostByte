@@ -61,6 +61,7 @@ public class Unit {
     public int brood;            // flies that a nest can still let out
     public int full,skin;        // skin: which model is drawn, usually the same as the kind
     public int place=-1,until;   // the surface it sits on or flies to, and when it leaves
+    public int loose;            // a nest whose surface is gone
     public bool open;            // a boss shows its weak place
     public Stage stage;
     public Unit(int type,Balance b) {
@@ -472,6 +473,8 @@ public class Match {
                 Unit u=units[i];if(u.stage==Stage.Spawn||struck.Contains(u))continue;
                 double x=u.x-px,y=u.y-py,z=u.z-pz;
                 double cx=x*look[0]+y*look[1]+z*look[2],cy=x*look[3]+y*look[4]+z*look[5],cz=x*look[6]+y*look[7]+z*look[8];
+                // Between the eye and the net nothing stays unhit: the blow goes through the whole arm.
+                if(cz>0&&cz<.76)cz=.76;
                 double dx=(bx-ax)*lens,dy=(by-ay)*lens,dz=bz-az,ex=cx-ax*lens,ey=cy-ay*lens,ez=cz-az;
                 double t=Math.Max(0,Math.Min(1,(ex*dx+ey*dy+ez*dz)/(dx*dx+dy*dy+dz*dz)));
                 ex-=dx*t;ey-=dy*t;ez-=dz*t;double r=Paddle*lens+u.size*.6;

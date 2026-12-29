@@ -17,7 +17,9 @@ public partial class Arena {
             if(seen<1)Sweep(new Rect(50,282,560,10),seen);
             else Label(new Rect(50,280,850,28),feed.Surfaces>1?T("Surfaces found: ","Найдено поверхностей: ")+feed.Surfaces:T("Look slowly at the floor and the walls: the flies will sit down there.","Медленно посмотри на пол и стены: мухи будут на них садиться."),17,cyan);
         }
-        if(!waits&&!seeks&&seen>=1&&Row(3,T("Ready","Готов"),true)){if(!duel)scanned=true;StartCalibrated();return;}
+        // A nest needs a found surface; if the phone finds none for long, the floor under the feet is taken.
+        if(!waits&&!seeks&&seen>=1&&!resuming&&quest!=null&&quest.nests>0&&feed.Spatial&&!feed.Stand&&feed.Surfaces==0&&Time.unscaledTime-calibrationStart<25)Label(new Rect(50,326,850,50),T("The nests stick to walls and furniture: show the phone a wall or the floor.","Гнёзда держатся на стенах и мебели: покажи телефону стену или пол."),17,cyan);
+        else if(!waits&&!seeks&&seen>=1&&Row(3,T("Ready","Готов"),true)){if(!duel)scanned=true;StartCalibrated();return;}
         // After a pause the player may stand in another place.
         if(resuming&&feed.Spatial&&Btn(new Rect(395,326,340,50),T("Start from this place","Начать с этого места"))){feed.Relearn();lastLive=Time.unscaledTime;if(solo!=null)solo.Forget();fitted=false;learnAt=0;Moved();}
         Back();

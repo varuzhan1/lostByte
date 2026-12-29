@@ -135,7 +135,7 @@ public partial class Arena {
         for(int i=0;i<config.weapons.Length;i++){
             int gun=i==0?Emitter.Swatter:i-1;bool own=Owns(gun);var r=new Rect(50+i%2*188,138+i/2*42,182,37);
             if(gun==viewing)Box(new Rect(r.x-3,r.y-3,r.width+6,r.height+6),cyan,.55f);
-            if(Btn(r,Called(gun),gun==weapon)){viewing=gun;if(own)Take(gun);}
+            if(Btn(r,Called(gun)+(gun==weapon?"   ✓":""),gun==weapon))viewing=gun;
             if(!own){Box(new Rect(r.x+3,r.y+3,r.width-6,r.height-6),ink,.62f);var k=new Rect(r.x+r.width-34,r.y+5,27,27);Pic(k,shackle,Color.white);Pic(k,lockArt,Color.white);}
         }
         var g=config.weapons[viewing];bool mine=Owns(viewing);
@@ -145,10 +145,11 @@ public partial class Arena {
             Label(new Rect(470,282,440,26),T("Locked","Заблокировано"),20,orange,true);
             Label(new Rect(470,306,440,26),T("Experience ","Опыт ")+progress.xp+" / "+shop.Gate(viewing),18,white,true);
         }
-        Label(new Rect(50,396,680,24),Facts(mine?progress.Tuned(shop,g,viewing):g),16,white);
-        Label(new Rect(50,420,680,26),mine?Handling(g):T("Looking only: the weapon is not opened yet","Только просмотр: оружие ещё не открыто"),16,mine?cyan:orange);
+        Label(new Rect(50,396,418,24),Facts(mine?progress.Tuned(shop,g,viewing):g).Replace("     ","   "),14,white);
+        Label(new Rect(50,420,418,26),mine?Handling(g):T("Looking only: the weapon is not opened yet","Только просмотр: оружие ещё не открыто"),15,mine?cyan:orange);
         if(mine&&Btn(new Rect(470,346,215,42),T("Improvements","Улучшения"),Affords(viewing))){OpenShop(Page.Workshop);return;}
         if(mine&&Btn(new Rect(695,346,215,42),T("Paints","Раскраски"))){OpenShop(Page.Paint);return;}
+        if(mine&&Btn(new Rect(470,398,265,49),viewing==weapon?T("Chosen","Выбрано"):T("Choose","Выбрать"),viewing!=weapon)&&viewing!=weapon)Take(viewing);
         Back();
     }
     string Called(int gun)=>gun==Emitter.Swatter?T("Fly Swatter","Мухобойка"):config.weapons[gun].title;

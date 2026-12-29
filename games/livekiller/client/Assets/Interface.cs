@@ -25,6 +25,7 @@ public partial class Arena {
         sensitivity=Mathf.Clamp(PlayerPrefs.GetFloat("sensitivity",1),.4f,2.2f);
         quality=Mathf.Clamp(PlayerPrefs.GetInt("quality",3),0,3);
         Calm=PlayerPrefs.GetInt("calm",SystemCalm()?1:0)==1;
+        overhead=PlayerPrefs.GetInt("overhead")==1;KnowBuild();AskVersion(true);
         clips=Recorder.Able&&PlayerPrefs.GetInt("clips",0)==1;
         grade=Mathf.Clamp(PlayerPrefs.GetInt("grade",1),0,config.balance.grades.Length-1);
         host=config.endpoint??"";
@@ -41,7 +42,7 @@ public partial class Arena {
     void Save(){
         PlayerPrefs.SetInt("ru",ru?1:0);PlayerPrefs.SetInt("left",left?1:0);
         PlayerPrefs.SetInt("haptics",haptics.level);PlayerPrefs.SetInt("motion",motion?1:0);
-        PlayerPrefs.SetInt("contrast",contrast?1:0);PlayerPrefs.SetInt("quality",quality);
+        PlayerPrefs.SetInt("overhead",overhead?1:0);PlayerPrefs.SetInt("contrast",contrast?1:0);PlayerPrefs.SetInt("quality",quality);
         SoundSettings.Save();
         PlayerPrefs.SetFloat("opacity",opacity);PlayerPrefs.SetFloat("fx",fx);
         PlayerPrefs.SetFloat("lift",lift);PlayerPrefs.SetFloat("size",size);
@@ -190,6 +191,7 @@ public partial class Arena {
         case Page.Day: DayPage();break;
         case Page.Honours: HonoursPage();break;
         case Page.Data: DataPage();break;
+        case Page.Renewal: RenewalPage();break;
         case Page.Diagnostics:
             Header(T("Session diagnostics","Диагностика сессии"));
             Label(new Rect(50,139,840,70),Application.version+" ("+config.build+")   /   "+SystemInfo.deviceModel+"\n"+SystemInfo.operatingSystem,21,white);
@@ -214,6 +216,7 @@ public partial class Arena {
             if(Row(0,T("Left-handed","Левая рука")+(left?"  +":"  -")))left=!left;
             Label(new Rect(50,208,330,50),T("The view turns with the phone","Обзор поворачивается вместе с телефоном"),16,white);
             if(Row(2,T("Vibration:  ","Вибрация:  ")+Strength)){haptics.level=(haptics.level+1)%4;Feel(Haptic.Heavy);}
+            if(Row(3,T("Signs over flies:  ","Знаки над мухами:  ")+(overhead?T("on","вкл."):T("off","выкл."))))overhead=!overhead;
             size=Slide(T("Button size","Размер кнопок"),size,0,.95f,1.22f);
             inset=Slide(T("Side margin","Отступ по бокам"),inset,1,0,70);
             lift=Slide(T("Raise buttons","Высота кнопок"),lift,2,0,35);
@@ -361,7 +364,10 @@ if(mission!=null)MissionResult();else SoloResult();break;
         if(next)Shade(new Rect(280,216,400,28),Say(T("Flies: ","Мух: "),config.balance.levels[Mathf.Clamp(number-1,0,solo.Levels-1)].flies),19,small);
         else if(config.balance.levelHeal>0)Shade(new Rect(280,216,400,28),Say(T("Health +","Здоровье +"),config.balance.levelHeal),19,small);
     }
+    // Bars, signs and numbers in the room: a real room has none, so they are only for those who ask for them.
+    bool overhead;
     void Points(){
+        if(!overhead)return;
         for(int i=0;i<pops.Length;i++){
             var p=pops[i];float t=(Time.time-p.since)/.9f;
             if(p.points==0||t<0||t>=1)continue;
@@ -382,7 +388,7 @@ if(mission!=null)MissionResult();else SoloResult();break;
         if(hp>0&&hp*100<=(duel?snap.maxHp:config.balance.health)*config.balance.lowHealth)red=Mathf.Max(red,.30f+.16f*Mathf.Sin(Time.time*5));
         Drops();
         if(red>0)Pic(new Rect(-origin.x/scale,-origin.y/scale,Screen.width/scale,Screen.height/scale),glow,new Color(.80f,.07f,.04f,red*(.55f+.45f*Effects)));
-        if(!duel)foreach(var pair in actors){
+        if(!duel&&overhead)foreach(var pair in actors){
             var u=pair.Key;if(u.stage==Stage.Spawn||u.hp>=u.full&&u.stage!=Stage.Warn&&u.stage!=Stage.Attack)continue;
             Vector3 p=view.WorldToScreenPoint(pair.Value.transform.position);
             if(p.z<=0)continue;
@@ -404,7 +410,7 @@ if(mission!=null)MissionResult();else SoloResult();break;
         if(chargeAt>=0)Gauge(new Rect(c.x-50,c.y+38,100,7),(Time.time-chargeAt)/.65f,cyan);
         var gun=Gun;
         bool empty=ammo<=0&&!Reloading;
-        if(Melee){}
+        if(Melee){if(Time.time-farAt<1.1f)Shade(new Rect(c.x-190,c.y+46,380,26),T("Too far: come closer","Далеко: подойди ближе"),17,cyan);}
         else if(Reloading){Shade(new Rect(c.x-150,c.y+46,300,24),T("Reloading","Перезарядка"),16,white);Gauge(new Rect(c.x-50,c.y+72,100,6),ReloadPart,cyan);}
         else if(empty)Shade(new Rect(c.x-190,c.y+46,380,26),T("Empty: press reload","Магазин пуст: перезаряди"),dryAt>Time.time?19:16,orange);
         Round(pads.fire,fireArt,held,fireOn);

@@ -18,7 +18,34 @@ class SurvivalTest {
  }
  static void Kill(Match m,Unit u){m.recharge=0;m.cooldown=0;m.rounds[m.weapon]=9;u.hp=1;if(u.stage==Stage.Spawn)u.stage=Stage.Patrol;m.Fire(u);}
  static void Wipe(Mission m){for(int i=0;i<120*900&&!m.done&&!m.resting;i++){m.hp=100;foreach(var u in m.units.ToArray())if(u.stage!=Stage.Spawn){if(u.kind==Mission.Queen)u.open=true;Kill(m,u);if(m.done||m.resting)break;}m.Update(1/120.0);}}
- public static void Run(){Bites();Kits();Rooms();Rewards();Workshop();Save();Falls();Levels();Tune();Console.WriteLine("survival: "+checks+" checks");}
+ public static void Run(){Bites();Kits();Rooms();Rewards();Workshop();Save();Falls();Nests();Levels();Tune();Console.WriteLine("survival: "+checks+" checks");}
+
+ // Nests keep to what the phone has really seen: a wall with a doorway, a wall that turns out to be somewhere else, a wall that is gone.
+ static Surface Wall(double z,bool door){
+    var w=new Surface(Place.Wall,new[]{0,0,z},new[]{2.0,0,0},new[]{0,1.4,0});
+    if(door)w.edge=new[]{-2,-1.4, -.6,-1.4, -.6,.9, 1.2,.9, 1.2,-1.4, 2,-1.4, 2,1.4, -2,1.4};return w;
+ }
+ static bool Stuck(Mission m,List<Surface> seen){
+    foreach(var u in m.units)if(u.kind==Mission.Nest&&!seen.Any(w=>Math.Abs(w.Side(u.x,u.y,u.z))<.005&&w.Holds(u.x,u.y,u.z)))return false;return true;
+ }
+ static void Nests(){
+    var h=Wall(2,true);Check(h.Holds(-1.5,0,2)&&!h.Holds(0,0,2)&&h.Holds(0,1.2,2)&&!h.Holds(3,0,2)&&!h.Holds(-1.99,0,2,.14),"outline");
+    for(int seed=1;seed<=60;seed++)foreach(string id in new[]{"1-2","1-3","2-4","3-3"}){
+        var m=New(id,seed);m.bare=true;var seen=new List<Surface>{Wall(2,true),Wall(-2.2,false)};m.Refit(seen);
+        int count=m.units.Count(u=>u.kind==Mission.Nest);Check(count>0&&Stuck(m,seen),id+" "+seed+": a nest in the air");
+        var first=m.units.First(u=>u.kind==Mission.Nest);first.hp-=20;int hp=first.hp;
+        seen=new List<Surface>{Wall(2.15,true),Wall(-2.05,false)};m.Learn(seen);Check(Stuck(m,seen)&&first.hp==hp&&m.units.Contains(first),id+": the nest follows its wall");
+        seen=new List<Surface>{first.z>0?Wall(-2.05,false):Wall(2.15,true)};for(int i=0;i<4;i++)m.Learn(seen);
+        Check(Stuck(m,seen)&&m.units.Count(u=>u.kind==Mission.Nest)==count&&m.units.Any(u=>u.kind==Mission.Nest&&u.hp==hp),id+" "+seed+": the wall is gone");
+        // Nothing is found at all: the mission goes on.
+        m.Learn(new List<Surface>());Check(m.units.Count(u=>u.kind==Mission.Nest)==count,"a nest is lost");
+    }
+    // The swatter meets a nest at every distance up to the reach of the arm, and none beyond it.
+    foreach(double far in new[]{.24,.35,.5,.8,1.2,1.4,2.2}){
+        var m=New("1-2",1,null,Emitter.Swatter);m.units.RemoveAll(u=>u.kind!=Mission.Nest);var n0=m.units[0];n0.x=0;n0.y=0;n0.z=far;int had=n0.hp;m.Fire(null);for(int i=0;i<50;i++)m.Update(1/120.0);
+        Check((n0.hp<had)==(far<2),"a blow at "+far);
+    }
+ }
 
  static void Bites(){
     // Two flies in the same moment: one bite, one direction.

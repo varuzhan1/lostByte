@@ -32,7 +32,7 @@ public struct Vector3 {
         var goal=target;target=c-d;var tmp=(v+d*w)*dt;v=(v-tmp*w)*e;var o=target+(d+tmp)*e;
         if(Dot(goal-c,o-goal)>0){o=goal;v=(o-goal)/dt;}return o;}
 }
-public struct Vector4 {public float x,y,z,w;public Vector4(float a,float b,float c,float d){x=a;y=b;z=c;w=d;}}
+public struct Vector4 {public float x,y,z,w;public Vector4(float a,float b,float c,float d){x=a;y=b;z=c;w=d;}public static float Distance(Vector4 a,Vector4 b)=>(float)System.Math.Sqrt((a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)+(a.z-b.z)*(a.z-b.z)+(a.w-b.w)*(a.w-b.w));}
 public struct Quaternion {
     public float x,y,z,w;public Quaternion(float a,float b,float c,float d){x=a;y=b;z=c;w=d;}
     public static Quaternion identity=>new Quaternion(0,0,0,1);
@@ -115,14 +115,14 @@ public class AudioListener:Behaviour {public static bool pause;}
 public class AudioClip:Object {public float[] data;public int rate;public static AudioClip Create(string n,int len,int ch,int hz,bool s)=>new AudioClip{name=n,data=new float[len],rate=hz};public float length=>data.Length/(float)rate;public bool SetData(float[] d,int o){data=(float[])d.Clone();return true;}}
 public enum AudioRolloffMode{Logarithmic}public class AudioLowPassFilter:Behaviour {public float cutoffFrequency;}public enum AudioReverbPreset{Livingroom,Auditorium,Plain}public class AudioReverbFilter:Behaviour {public AudioReverbPreset reverbPreset;}
 public class AudioSource:Behaviour {public AudioClip clip;public float volume=1,panStereo,pitch=1,spatialBlend,dopplerLevel,minDistance,maxDistance,spread;public AudioRolloffMode rolloffMode;public bool bypassListenerEffects;public void PlayDelayed(float t)=>Play();public bool loop,isPlaying,playOnAwake;public float time;public void Play(){isPlaying=true;if(!loop)Stub.sounds.Add(clip.name);}public void Stop()=>isPlaying=false;}
-public class Mesh:Object {
+public class Mesh:Object {public void SetUVs(int c,List<Vector2> v){}
     public Vector3[] vertices=new Vector3[0];public int[] triangles=new int[0];public Color32[] colors32=new Color32[0];public Vector2[] uv;public Vector3[] normals;
     public void SetVertices(List<Vector3> v)=>vertices=v.ToArray();public void SetColors(List<Color32> v)=>colors32=v.ToArray();public void SetNormals(List<Vector3> v)=>normals=v.ToArray();public void SetTriangles(List<int> v,int s)=>triangles=v.ToArray();
     public void RecalculateNormals(){}public void RecalculateBounds(){}public void MarkDynamic(){}public Rendering.IndexFormat indexFormat;public void UploadMeshData(bool b){}public int vertexCount=>vertices.Length;
 }
 public class MeshFilter:Component {public Mesh sharedMesh;}
 public class Renderer:Component {public bool enabled=true,receiveShadows;public Material sharedMaterial;public Rendering.ShadowCastingMode shadowCastingMode;public MaterialPropertyBlock block;public void SetPropertyBlock(MaterialPropertyBlock b)=>block=b;}
-public class MaterialPropertyBlock {public Dictionary<int,Color> colors=new Dictionary<int,Color>();public Dictionary<int,float> floats=new Dictionary<int,float>();public void SetColor(int a,Color b)=>colors[a]=b;public void SetFloat(int a,float b)=>floats[a]=b;}
+public class MaterialPropertyBlock {public void SetVector(int n,Vector4 v){}public Dictionary<int,Color> colors=new Dictionary<int,Color>();public Dictionary<int,float> floats=new Dictionary<int,float>();public void SetColor(int a,Color b)=>colors[a]=b;public void SetFloat(int a,float b)=>floats[a]=b;}
 public class MeshRenderer:Renderer {}
 // The harness has no models: the rig then keeps its empty anchor, and only the code around it is checked.
 public enum SkinQuality{Bone1,Bone2,Bone4}public struct LOD {public LOD(float h,Renderer[] r){}}public class LODGroup:Component {public Vector3 localReferencePoint;public float size;public void SetLODs(LOD[] l){}}

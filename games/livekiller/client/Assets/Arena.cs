@@ -5,7 +5,7 @@ using Rift;
 [RequireComponent(typeof(Camera),typeof(AudioListener))]
 public partial class Arena:MonoBehaviour {
     public GameConfig config;
-    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Story, Zone, Reward, Gear, Workshop, Paint, Options, Controls, Privacy, Credits, Profile, Modes, Day, Honours, Data, Diagnostics, Sound, Audition, Network, Lobby, Game, Pause, Result }
+    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Story, Zone, Reward, Gear, Workshop, Paint, Options, Controls, Privacy, Credits, Profile, Modes, Day, Honours, Data, Renewal, Diagnostics, Sound, Audition, Network, Lobby, Game, Pause, Result }
     Page page;
     Camera view;
     Texture2D launchIcon;
@@ -136,14 +136,14 @@ public partial class Arena:MonoBehaviour {
                 var up=Vector3.Cross(new Vector3((float)s.ax,(float)s.ay,(float)s.az),new Vector3((float)s.bx,(float)s.by,(float)s.bz)).normalized;
                 if(Vector3.Dot(up,tr.position-transform.position)>0)up*=-1;
                 var turn=Quaternion.FromToRotation(Vector3.up,up);
-                if(u.kind==Mission.Nest){tr.rotation=turn;tr.position+=up*.2f*(float)u.size;}
+                if(u.kind==Mission.Nest){fly.Grow(up,tr.position,1-(float)u.hp/u.full);tr.rotation=turn;tr.position+=up*.2f*(float)u.size;}
                 else{tr.rotation=Quaternion.Slerp(tr.rotation,turn*Quaternion.Euler(0,(float)u.offset*60,0),1-Mathf.Exp(-9*Time.deltaTime));tr.position+=up*.25f*(float)u.size*Mathf.Min(1,(u.age-u.since)/40f);}
             }else{
                 // The head looks where the fly flies; before an attack and during it at the player. The turn is quick, as saccades are.
                 var ahead=fly.angry?transform.position-tr.position:Way(u);
                 if(fly.angry||ahead.magnitude>.12f)tr.rotation=Quaternion.Slerp(tr.rotation,Quaternion.LookRotation(Flat(ahead)),1-Mathf.Exp(-14*Time.deltaTime));
             }
-            tr.localScale=Vector3.one*(float)u.size*Mathf.Min(1,u.age/35f);
+            tr.localScale=Vector3.one*(float)u.size*(u.kind==Mission.Nest&&mission!=null&&mission.bare?.001f:Mathf.Min(1,u.age/35f));
             if(u.stage!=Stage.Attack)diving.Remove(u);
             else if(diving.Add(u))Feel(Haptic.Warn);
         }
@@ -243,14 +243,25 @@ public partial class Arena:MonoBehaviour {
     // What a hit leaves: the points, the blood in the air and, after the last hit, drops on the screen.
     void Wound(Unit u,Vector3 at,int points,bool dead){
         pops[nextPop]=new Pop{at=at,points=points,many=solo.Multiplier,since=Time.time,kill=dead};nextPop=(nextPop+1)%pops.Length;
+        // A nest is of clay: crumbs, a shake and a dull blow instead of blood.
+        if(u.kind==Mission.Nest){
+            if(!traces)traces=Marks.Make();
+            var back=(transform.position-at).normalized;for(int i=0;i<(dead?4:2);i++)traces.Crumbs(at+back*(float)u.size*.5f+new Vector3(Any(-1,1),Any(-1,1),Any(-1,1))*(float)u.size*.2f,back);
+            if(!Melee)sound.Play(Fx.Thud,at);Feel(Haptic.Light);
+            if(!dead&&actors.TryGetValue(u,out var clay))clay.GetComponent<Fly>().Struck();
+            return;
+        }
         Forge.Bleed(at,at-transform.position,(float)u.size,dead,Effects);
         if(dead)Splash(at,(float)u.size);else if(actors.TryGetValue(u,out var go))go.GetComponent<Fly>().Struck();
     }
     // The fly swatter: the hand goes, and the way of the net decides what is hit (Core/Match.cs).
     void Strike(Emitter gun){
         if(!solo.Fire(null))return;
-        readyAt=Time.time+gun.cooldown/120f;rig.Swing();sound.player.Fire(weapon);
+        readyAt=Time.time+gun.cooldown/120f;if(Beyond())farAt=Time.time;rig.Swing();sound.player.Fire(weapon);
     }
+    // Something is in the middle of the screen, but the hand does not reach it.
+    float farAt=-9;
+    bool Beyond(){var u=Sight();return u!=null&&(new Vector3((float)u.x,(float)u.y,(float)u.z)-transform.position).magnitude>1.30f+Match.Paddle+u.size*.6f;}
     void Blows(){
         foreach(var b in solo.blows){
             var at=new Vector3((float)b.unit.x,(float)b.unit.y,(float)b.unit.z);
@@ -277,6 +288,7 @@ public partial class Arena:MonoBehaviour {
 #if !LK_CAPTURE      // the camera man works while other windows are in front
         if(!focused&&page==Page.Game&&!feed.Simulated)Pause();
 #endif
+        if(focused)AskVersion();
         if(focused&&settingsPending){settingsPending=false;Calibrate(waveChoice,resuming);}
     }
     void OnApplicationPause(bool paused){
@@ -285,6 +297,7 @@ public partial class Arena:MonoBehaviour {
     }
     void Update(){
         Layout();
+        Renew();
         if(page==Page.Home&&Recorder.On)ClipStop();      // the consent may come after the player has left
         average=Mathf.Lerp(average,Time.unscaledDeltaTime,.06f);
         Adapt();

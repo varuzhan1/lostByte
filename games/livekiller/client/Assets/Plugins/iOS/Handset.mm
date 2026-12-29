@@ -7,6 +7,9 @@ extern "C" void LKSettings() {
         [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
     });
 }
+// The number of this build, and whether it came from TestFlight.
+extern "C" int LKBuild() { return [[[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"] intValue]; }
+extern "C" int LKTester() { return [[[[NSBundle mainBundle] appStoreReceiptURL] lastPathComponent] isEqualToString:@"sandboxReceipt"] ? 1 : 0; }
 // Everything below runs on the main thread. The engine and the generators live as long as the game:
 // a generator that is released right after its command is often silent.
 static CHHapticEngine* engine;

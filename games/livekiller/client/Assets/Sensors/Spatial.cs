@@ -164,7 +164,9 @@ public sealed partial class Feed {
             if(p.subsumedBy||p.extents.x<.15f||p.extents.y<.15f)continue;
             Vector3 c=p.transform.TransformPoint(new Vector3(p.centerInPlaneSpace.x,0,p.centerInPlaneSpace.y)),a=p.transform.right*p.extents.x,b=p.transform.forward*p.extents.y;
             var kind=p.alignment==PlaneAlignment.HorizontalUp?c.y<floor+.25f?Rift.Place.Floor:Rift.Place.Table:p.alignment==PlaneAlignment.HorizontalDown?Rift.Place.Ceiling:Rift.Place.Wall;
-            list.Add(new Rift.Surface(kind,new double[]{c.x,c.y,c.z},new double[]{a.x,a.y,a.z},new double[]{b.x,b.y,b.z}));
+            var piece=new Rift.Surface(kind,new double[]{c.x,c.y,c.z},new double[]{a.x,a.y,a.z},new double[]{b.x,b.y,b.z});
+            var line=p.boundary;if(line.IsCreated&&line.Length>2){piece.edge=new double[line.Length*2];for(int i=0;i<line.Length;i++){piece.edge[i*2]=line[i].x-p.centerInPlaneSpace.x;piece.edge[i*2+1]=line[i].y-p.centerInPlaneSpace.y;}}
+            list.Add(piece);
         }
         return list;
     }
@@ -196,7 +198,7 @@ public sealed partial class Feed {
     }
 #else
     public int Thermal=>0;
-    public int Surfaces=>0;
+    public int Surfaces=>stand==null?0:stand.Count;
     // Without a phone the tests move the camera and give the walls themselves.
     public System.Collections.Generic.List<Rift.Surface> stand;
     public System.Collections.Generic.List<Rift.Surface> Room()=>stand;

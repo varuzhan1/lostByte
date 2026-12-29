@@ -72,6 +72,26 @@ public static class Forge
         return o;
     }
     public static GameObject Sign(int mood,Transform body) => Part("Sign "+mood,mood,body);
+    // Clay and a soft shadow on the surface around a nest, in lengths of the nest; the surface lies .2 below its middle.
+    static Mesh clay;
+    public static GameObject Patch(Transform nest)
+    {
+        if(!clay)
+        {
+            var v=new List<Vector3>(); var uv=new List<Vector2>(); var c=new List<Color32>(); var t=new List<int>();
+            void Spot(float x,float z,float r,float y,Color32 color)
+            {
+                int k=v.Count; for(int i=0;i<4;i++) { float a=i==0||i==3?-1:1,b=i<2?-1:1; v.Add(new Vector3(x+a*r,y,z+b*r)); uv.Add(new Vector2(a,b)); c.Add(color); }
+                t.AddRange(new[]{k,k+1,k+2,k,k+2,k+3});
+            }
+            Spot(.03f,-.06f,.80f,-.196f,new Color32(20,16,12,96));
+            for(int i=0;i<11;i++) { float a=i*2.4f,r=.46f+.06f*(i%3); Spot(Cos(a)*r,Sin(a)*r,.19f+.04f*(i*7%4),-.192f+i*.0004f,new Color32((byte)(142+i*3),(byte)(116+i*2),88,235)); }
+            clay=new Mesh { name="Patch" }; clay.SetVertices(v); clay.SetUVs(0,uv); clay.SetColors(c); clay.SetTriangles(t,0); clay.RecalculateBounds();
+        }
+        var o=new GameObject("Sign patch"); o.transform.SetParent(nest,false);
+        o.AddComponent<MeshFilter>().sharedMesh=clay; var view=o.AddComponent<MeshRenderer>(); view.sharedMaterial=GetMaterial(ref veil,"OrbitVeil");
+        view.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off; view.receiveShadows=false; return o;
+    }
     public static GameObject Kit() => Part("Medkit",Boxed,null);
     public static GameObject Cake() { var o=Part("Cake",Boxed+1,null); Part("Stand",Boxed+2,o.transform); return o; }
     // A cake of two layers with cream and berries, 13 cm high; a round table under it, one metre high here and as high as needed in the game.

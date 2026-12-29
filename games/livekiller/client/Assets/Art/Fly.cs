@@ -27,12 +27,22 @@ public sealed class Fly : MonoBehaviour
     public bool sitting, open, angry;
     public Vector3 speed;               // metres in a second, given by the game
     public int kind;
-    const float Life=1.5f, Fade=.35f;
+    const float Fade=.35f;
+    readonly GameObject[] signs=new GameObject[3];
+    Rift.Body corpse;
+    // What the aggressive and the infected fly wear on the back: another outline, not only another colour.
+    public void Dress(int mood)
+    {
+        if(!body) return;
+        if(mood>0&&!signs[mood]) signs[mood]=Forge.Sign(mood,body);
+        for(int i=1;i<3;i++) if(signs[i]) signs[i].SetActive(i==mood);
+    }
     Joint head, belly, tail, left, right, plateL, plateR;
     readonly Joint[] hips=new Joint[6], knees=new Joint[6], feet=new Joint[6];
     Stack<GameObject> home;
-    Vector3 fell, last, push, spin;
-    float clock, fall=-1, settle, spread, hit, floor;
+    Vector3 last, push, spin;
+    float clock, fall=-1, settle, spread, hit;
+    List<Rift.Surface> room;
     public bool Falling => fall>=0;
 
     public void Rig(Transform model)
@@ -50,10 +60,12 @@ public sealed class Fly : MonoBehaviour
     }
     public void Struck() { hit=1; }
     // The last hit: the wings stop, the body turns over and drops to the floor.
-    public void Fall(Stack<GameObject> pool,Vector3 way,float ground)
+    public void Fall(Stack<GameObject> pool,Vector3 way,List<Rift.Surface> found)
     {
-        home=pool; fall=0; floor=ground;
-        fell=way*.45f+Vector3.up*.55f+new Vector3(Mathf.Sin(clock*7),0,Mathf.Cos(clock*5))*.45f;
+        home=pool; fall=0; room=found;
+        // It keeps a half of its speed, the blow adds a little. From here the rules of a body lead it (Core/Body.cs).
+        var v=way*.45f+Vector3.up*.55f+new Vector3(Mathf.Sin(clock*7),0,Mathf.Cos(clock*5))*.45f; var p=transform.position;
+        corpse=new Rift.Body { x=p.x,y=p.y,z=p.z,vx=v.x,vy=v.y,vz=v.z };
         spin=new Vector3(290+90*Mathf.Sin(clock*3),130*Mathf.Cos(clock*2),240);
     }
     public void Finish()
@@ -122,17 +134,13 @@ public sealed class Fly : MonoBehaviour
         clock+=dt;
         if(!Falling) { Pose(dt); return; }
         fall+=dt;
-        float ground=floor+transform.localScale.y*.12f;
-        var at=transform.position;
-        if(at.y>ground||fell.y>0)
-        {
-            fell+=Vector3.down*7.5f*dt; at+=fell*dt;
-            if(at.y<ground&&fell.y<0) { at.y=ground; fell=new Vector3(fell.x*.35f,-fell.y*.22f,fell.z*.35f); spin*=.25f; if(fell.y<.25f) { fell=spin=Vector3.zero; } }
-            transform.position=at;
-            body.localRotation*=Quaternion.Euler(spin.x*dt,spin.y*dt,spin.z*dt);
-        }
+        corpse.Step(dt,transform.localScale.y*.12f,room);
+        transform.position=new Vector3((float)corpse.x,(float)corpse.y,(float)corpse.z);
+        if(corpse.rests) spin=Vector3.zero; else if(corpse.landed) spin*=1-Mathf.Min(.9f,dt*7);
+        body.localRotation*=Quaternion.Euler(spin.x*dt,spin.y*dt,spin.z*dt);
         Pose(dt);
-        if(fall>Life-Fade) transform.localScale*=1-Mathf.Min(.9f,dt/(Life-fall+.02f));
-        if(fall>=Life) Finish();
+        float end=(float)corpse.End;
+        if(fall>end-Fade) transform.localScale*=1-Mathf.Min(.9f,dt/(Mathf.Max(0,end-fall)+.02f));
+        if(corpse.Over) Finish();
     }
 }

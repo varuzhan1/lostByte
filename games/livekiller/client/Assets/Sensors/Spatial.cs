@@ -31,7 +31,10 @@ public sealed partial class Feed {
     ARCameraBackground backdrop;
     ARPlaneManager planes;
     ARAnchorManager anchors;
+    ARRaycastManager rays;
+    static readonly System.Collections.Generic.List<ARRaycastHit> touched=new System.Collections.Generic.List<ARRaycastHit>();
     ARAnchor centerAnchor;
+    Pose pin,link;      // where the anchor stands, and the middle of the game seen from it
     bool anchoring,haveBase;
     Pose start;      // where the game began, in the coordinates of ARKit: only the direction, never the tilt, so the floor stays level
     InputAction rotation;
@@ -41,9 +44,25 @@ public sealed partial class Feed {
     public bool HasIntrinsics {get;private set;}
     // The place and the direction of the player become the middle of the game. Called only for a new game or by the button of the player.
     public void Recenter(){
-        centerId++;haveBase=false;
+        centerId++;haveBase=false;known=0;
         if(centerAnchor&&anchors)anchors.TryRemoveAnchor(centerAnchor);
         centerAnchor=null;
+    }
+    // The next room: the middle of the game stays where it is, but from now on an anchor beside the player holds it.
+    public void Hold(){
+        if(!haveBase||!Read(out var now))return;
+        start=Home;centerId++;if(centerAnchor&&anchors)anchors.TryRemoveAnchor(centerAnchor);centerAnchor=null;
+        pin=new Pose(now.position,start.rotation);
+        if(planes){known=planes.trackables.count;planes.enabled=Thermal<2;searchUntil=Time.realtimeSinceStartup+90;}
+    }
+    int known;
+    // The surface behind the middle of the screen: only inside the outline that ARKit has really found.
+    public bool Behind(Ray ray,out Vector3 at,out Vector3 across,out Rift.Place place){
+        at=across=Vector3.zero;place=Rift.Place.Wall;
+        if(!Sees||!rays||!rays.Raycast(new Vector2(Screen.width*.5f,Screen.height*.5f),touched,TrackableType.PlaneWithinPolygon)||touched.Count==0)return false;
+        var h=touched[0];if(h.distance>7||!(h.trackable is ARPlane p))return false;
+        at=h.pose.position;across=p.normal;if(Vector3.Dot(across,ray.direction)>0)across*=-1;
+        place=p.alignment==PlaneAlignment.HorizontalUp?Rift.Place.Floor:p.alignment==PlaneAlignment.HorizontalDown?Rift.Place.Ceiling:Rift.Place.Wall;return true;
     }
     // The room could not be recognised after a pause: start with a new map.
     public void Relearn(){if(Spatial&&session&&!Tracking)session.Reset();Recenter();}
@@ -68,7 +87,7 @@ public sealed partial class Feed {
                 origin.RequestedTrackingOriginMode=XROrigin.TrackingOriginMode.NotSpecified;
                 planes=space.AddComponent<ARPlaneManager>();
                 planes.requestedDetectionMode=PlaneDetectionMode.Horizontal|PlaneDetectionMode.Vertical;
-                anchors=space.AddComponent<ARAnchorManager>();
+                anchors=space.AddComponent<ARAnchorManager>();rays=space.AddComponent<ARRaycastManager>();
                 capture=gameObject.AddComponent<ARCameraManager>();
                 capture.requestedFacingDirection=CameraFacingDirection.World;
                 capture.requestedLightEstimation=LightEstimation.AmbientIntensity;
@@ -107,11 +126,11 @@ public sealed partial class Feed {
         if(!haveBase){
             Vector3 ahead=now.rotation*Vector3.forward;
             if(Mathf.Abs(ahead.y)>.9f)ahead=now.rotation*Vector3.up*(ahead.y<0?1:-1);      // the phone looks at the floor or at the ceiling
-            ahead.y=0;start=new Pose(now.position,Quaternion.LookRotation(ahead.normalized,Vector3.up));haveBase=true;
+            ahead.y=0;start=new Pose(now.position,Quaternion.LookRotation(ahead.normalized,Vector3.up));haveBase=true;pin=start;
         }
-        if(!anchoring&&!centerAnchor&&Time.frameCount%30==0)Pin(run,centerId,start);
+        if(!anchoring&&!centerAnchor&&Time.frameCount%30==0)Pin(run,centerId,pin);
         // The search is stopped when the room is known: it costs battery and heat.
-        if(planes.enabled&&(planes.trackables.count>=24||Time.realtimeSinceStartup>searchUntil||Thermal>=2))planes.enabled=false;
+        if(planes.enabled&&(planes.trackables.count>=known+24||Time.realtimeSinceStartup>searchUntil||Thermal>=2))planes.enabled=false;
     }
     float searchUntil;
     bool Read(out Pose pose){
@@ -122,7 +141,7 @@ public sealed partial class Feed {
     }
     // The anchor is a child of the origin, so its local pose is its place on the map of ARKit. The map gets better during the game:
     // the anchor moves with it and holds the flies where they are in the room.
-    Pose Home=>centerAnchor&&centerAnchor.trackingState==TrackingState.Tracking?new Pose(centerAnchor.transform.localPosition,centerAnchor.transform.localRotation):start;
+    Pose Home=>centerAnchor&&centerAnchor.trackingState==TrackingState.Tracking?new Pose(centerAnchor.transform.localPosition+centerAnchor.transform.localRotation*link.position,centerAnchor.transform.localRotation*link.rotation):start;
     // The world of the game is the room: the origin of ARKit is moved once, then only the camera moves, exactly as the phone does.
     // No smoothing, no limits, nothing is added to the pose.
     public bool Drive(){
@@ -155,7 +174,7 @@ public sealed partial class Feed {
             // AR Foundation takes the pose in the world of the game and turns it back by the origin.
             var o=origin.TrackablesParent;var result=await anchors.TryAddAnchorAsync(new Pose(o.TransformPoint(at.position),o.rotation*at.rotation));
             if(!this||!anchors||!result.status.IsSuccess())return;
-            if(id==run&&center==centerId&&Spatial)centerAnchor=result.value;
+            if(id==run&&center==centerId&&Spatial){var back=Quaternion.Inverse(at.rotation);link=new Pose(back*(start.position-at.position),back*start.rotation);centerAnchor=result.value;}
             else if(result.value)anchors.TryRemoveAnchor(result.value);
         }catch(System.Exception){/* A device without anchors can still track rotation. */}
         finally{anchoring=false;}
@@ -183,6 +202,14 @@ public sealed partial class Feed {
     public System.Collections.Generic.List<Rift.Surface> Room()=>stand;
     public void Recenter(){}
     public void Relearn(){}
+    public void Hold(){}
+    public bool Behind(Ray ray,out Vector3 at,out Vector3 across,out Rift.Place place){
+        at=across=Vector3.zero;place=Rift.Place.Wall;if(stand==null)return false;
+        double best=7;Rift.Surface on=null;Vector3 o=ray.origin,d=ray.direction;
+        foreach(var s in stand){double t=s.Hit(o.x,o.y,o.z,d.x,d.y,d.z);if(t>0&&t<best){best=t;on=s;}}
+        if(on==null)return false;
+        at=o+d*(float)best;across=new Vector3((float)on.nx,(float)on.ny,(float)on.nz);if(Vector3.Dot(across,d)>0)across*=-1;place=on.place;return true;
+    }
     public bool driven;
     public bool Drive()=>Spatial;
     void CloseSpatial(){}

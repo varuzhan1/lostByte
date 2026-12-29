@@ -6,10 +6,26 @@ static class Harness {
     static T Get<T>(string n)=>(T)typeof(Arena).GetField(n,F).GetValue(arena);static void Set(string n,object v)=>typeof(Arena).GetField(n,F).SetValue(arena,v);
     static string Page=>typeof(Arena).GetField("page",F).GetValue(arena).ToString();
     static void Run(float seconds,int fps=60){for(int i=0;i<seconds*fps;i++)Stub.Frame(1f/fps);}
-    static void Boot(bool russian=true,bool keep=false,bool all=true){
+    // Two doubles of the camera, both compiled only with LK_HARNESS. A stand: a still camera, the view is turned by hand.
+    // A phone: pictures and tracking that the test switches off and on, as ARKit would.
+    static bool phone,sees=true,frames=true;
+    static void Phone(){
+        var f=Get<Feed>("feed");bool on=phone&&(bool)typeof(Feed).GetField("wanted",F).GetValue(f);if(!phone)return;
+        void P(string n,object v)=>typeof(Feed).GetProperty(n).SetValue(f,v);
+        P("Denied",false);P("Failed",false);P("Spatial",on);if(!on)return;
+        if(frames){typeof(Feed).GetField("lastFrame",F).SetValue(f,Time.realtimeSinceStartup);P("Tracking",sees);P("Trouble",sees?0:3);if(sees)typeof(Feed).GetField("trackedAt",F).SetValue(f,Time.realtimeSinceStartup);}
+    }
+    static void Around(float degrees=360){var q=arena.transform.rotation;for(float a=0;a<=degrees;a+=6){arena.transform.rotation=Quaternion.Euler(0,a,0);Stub.Frame(1/60f);}arena.transform.rotation=q;}
+    static void Finger(float x,float y){
+        float scale=Get<float>("scale");var o=Get<Vector2>("origin");var p=new Vector2(x,y)*scale+o;p=new Vector2(p.x,Screen.height-p.y);
+        Input.touches.Clear();Input.touches.Add(new Touch{fingerId=8,position=p,phase=TouchPhase.Began});Stub.Frame(1/60f);Input.touches.Clear();Input.touches.Add(new Touch{fingerId=8,position=p,phase=TouchPhase.Ended});Stub.Frame(1/60f);Input.touches.Clear();
+    }
+    static void Boot(bool russian=true,bool keep=false,bool all=true,bool real=false){
+        phone=real;sees=frames=true;Stub.Before=()=>{if(arena)Phone();};Time.timeScale=1;
         foreach(var g in Stub.objects.ToArray())if(!g.dead)UnityEngine.Object.Destroy(g);
         PlayerPrefs.d.Clear();if(!keep&&Directory.Exists(Application.persistentDataPath))Directory.Delete(Application.persistentDataPath,true);Directory.CreateDirectory(Application.persistentDataPath);if(!keep&&all)File.WriteAllText(Path.Combine(Application.persistentDataPath,"progress.json"),Won("LK-W01",10));Input.touches.Clear();Application.systemLanguage=russian?SystemLanguage.Russian:SystemLanguage.English;
         arena=new GameObject("Arena",typeof(Camera),typeof(AudioListener)).AddComponent<Arena>();
+        Get<Feed>("feed").Stand=!real;
     }
     static readonly string[] Ids={"1-1","1-2","1-3","1-4","1-5","2-1","2-2","2-3","2-4","2-5"};
     // A save of a player who has won the first n missions.
@@ -19,11 +35,11 @@ static class Harness {
     static void Click(params string[] labels){
         Stub.Frame(1/60f);
         var item=Stub.gui.LastOrDefault(i=>i.text!=null&&labels.Any(l=>i.text.Contains(l))&&Stub.buttons.Any(b=>b.Contains(i.r.center)));Check(item!=null,"no button "+labels[0]+" on "+Page+": "+string.Join(" | ",Stub.gui.Where(i=>i.text!=null).Select(i=>i.text)));
-        Stub.click=item.r.center;Stub.Frame(1/60f);Check(Stub.click==null,"dead button "+labels[0]+" on "+Page);
+        Stub.click=item.r.center;Stub.Frame(1/60f);Check(Stub.click==null,"dead button "+labels[0]+" on "+Page);Stub.Frame(1/60f);
     }
     static void Start(bool waves){
-        Run(1.4f);if(Page=="Safety")Click("Площадка","Area checked");if(Page=="Permissions")Click("Играть без камеры","Play without camera");
-        Click(waves?"Атака мух":"Тренировка",waves?"Fly swarm":"Training");Click("Готов","Ready");Check(Page=="Game","game did not start: "+Page);
+        Run(1.4f);if(Page=="Safety")Click("Площадка","Area checked");if(Page=="Permissions")Click("Понятно","Clear");
+        Click(waves?"Атака мух":"Тренировка",waves?"Fly swarm":"Training");if(phone){Run(1.2f);Around();}Click("Готов","Ready");Check(Page=="Game","game did not start: "+Page);
     }
     // Follows the nearest unit with one finger and fires with another, like a player would.
     static void Bot(float seconds,int fps,Func<bool> stop){
@@ -64,8 +80,6 @@ static class Harness {
         Stub.Call(arena,"Pause");Click("Выйти","Leave");Check(Page=="Home","leave");
         // Every menu page opens and has a way back
         foreach(var (open,back) in new[]{("Профиль|Profile","НАЗАД|BACK"),("Настройки|Settings","Сохранить|Save"),("Арсенал|Arsenal","НАЗАД|BACK")}){Click(open.Split('|'));Check(Page!="Home","page "+open);Click(back.Split('|'));Check(Page=="Home","back from "+open);}
-        // Camera denied: the game explains it and continues without the camera
-        Boot();Run(1.4f);Click("Площадка");Click("Включать в матчах");Click("Тренировка");Run(1);Check(Page=="CameraIssue","denied camera: "+Page);Click("Продолжить без камеры");Check(Page=="Game","play without camera");
         Console.WriteLine(checks+" checks passed");
     }
     // What the player sees and feels: aiming only by hand, bites, an empty magazine, the end, the record.
@@ -128,32 +142,41 @@ static class Harness {
     }
     // The story from the menu: every mission of the chapter is played by touches, the next one opens, the save survives a restart.
     static void Missions(){
-        Boot(true,false,false);Run(1.4f);Click("Площадка");Click("Играть без камеры");Click("Протокол");Run(.1f);Check(Page=="Story","page of the story "+Page);
+        Boot(true,false,false);Run(1.4f);Click("Площадка");Click("Понятно");Click("Протокол");Run(.1f);Check(Page=="Story","page of the story "+Page);
         Check(Stub.gui.Count(g=>g.text!=null&&g.text.Contains("Закрыто"))==4,"closed missions");
         var quests=Get<Story>("story").quests;
+        var story=Get<Story>("story");
         for(int k=0;k<quests.Length;k++){
             var q=quests[k];if(q.chapter==2&&Page=="Story"&&!Seen(q.id))Click("Глава 2");Click("Начать");Check(Page=="Calibration","calibration");Click("Готов");Check(Page=="Game","mission");
             var m=(Mission)Get<Match>("solo");Check(m.quest.id==q.id,"mission "+m.quest.id+" instead of "+q.id);Run(.6f);
-            foreach(var pair in Get<Dictionary<Unit,GameObject>>("actors"))if(pair.Key.kind==Mission.Nest){var tr=pair.Value.transform;var s=pair.Key.on;Vector3 face=tr.rotation*Vector3.up;
-                Console.WriteLine($"nest on {s.place} at {tr.position.x:F2} {tr.position.y:F2} {tr.position.z:F2} faces {face.x:F2} {face.y:F2} {face.z:F2}");Check(Vector3.Dot(face,tr.position)<0,"a nest shows its bottom");}
-            Check(Stub.gui.Any(g=>g.text==q.ru),"title of the mission");int sat=0,turned=0;
-            for(int part=0;part<60&&Page=="Game";part++){m.hp=100;Bot(5,60,()=>Page!="Game");
-                foreach(var pair in Get<Dictionary<Unit,GameObject>>("actors")){var fly=pair.Value.GetComponent<Fly>();if(pair.Key.stage==Stage.Rest)sat++;if(fly.sitting!=(pair.Key.stage==Stage.Rest))turned++;}}
-            Check(Page=="Result"&&m.outcome==1,"the bot did not finish "+q.id+": "+m.Progress+"/"+m.Total+" "+Page+" hits "+m.hits+"/"+m.shots);Check(turned==0,"pose of a sitting fly");Run(.1f);
-            Check(Stub.gui.Any(g=>g.text!=null&&g.text.Contains("Задание выполнено")),"result page");
-            Console.WriteLine($"mission {q.id}: {m.tick/120}s, stars {m.Stars}, xp {m.Xp}, hits {m.hits}/{m.shots}");
-            // The reward: belongs to the player at once, is shown after a moment, and only then the next mission.
-            int prize=Story.Gun(q.unlock);var own=Get<Progress>("progress");Check(own.Has(Get<Story>("story"),prize)&&own.Arsenal(Get<Story>("story"),11)==k+2,"weapon of "+q.id);
+            foreach(var pair in Get<Dictionary<Unit,GameObject>>("actors"))if(pair.Key.kind==Mission.Nest){var tr=pair.Value.transform;Vector3 face=tr.rotation*Vector3.up;Check(Vector3.Dot(face,tr.position)<0,"a nest shows its bottom");}
+            Check(Stub.gui.Any(g=>g.text==q.ru),"title of the mission");int turned=0,stages=0,had=Get<Progress>("progress").xp;
+            for(int part=0;part<90&&Page!="Result";part++){
+                if(Page=="Zone"){
+                    Check(m.resting&&m.Left==0&&m.units.Count==0,"a pause in a room that is not empty");Check(Seen("Остаться в этой комнате")&&Seen("Перейти в другую комнату"),"the choice after a room");
+                    int kits=m.kits,tick=m.tick;Run(2);Check(m.tick==tick&&m.units.Count==0,"somebody came back to a cleared room");Click("Забрать аптечку");Check(m.kits==Math.Min(m.rules.kitMost,kits+1)&&!Seen("Забрать аптечку"),"medkit of the room");
+                    Click("Остаться");Check(Page=="Game"&&m.stage==++stages+1,"the next stage in the same room");
+                }
+                m.hp=100;Bot(5,60,()=>Page!="Game");
+                foreach(var pair in Get<Dictionary<Unit,GameObject>>("actors"))if(pair.Value.GetComponent<Fly>().sitting!=(pair.Key.stage==Stage.Rest))turned++;}
+            Check(Page=="Result"&&m.outcome==1,"the bot did not finish "+q.id+": "+m.Progress+"/"+m.Total+" "+Page+" hits "+m.hits+"/"+m.shots);Check(turned==0,"pose of a sitting fly");Check(stages==q.Rooms-1,"stages "+stages);Run(.1f);
+            Check(Seen("Задание выполнено")&&Seen("Опыт +")&&Seen("задание ")&&Seen("первая победа"),"result page with the sources of the experience");
+            var own=Get<Progress>("progress");Check(own.xp-had==m.Xp+m.FirstXp,"experience "+(own.xp-had)+" "+m.Xp);
+            Console.WriteLine($"mission {q.id}: {m.tick/120}s, stars {m.Stars}, xp +{own.xp-had} = {own.xp}, hits {m.hits}/{m.shots}, weapons {own.Arsenal(story,11)}");
+            // Everything that the experience has reached belongs to the player at once and is shown after a moment, one after another.
+            var shop=Get<Shop>("shop");foreach(var g in shop.gates)Check(own.Has(story,Story.Gun(g.gun))==(own.xp>=g.xp),"threshold of "+g.gun);
             Check(File.ReadAllText(Path.Combine(Application.persistentDataPath,"progress.json")).Contains(q.id),"the reward is saved before it is shown");
-            int bells=Stub.sounds.Count(n=>n.Contains("Unlock"));Run(3);Check(Page=="Reward","page of the reward "+Page);Check(!Seen("НОВОЕ ОРУЖИЕ"),"closed at first");Run(1.8f);
-            Check(Seen("НОВОЕ ОРУЖИЕ ОТКРЫТО")&&Seen(arena.config.weapons[prize].title)&&Stub.sounds.Count(n=>n.Contains("Unlock"))==bells+1,"opened");
-            if(k%2==0){Click("Экипировать");Check(Get<int>("weapon")==prize,"equip the reward");}else{int w=Get<int>("weapon");Click("Продолжить");Check(Get<int>("weapon")==w,"continue keeps the weapon");}
+            for(int n=0,fresh=Get<List<int>>("prizes").Count;n<fresh;n++){
+                int prize=Get<int>("reward"),bells=Stub.sounds.Count(x=>x.Contains("Unlock"));Run(n==0?3:.6f);Check(Page=="Reward","page of the reward "+Page);Check(!Seen("НОВОЕ ОРУЖИЕ"),"closed at first");Run(1.8f);
+                Check(Seen("НОВОЕ ОРУЖИЕ ОТКРЫТО")&&Seen(arena.config.weapons[prize].title)&&Stub.sounds.Count(x=>x.Contains("Unlock"))==bells+1,"opened");
+                if(k%2==0){Click("Экипировать");Check(Get<int>("weapon")==prize,"equip the reward");}else{int w=Get<int>("weapon");Click("Продолжить");Check(Get<int>("weapon")==w,"continue keeps the weapon");}
+            }
             Check(Page=="Result","back to the result");Run(4);Check(Page=="Result","the reward is shown once");
-            Check(Stub.gui.Any(g=>g.text=="Следующее задание")==(k<quests.Length-1),"next mission button");Click("Задания");Check(Page=="Story","back to the missions");
+            Check(Stub.gui.Any(g=>g.text=="Следующее задание")==(k<quests.Length-1),"next mission button");Click("Задания");Check(Page=="Story"&&own.xp-had==m.Xp+m.FirstXp,"back to the missions, paid once");
         }
-        int xp=Get<Progress>("progress").xp;Boot(true,true);Check(Get<Progress>("progress").xp==xp&&xp>0&&Get<Progress>("progress").Open(quests,9),"progress after a restart");
+        int xp=Get<Progress>("progress").xp;Boot(true,true);quests=Get<Story>("story").quests;Check(Get<Progress>("progress").xp==xp&&xp>0&&Get<Progress>("progress").Open(quests,9),"progress after a restart");
         // Pause, defeat and the free mode after a mission.
-        Run(1.4f);Click("Площадка");if(Page=="Permissions")Click("Играть без камеры");Click("Протокол");Click("Начать");Click("Готов");Run(3);Stub.Call(arena,"Pause");Click("Продолжить");Click("Готов");Check(Page=="Game"&&Get<Match>("solo") is Mission,"resume a mission");
+        Run(1.4f);Click("Площадка");if(Page=="Permissions")Click("Понятно");Click("Протокол");Click("Начать");Click("Готов");Run(3);Stub.Call(arena,"Pause");Click("Продолжить");Click("Готов");Check(Page=="Game"&&Get<Match>("solo") is Mission,"resume a mission");
         Get<Match>("solo").hp=5;for(int i=0;i<60*120&&Page=="Game";i++)Stub.Frame(1/60f);Run(.1f);Check(Page=="Result"&&Stub.gui.Any(g=>g.text=="GAME OVER"),"defeat in a mission");Click("Задания");Click("НАЗАД");Check(Page=="Home","home");
         Click("Атака мух");Click("Готов");Check(!(Get<Match>("solo") is Mission)&&Get<Match>("solo").level==1,"the free mode after the story");
     }
@@ -178,11 +201,10 @@ static class Harness {
         var at=Spot();foreach(var (yaw,tilt) in new[]{(0f,34f),(0f,-34f),(90f,50f),(179f,-50f)}){Set("yaw",yaw);Set("tilt",tilt);Run(1.5f);Check((Spot()-at).magnitude<.04f,$"turn {yaw} {tilt}: the weapon left its place, {(Spot()-at).magnitude}");}
     }
     // ARKit is simulated: the test moves the camera as a phone would, the game must leave the world alone.
-    static void Real(bool on){var f=Get<Feed>("feed");typeof(Feed).GetProperty("Spatial").SetValue(f,true);typeof(Feed).GetProperty("Tracking").SetValue(f,on);if(on)typeof(Feed).GetField("trackedAt",F).SetValue(f,Time.realtimeSinceStartup);}
     static Unit Put(int kind,Vector3 at){var m=Get<Match>("solo");var u=new Unit(kind,m.rules){x=at.x,y=at.y,z=at.z,age=200,stage=Stage.Patrol};m.units.Add(u);Hold(u,at);return u;}
     static void Hold(Unit u,Vector3 at){u.x=at.x;u.y=at.y;u.z=at.z;u.vx=u.vy=u.vz=0;}
     static void Space(){
-        Boot();Start(true);Real(true);Call("StartSolo",true);var head=arena.transform;var actors=Get<Dictionary<Unit,GameObject>>("actors");
+        Boot(real:true);Start(true);Call("StartSolo",true);var head=arena.transform;var actors=Get<Dictionary<Unit,GameObject>>("actors");
         // Turning, looking up and walking for two minutes. No fly may jump, whatever the phone does.
         var last=new Dictionary<Unit,Vector3>();var sides=new HashSet<int>();float fastest=0;int behind=0;double seen=0;
         // Three games: two flies of the first level may miss a quarter of the room in one of them.
@@ -210,14 +232,14 @@ static class Harness {
         }
         g.units.Clear();Run(.7f);g.rounds[g.weapon]=9;Set("ammo",9);var one=Put(1,new Vector3(0,0,1));var two=Put(1,new Vector3(0,0,2));Set("readyAt",0f);g.cooldown=0;Stub.Frame(1/600f);Hold(one,new Vector3(0,0,1));Hold(two,new Vector3(0,0,2));Call("DrawUnits");Check(Call("Sight")==one,"the nearest first");
         // The phone loses its place: everything waits, nobody is hurt, nothing is doubled.
-        Call("StartSolo",true);g=Get<Match>("solo");Run(4);var before=g.units.ToArray();Check(before.Length>0,"flies");Real(false);Run(.1f);int tick=0;Run(.6f);tick=g.tick;int hp=g.hp;Run(5);
+        Call("StartSolo",true);g=Get<Match>("solo");Run(4);var before=g.units.ToArray();Check(before.Length>0,"flies");int tick=g.tick;sees=false;Run(.7f);int hp=g.hp;Run(5);
         Check(g.tick==tick&&g.hp==hp&&g.units.SequenceEqual(before)&&actors.Count==before.Length,"the world changed while the phone was lost");Check(Seen("Восстанавливаем отслеживание")||Seen("Задержи телефон")||Seen("предметы"),"hint of a lost place");Check(buzz.Heard==0,"buzzing while waiting");
-        Real(true);Run(.2f);Check(g.tick>tick&&before.Where(u=>g.units.Contains(u)).Count()>=before.Length-1&&actors.Count==g.units.Count,"the same flies after the return");
+        sees=true;Run(.5f);Check(g.tick==tick,"the game went on without the player");Run(.8f);Check(Seen("Место найдено"),"the place is found");Finger(480,300);Run(.3f);Check(g.tick>tick&&before.Where(u=>g.units.Contains(u)).Count()>=before.Length-1&&actors.Count==g.units.Count,"the same flies after the return");
         // Real walls: flies stay inside them.
         var f=Get<Feed>("feed");f.stand=Surface.Plain().Select(s=>new Surface(s.place,new[]{s.x*.6,s.y,s.z*.6},new[]{s.ax,s.ay,s.az},new[]{s.bx,s.by,s.bz})).ToList();Call("StartSolo",true);g=Get<Match>("solo");head.position=Vector3.zero;Run(3);Check(g.walls.Count>=6,"walls of the room");
         double worst=0;for(int i=0;i<60*25;i++){g.hp=100;Stub.Frame(1/60f);foreach(var u in g.units)if(u.stage!=Stage.Spawn)worst=Math.Max(worst,Math.Max(Math.Abs(u.x),Math.Abs(u.z)));}Check(worst<1.95,"a fly behind a real wall "+worst);
         // Pause and resume keep the world.
-        before=g.units.ToArray();Stub.Call(arena,"Pause");Run(1);Check(Page=="Pause"&&buzz.Heard==0,"pause");Click("Продолжить");Click("Готов");Check(Page=="Game"&&before.All(u=>g.units.Contains(u)),"flies after a pause");
+        before=g.units.ToArray();Stub.Call(arena,"Pause");Run(1);Check(Page=="Pause"&&buzz.Heard==0,"pause");Click("Продолжить");Run(1.2f);Click("Готов");Check(Page=="Game"&&before.All(u=>g.units.Contains(u)),"flies after a pause");
         Console.WriteLine(checks+" checks passed");
     }
     // The swatter, the arsenal, the drops, the wounds.
@@ -234,13 +256,13 @@ static class Harness {
         Check(Blow(-1)==1,"the net met a fly");Check(Stub.sounds.Count(n=>n.Contains("Slap"))==slaps+1&&haptics.Count>felt,"slap and a tap");Check(Blow(2.5f)==0,"the net reached 2.5 m");
         int shots=m.shots;Set("readyAt",0f);m.cooldown=0;Call("Trigger");Call("Trigger");Call("Trigger");Check(m.shots==shots+1,"one swing at a time");
         // The arsenal: everything can be looked at, closed things cannot be taken.
-        Stub.Call(arena,"Pause");Click("Выйти");Click("Арсенал");Run(.2f);Click("Bulwark");Run(.1f);Check(Seen("Заблокировано")&&Seen("Пройдите уровень")&&Get<int>("weapon")==10&&Get<int>("viewing")==8,"a closed weapon in the arsenal");Click("Мухобойка");Click("НАЗАД");
+        Stub.Call(arena,"Pause");Click("Выйти");Click("Арсенал");Run(.2f);Click("Bulwark");Run(.1f);Check(Seen("Заблокировано")&&Seen("Опыт ")&&Get<int>("weapon")==10&&Get<int>("viewing")==8,"a closed weapon in the arsenal");Click("Мухобойка");Click("НАЗАД");
         // Old and broken saves, and an old choice in the settings.
         string file=Path.Combine(Application.persistentDataPath,"progress.json");
         PlayerPrefs.SetInt("gun",5);File.Delete(file);File.Delete(file+".bak");Boot2();Check(Get<int>("weapon")==10,"an old choice opened a weapon");
-        File.WriteAllText(file,"{\"version\":1,\"xp\":80,\"medals\":[{\"id\":\"1-1\",\"stars\":2,\"best\":10,\"plays\":1}]}");Boot2();p=Get<Progress>("progress");Check(p.version==2&&p.xp==80&&p.Has(story,0)&&p.Arsenal(story,11)==2,"a save of the first version");
+        File.WriteAllText(file,"{\"version\":1,\"xp\":80,\"medals\":[{\"id\":\"1-1\",\"stars\":2,\"best\":10,\"plays\":1}]}");Boot2();p=Get<Progress>("progress");Check(p.version==3&&p.xp==80&&p.Has(story,0)&&p.Arsenal(story,11)==2,"a save of the first version");
         Call("Take",0);Boot2();Check(Get<int>("weapon")==0,"the choice after a restart");File.WriteAllText(file,"{broken");Boot2();Check(Get<Progress>("progress").xp==80,"the copy of a broken save");
-        void Boot2(){var prefs=new Dictionary<string,object>();foreach(var k in PlayerPrefs.d)prefs[k.Key]=k.Value;foreach(var g in Stub.objects.ToArray())if(!g.dead)UnityEngine.Object.Destroy(g);arena=new GameObject("Arena",typeof(Camera),typeof(AudioListener)).AddComponent<Arena>();}
+        void Boot2(){var prefs=new Dictionary<string,object>();foreach(var k in PlayerPrefs.d)prefs[k.Key]=k.Value;foreach(var g in Stub.objects.ToArray())if(!g.dead)UnityEngine.Object.Destroy(g);arena=new GameObject("Arena",typeof(Camera),typeof(AudioListener)).AddComponent<Arena>();Get<Feed>("feed").Stand=true;}
         // Drops: only from near kills in the view, few of them, the middle and the buttons stay clean, gone after a restart.
         Boot();Start(true);var head=arena.transform;head.rotation=Quaternion.identity;Run(.2f);
         Call("Splash",new Vector3(0,0,5),.14f);Check(Get<int>("splats")==0,"a far fly wetted the screen");Call("Splash",new Vector3(0,0,-1.5f),.14f);Check(Get<int>("splats")==0,"a fly behind wetted the screen");
@@ -294,8 +316,8 @@ static class Harness {
     // The client side of a duel: snapshots arrive ten times a second with a changing delay, like over the air.
     static void Duel(){
         foreach(int fps in new[]{30,60,120}){
-            Boot();Run(1.4f);Click("Площадка");Click("Включать в матчах");arena.config.duel=true;
-            var net=Get<Link>("net");var feed=Get<Feed>("feed");feed.Simulated=true;net.bench=true;feed.StandVisible=true;feed.StandLocked=false;Set("consent",true);
+            Boot();Run(1.4f);Click("Площадка");Click("Понятно");arena.config.duel=true;
+            var net=Get<Link>("net");var feed=Get<Feed>("feed");feed.Simulated=true;net.bench=true;feed.StandVisible=true;feed.StandLocked=false;
             typeof(Arena).GetMethod("OpenDuel",F).Invoke(arena,null);typeof(Arena).GetMethod("StartCalibrated",F).Invoke(arena,null);Check(Page=="Network","duel page "+Page);
             var r=new System.Random(fps);long server=0;var queue=new List<(float at,Snapshot s)>();float next=0;var now=new Snapshot{code="123456",phase="LOBBY",stage="CALIBRATION",me=1,players=2,hp=100,enemyHp=100,maxHp=100,targetWins=2,ammo=Emitter.Defaults().Select(g=>g.magazine).ToArray(),enemyOnline=true,round=1,roundNumber=1,history="",name="",enemyName="Player 2"};float end=0;
             void Send(){server+=100;var c=(Snapshot)typeof(object).GetMethod("MemberwiseClone",F).Invoke(now,null);c.serverMs=server;c.ms=(int)(Math.Max(0,end-Time.time)*1000);queue.Add((Time.time+.02f+(float)r.NextDouble()*.06f,c));}
@@ -326,6 +348,106 @@ static class Harness {
         }
         Console.WriteLine(checks+" duel checks passed");
     }
+    // The game lives only before a working camera. Everything that can go wrong with it: at the start, in a fight, between two rooms, in the background.
+    static void Gate(){
+        // No permission: an explanation, one request, a way back, nothing without the camera.
+        Boot(real:true);phone=false;Run(1.4f);Click("Площадка");Check(Seen("нужна камера")&&!Seen("без камеры"),"explanation");Click("Понятно");Check(!Seen("Камера:"),"a switch of the camera");Click("Тренировка");Run(1);
+        Check(Page=="CameraIssue"&&Seen("нет разрешения"),"denied camera: "+Page);foreach(string w in new[]{"без камеры","симул"})Check(!Seen(w),"a way around the camera");Run(20);Check(Page=="CameraIssue"&&Get<Match>("solo")==null,"the page waits");
+        Click("Повторить");Run(1);Check(Page=="CameraIssue","still denied");Click("НАЗАД");Check(Page=="Home","back to the menu");
+        PlayerPrefs.SetInt("camera",0);foreach(var way in new[]{"Атака мух","Протокол"}){Click(way);if(Page=="Story")Click("Начать");Run(1);Check(Page=="CameraIssue","an old setting opened the game: "+way);Click("НАЗАД");if(Page=="Story")Click("НАЗАД");}
+        // A permission, but no picture at the start.
+        Boot(real:true);frames=false;Run(1.4f);Click("Площадка");Click("Понятно");Click("Атака мух");Run(3);Check(Page=="Calibration"&&!Stub.gui.Any(g=>g.text=="Готов"),"ready without a picture");Run(9);Check(Page=="CameraIssue"&&Seen("не передаёт"),"no picture: "+Page);
+        frames=true;sees=false;Click("Повторить");Run(2);Check(Page=="Calibration"&&!Stub.gui.Any(g=>g.text=="Готов"),"ready without a place");sees=true;Run(1.5f);Check(!Stub.gui.Any(g=>g.text=="Готов")&&Seen("Осмотрено"),"ready before looking around");Around();Click("Готов");Check(Page=="Game","start "+Page);
+        // In a fight: at once nothing moves, soon nothing is seen or heard, the return is by the wish of the player and costs nothing.
+        var view=arena.GetComponent<Camera>();var rig=Get<Rig>("rig");var buzz=Get<Buzz>("buzz");
+        foreach(string way in new[]{"place","picture"})foreach(bool diving in new[]{false,true}){
+            var m=Get<Match>("solo");Run(4);for(int i=0;i<60*60&&(m.units.Count==0||diving&&!m.units.Any(u=>u.stage==Stage.Attack));i++){m.hp=100;Stub.Frame(1/60f);}m.hp=77;Run(1/60f);
+            var g=Get<Rift.Emitter[]>("tuned")[m.weapon];if(m.recharge==0){m.rounds[m.weapon]=1;m.Reload();}Set("previousHp",m.hp);
+            int left=m.recharge;var places=m.units.Select(u=>(u,u.x,u.y,u.z)).ToArray();float clock=Time.time;int hurt=m.hp;
+            if(way=="place")sees=false;else{frames=false;}
+            if(way=="picture")Run(.62f);Stub.Frame(1/60f);Stub.Frame(1/60f);int still=m.tick;hurt=m.hp;left=m.recharge;places=m.units.Select(u=>(u,u.x,u.y,u.z)).ToArray();
+            Run(.5f);if(way=="place")Run(.2f);Check(Page=="Game","page "+Page);
+            Check(m.tick==still&&m.hp==hurt&&m.recharge==left,"time goes on without the room");Check(places.All(q=>q.u.x==q.x&&q.u.y==q.y&&q.u.z==q.z),"flies move without the room");
+            Check(view.cullingMask==0&&!rig.gameObject.activeInHierarchy&&buzz.Heard==0&&Time.timeScale==0&&AudioListener.pause,"something of the game is still there");
+            Check(!Stub.gui.Any(x=>x.text=="ЗДОРОВЬЕ")&&Seen("Игра ждёт"),"the reason");
+            if(way=="picture")Check(Stub.gui.Any(x=>x.text==null&&x.r.width>4000&&x.c.a>.99f),"a frozen picture of the room");
+            int felt=Get<HapticFeedbackController>("haptics").Count;Finger(854,390);Run(.2f);Check(m.tick==still&&Get<HapticFeedbackController>("haptics").Count==felt,"a shot without the room");
+            sees=frames=true;Run(.5f);Check(m.tick==still,"it went on by itself");Finger(480,300);Check(m.tick==still,"too early");Run(.8f);Check(Seen("Место найдено"),"found");Finger(480,300);Stub.Frame(1/60f);
+            Check(m.tick-still<8&&m.hp==hurt,"a jump of time");Check(!m.units.Any(u=>u.stage==Stage.Warn||u.stage==Stage.Attack),"an attack from before");
+            int bites=m.bites;Run((float)m.rules.returnSeconds);Check(m.bites==bites&&m.hp==hurt,"a bite right after the return");Check(view.cullingMask!=0&&rig.gameObject.activeInHierarchy&&Time.timeScale==1&&!AudioListener.pause,"the game is back");
+        }
+        // Longer without pictures: a page with the reason; the same game goes on after it.
+        {var m=Get<Match>("solo");m.hp=60;Run(.1f);frames=false;Run(3);Check(Page=="CameraIssue"&&Seen("ничего не потеряно"),"no picture for long "+Page);int t=m.tick,h=m.hp;Run(30);Check(m.tick==t&&m.hp==h,"the page costs health");frames=true;Click("Повторить");Run(1.5f);Click("Готов");Check(Page=="Game"&&Get<Match>("solo")==m&&m.tick-t<8,"the same game");}
+        // The background in the middle of an attack.
+        {var m=Get<Match>("solo");for(int i=0;i<60*60&&!m.units.Any(u=>u.stage==Stage.Attack);i++){m.hp=100;Stub.Frame(1/60f);}int b=m.bites,h=m.hp,t=m.tick;Stub.Call(arena,"OnApplicationFocus",false);Check(Page=="Pause","pause");Run(40);Check(m.tick==t,"time in the background");Click("Продолжить");Run(1.2f);Click("Готов");Run((float)m.rules.returnSeconds);Check(m.bites==b&&m.hp==h&&m.healed==0,"a bite or a healing after the background");}
+        // A short blink holds the game and gives it back by itself.
+        {var m=Get<Match>("solo");Run(2);sees=false;Run(.1f);int t=m.tick;sees=true;Run(.3f);Check(m.tick>t&&!Get<bool>("blind"),"a blink stopped the game");}
+        Console.WriteLine("gate: start, fight, long loss, background, blink");
+    }
+    static List<Surface> Walls(double cx=0,double cz=0){
+        double f=Surface.Floor,h=1.5,y=f+h,s=2.2;
+        return new List<Surface>{new Surface(Place.Floor,new[]{cx,f,cz},new[]{s,0,0},new[]{0,0,s}),new Surface(Place.Table,new[]{cx+.2,f+.75,cz+1.4},new[]{.5,0,0},new[]{0,0,.3}),
+            new Surface(Place.Wall,new[]{cx,y,cz+s},new[]{s,0,0},new[]{0,h,0}),new Surface(Place.Wall,new[]{cx-s,y,cz},new[]{0,0,s},new[]{0,h,0}),new Surface(Place.Wall,new[]{cx+s,y,cz},new[]{0,0,s},new[]{0,h,0})};
+    }
+    static void Wipe(Match m){for(int i=0;i<60*400&&!m.done&&!m.Held&&Page=="Game";i++){m.hp=100;m.rounds[m.weapon]=99;var u=m.units.FirstOrDefault(q=>q.stage!=Stage.Spawn);if(u!=null&&m.cooldown==0)m.Fire(u);Stub.Frame(1/60f);}}
+    static void Rooms(){
+        Boot(real:true);var f=Get<Feed>("feed");f.stand=Walls();Run(1.4f);Click("Площадка");Click("Понятно");Click("Протокол");Click("Глава 1");Click("1-3.");Click("Начать");Run(1.2f);Around();Click("Готов");
+        var m=(Mission)Get<Match>("solo");var head=arena.transform;Check(m.zones.all.Count==1&&m.zones.active!=null&&m.Rooms==2,"the first room");Run(3);
+        // Shots past the flies: a trace on the found wall, none in the air, never more than the pool.
+        m.units.Clear();head.rotation=Quaternion.identity;m.Choose(m.weapon);int Count()=>Get<Marks>("traces")==null?0:Get<Marks>("traces").Count;
+        void Miss(){Set("readyAt",0f);m.cooldown=0;m.rounds[m.weapon]=9;Set("ammo",9);m.units.Clear();Call("DrawUnits");Call("Trigger");}
+        int w0=Get<int>("weapon");Set("weapon",6);m.Choose(6);Run(1);Miss();Check(Count()==1,"trace on a wall");var end=Get<Vector3>("endpoint");Check(Math.Abs(end.z-2.2)<.01,"the shot ends at the wall "+end.z);Check(Stub.sounds.Any(n=>n.Contains("Thud")),"sound of the wall");
+        head.rotation=Quaternion.Euler(0,180,0);Miss();Check(Count()==1,"a trace in the air");head.rotation=Quaternion.Euler(80,0,0);Miss();Check(Count()==2,"trace on the floor");
+        head.rotation=Quaternion.identity;for(int i=0;i<60;i++)Miss();Check(Count()==Marks.Most,"pool of the traces "+Count());Run(13);m.hp=100;Check(Count()==0,"traces for ever");
+        // A dead fly falls on the found floor and lies there for a moment; it is no threat.
+        {var u=Put(0,new Vector3(-1,.3f,.8f));Call("DrawUnits");var go=Get<Dictionary<Unit,GameObject>>("actors")[u];m.weapon=6;m.rounds[6]=9;u.hp=1;m.cooldown=0;m.Fire(u);int b=m.bites;float low=9;for(int i=0;i<60*5&&go.activeInHierarchy;i++){m.hp=100;Stub.Frame(1/60f);if(go.activeInHierarchy)low=Math.Min(low,go.transform.position.y);}
+        Check(low<Surface.Floor+.12&&low>Surface.Floor-.01,"fall on the floor "+low);Check(!go.activeInHierarchy,"a dead fly for ever");}
+        // The test has taken the nests away, so the mission begins anew.
+        Set("weapon",w0);head.rotation=Quaternion.identity;Call("StartSolo",true);m=(Mission)Get<Match>("solo");Run(3);
+        // The player walks away from the fight: it waits and shows the way back.
+        head.position=new Vector3(0,0,-5);Run(.2f);int t=m.tick;Run(2);Check(m.tick==t&&Seen("вышел из места боя"),"a fight without the player");head.position=Vector3.zero;Run(.2f);Check(m.tick>t,"back in the room");
+        Wipe(m);Check(m.resting&&m.stage==1&&m.emptied==1&&Page=="Game","the room is empty: "+Page+" "+m.Left);Run(.3f);Check(m.gift.placed&&Seen("КОМНАТА ЗАЧИЩЕНА"),"medkit on a surface");
+        // It is taken by a touch, once.
+        {var at=new Vector3((float)m.gift.x,(float)m.gift.y,(float)m.gift.z);head.rotation=Quaternion.LookRotation(at);Run(.1f);int k=m.kits;Finger(480,240);Check(m.gift.taken&&m.kits==Math.Min(m.rules.kitMost,k+1),"medkit by a touch");k=m.kits;Finger(480,240);Check(m.kits==k,"twice");}
+        Finger(480,350);Check(Page=="Zone","the choice "+Page);t=m.tick;Run(30);Check(m.tick==t&&m.units.Count==0,"a cleared room fills again");
+        Click("Перейти в другую");Check(Seen("не на экран")&&Seen("не пяться"),"safe walking");sees=false;Run(5);sees=true;Click("Я на месте");Run(.2f);Check(Seen("уже зачищено")&&!Stub.gui.Any(g=>g.text=="Начать здесь"),"the same place as a new room");
+        // The next room: other planes, looked around, confirmed by hand.
+        head.position=new Vector3(6,0,0);f.stand=Walls(6,0);Run(.3f);Check(!Stub.gui.Any(g=>g.text=="Начать здесь"),"a room without looking around");Around();Click("Начать здесь");
+        Check(Page=="Game"&&m.stage==2&&m.zones.all.Count==2&&m.zones.all[0].cleared,"the second room");Run(.5f);foreach(var u in m.units)Check(Math.Abs(u.x-6)<4,"a fly of the second room is in the first one "+u.x);foreach(var u in m.units.Where(u=>u.kind==Mission.Nest))Check(Math.Abs(u.x-6)<2.4,"nest in another room");
+        // The map is lost and the player shows the place: nothing is given twice, the room goes on.
+        int rooms=m.emptied;Stub.Call(arena,"Pause");sees=false;Click("Продолжить");Run(1);Click("Начать с этого места");head.position=Vector3.zero;f.stand=Walls();sees=true;Run(1.5f);Click("Готов");Run(.5f);Check(m.emptied==rooms&&m.stage==2&&m.zones.active.bound&&!m.zones.all[0].bound&&!m.Away,"a new link of the room");
+        Wipe(m);Check(Page=="Result"&&m.outcome==1&&m.emptied==2,"victory after two rooms "+Page);var p=Get<Progress>("progress");int xp=p.xp;Check(!p.Add(m,Get<Shop>("shop")).fresh&&p.xp==xp,"paid twice");
+        // Leaving in the middle keeps what has been earned, once.
+        Click("Играть заново");Run(1.2f);Click("Готов");m=(Mission)Get<Match>("solo");for(int i=0;i<60*20&&m.kills<2;i++){m.hp=100;m.rounds[m.weapon]=9;var u=m.units.FirstOrDefault(q=>q.stage!=Stage.Spawn&&q.kind<Mission.Nest);if(u!=null&&m.cooldown==0)m.Fire(u);Stub.Frame(1/60f);}int part=m.KillXp;xp=p.xp;Stub.Call(arena,"Pause");Click("Выйти");Check(part>0&&p.xp==xp+m.Xp,"experience of an unfinished mission");
+        // Long waves: nothing piles up.
+        Click("НАЗАД");Click("Атака мух");Run(1.2f);Click("Готов");Run(20);int things=0;
+        for(int round=0;round<3;round++){f.StartFeed();Call("StartSolo",true);var s=Get<Match>("solo");Wipe(s);Check(s.outcome==1,"waves");Run(4);
+            // Flies are kept for the next wave: never more of a kind than are in the air at the same time. Everything else has a fixed number.
+            var flies=Stub.objects.Where(g=>g.GetComponent<Fly>()!=null).ToArray();bool Of(Transform t){for(;t!=null;t=t.parent)if(flies.Contains(t.gameObject))return true;return false;}
+            int now=Stub.objects.Count(g=>!Of(g.transform));Console.WriteLine($"waves {round+1}: {s.kills} flies, models {flies.Length}, other objects {now}");
+            Check(flies.Length<=5*(s.rules.levels.Max(l=>l.active)+3),"models pile up "+flies.Length);if(round>0)Check(now<=things,"objects pile up "+things+" -> "+now);things=now;}
+        Console.WriteLine("rooms: traces, fall, leaving, medkit, next room, lost map, pay, waves");
+    }
+    static void Workshop(){
+        string file=Path.Combine(Application.persistentDataPath,"progress.json");
+        void Again(string text){Boot();File.WriteAllText(file,text);Reload();}
+        void Reload(){foreach(var g in Stub.objects.ToArray())if(!g.dead)UnityEngine.Object.Destroy(g);arena=new GameObject("Arena",typeof(Camera),typeof(AudioListener)).AddComponent<Arena>();Get<Feed>("feed").Stand=true;Run(1.4f);if(Page=="Safety")Click("Площадка");if(Page=="Permissions")Click("Понятно");}
+        Again("{\"version\":2,\"xp\":230,\"gun\":\"LK-W01\",\"medals\":[{\"id\":\"1-1\",\"stars\":3,\"best\":10,\"plays\":1}]}");var p=Get<Progress>("progress");
+        Check(p.version==3&&p.xp==230&&p.Has(Get<Story>("story"),0)&&p.Has(Get<Story>("story"),1)&&Get<int>("weapon")==0&&p.Stars("1-1")==3,"a save of the second version");
+        Click("Арсенал");Click("Улучшения");Check(Page=="Workshop","workshop "+Page);Click("Магазин");Check(Seen("Сейчас:")&&Seen("После:")&&Seen("17")&&Seen("19"),"before and after");
+        Click("Улучшить за 80");Check(p.Points==150&&p.xp==230&&p.Level(0,"magazine")==1,"bought: "+p.Points);Check(Seen("Улучшить за 160")&&Seen("Не хватает очков: 10"),"the next price");Click("Улучшить за 160");Check(p.Points==150&&p.Level(0,"magazine")==1,"bought without points");
+        Click("НАЗАД");Check(Page=="Gear","back to the arsenal");Click("НАЗАД");Start(true);var m=Get<Match>("solo");Check(m.guns[0].magazine==19&&m.Ammo==19&&arena.config.weapons[0].magazine==17,"the improvement in the game only");Run(.1f);Check(Seen(" / 19"),"on the screen");
+        // Reload: the simulation, the sound and the hands take the same time.
+        Stub.Call(arena,"Pause");Click("Выйти");p.xp+=500;Click("Арсенал");Click("Улучшения");Click("Перезарядка");Click("Улучшить за 70");Click("НАЗАД");Click("НАЗАД");Start(true);m=Get<Match>("solo");Run(.1f);Check(Math.Abs(WeaponAudioController.ReloadTime-1.44f)<.001f&&m.ReloadTicks==173,"reload "+WeaponAudioController.ReloadTime+" "+m.ReloadTicks);
+        // Paints: looking is free, wearing needs the deed; saved for this weapon only.
+        Stub.Call(arena,"Pause");Click("Выйти");Click("Арсенал");Click("Раскраски");Click("Сухой песок");Run(.1f);Check(Seen("Уничтожь мух:  0 / 60")&&!Stub.gui.Any(g=>g.text=="Нанести"),"a closed paint");p.kills=60;Click("Нанести");Check(p.Skin(Get<Shop>("shop"),0)=="sand"&&p.Skin(Get<Shop>("shop"),1)=="field","paint of one weapon");
+        Click("НАЗАД");Click("НАЗАД");Reload();p=Get<Progress>("progress");Check(p.Skin(Get<Shop>("shop"),0)=="sand"&&p.Level(0,"magazine")==1&&p.Level(0,"reload")==1&&p.spent==150,"after a restart");
+        // The difficulty: chosen before the game, the same until its end.
+        for(int g=0;g<3;g++){Click("Протокол");Click(new[]{"Лёгкая","Средняя","Сложная"}[g],new[]{"Легко","Средне","Сложно"}[g]);Click("Начать");Click("Готов");var q=(Mission)Get<Match>("solo");Check(q.grade==q.rules.grades[g]&&PlayerPrefs.GetInt("grade")==g&&q.kits==q.rules.grades[g].kitStart,"grade "+g);Call("Grade",(g+1)%3);Check(q.grade==q.rules.grades[g],"a grade changed in the game");
+            if(q.kits>0){Run(.2f);int k=q.kits;Finger(90,150);Check(q.kits==k,"a medkit at full health");q.hp=50;Run(.1f);Finger(90,150);Check(q.kits==k-1&&q.hp==85,"medkit "+q.hp);}
+            Stub.Call(arena,"Pause");Click("Выйти");Click("НАЗАД");Check(Page=="Home","home");}
+        Console.WriteLine("shop: migration, prices, before and after, magazine, reload, paints, difficulty, medkits");
+    }
     // Writes the current frame: world-space triangles for Blender and the interface as a PNG.
     static void Export(string path){
         var obj=new StringBuilder();int n=0;string N(float f)=>f.ToString("R",CultureInfo.InvariantCulture);
@@ -349,15 +471,15 @@ static class Harness {
             g.DrawString(i.text,font,brush,r,fmt);}
         b.Save(file);
     }
-    static void Part(string what){if(what=="rules")Rules();else if(what=="missions")Missions();else if(what=="space")Space();else if(what=="arms")Arms();else Rigs();Console.WriteLine(checks+" checks passed");}
+    static void Part(string what){if(what=="gate"){Gate();Console.WriteLine(checks+" checks passed");return;}if(what=="rooms"){Rooms();Console.WriteLine(checks+" checks passed");return;}if(what=="shop"){Workshop();Console.WriteLine(checks+" checks passed");return;}if(what=="rules")Rules();else if(what=="missions")Missions();else if(what=="space")Space();else if(what=="arms")Arms();else Rigs();Console.WriteLine(checks+" checks passed");}
     static void Main(string[] a){
         CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
-        if(a[0]=="play")Play();else if(a[0]=="rules"||a[0]=="rigs"||a[0]=="missions"||a[0]=="space"||a[0]=="arms")Part(a[0]);else if(a[0]=="balance")Balance();else if(a[0]=="duel")Duel();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
+        if(a[0]=="play")Play();else if(a[0]=="rules"||a[0]=="rigs"||a[0]=="missions"||a[0]=="space"||a[0]=="arms"||a[0]=="gate"||a[0]=="rooms"||a[0]=="shop")Part(a[0]);else if(a[0]=="balance")Balance();else if(a[0]=="duel")Duel();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
         else{
             Directory.CreateDirectory(a[1]);
             for(int w=0;w<11;w++){Boot();Start(true);Set("weapon",w);Get<Match>("solo").weapon=w;Bot(3.2f,60,()=>false);Run(.7f);Export(a[1]+"/weapon"+w);}
             for(int k=0;k<7;k++){Boot();Start(true);var m=Get<Match>("solo");m.units.Clear();var u=new Unit(k,m.rules){z=5,age=200,stage=Stage.Patrol};m.units.Add(u);Run(1.5f);arena.transform.rotation=Quaternion.LookRotation(new Vector3((float)u.x,(float)u.y,(float)u.z));Export(a[1]+"/unit"+k);}
-            Boot();Run(1.4f);Click("Площадка");Click("Играть без камеры");Run(1);Export(a[1]+"/home");Click("Vesper");Run(1);Export(a[1]+"/gear");Click("НАЗАД");
+            Boot();Run(1.4f);Click("Площадка");Click("Понятно");Run(1);Export(a[1]+"/home");Click("Vesper");Run(1);Export(a[1]+"/gear");Click("НАЗАД");
             Click("Настройки");Run(.1f);Export(a[1]+"/options");Click("Конфиденциальность");Run(.1f);Export(a[1]+"/privacy");
         }
     }

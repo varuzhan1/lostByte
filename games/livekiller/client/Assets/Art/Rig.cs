@@ -24,6 +24,7 @@ public sealed class Rig : MonoBehaviour
         public Vector3 foreAt, palmAt;
         public Vector3 aim, middle, tip, hand;
         public float length, used;
+        public string look;
         public readonly List<Object> assets=new List<Object>();
     }
     readonly Dictionary<int,Arms> ready=new Dictionary<int,Arms>();
@@ -318,7 +319,7 @@ public sealed class Rig : MonoBehaviour
 
     public void Fire()
     {
-        velocity=Min(28,velocity+16);
+        velocity=Min(28,velocity+16*kick);
         if(equipped<0) return;
         quiet=0;inspecting=false;
         var clips=ready[equipped].clips;
@@ -327,6 +328,19 @@ public sealed class Rig : MonoBehaviour
         clips["GameAction"].time=0;
     }
 
+    // Set by the workshop: the strength of the kick and the way back of the hand after a blow.
+    public float kick=1, recover=1;
+    // The paint of every weapon; asked again when the answer may have changed.
+    public System.Func<int,Rift.Skin> paint;
+    void Wear(Arms arms,int weapon)
+    {
+        var s=paint?.Invoke(weapon);
+        if(s==null||arms.look==s.id) return;
+        arms.look=s.id;
+        arms.skin.SetVector("_Paint",new Vector4(s.r,s.g,s.b,s.mix));
+        arms.skin.SetFloat("_Gloss",s.shine);
+        arms.skin.SetFloat("_Grain",s.scale);
+    }
     // The fly swatter. The middle of the net goes exactly where Match.Net says, because there it hits.
     float swing=-1, jolt;
     public void Swing() { swing=0; jolt=0; quiet=0; inspecting=false; }
@@ -336,7 +350,8 @@ public sealed class Rig : MonoBehaviour
     static Vector3 Net(float part) { Rift.Match.Net(part,out double x,out double y,out double z); return new Vector3((float)x,(float)y,(float)z); }
     void Wield(Arms arms,float dt,float breath,float force)
     {
-        const float back=(float)Rift.Match.SwingBack, hit=(float)Rift.Match.SwingHit, end=(float)Rift.Match.SwingEnd;
+        const float back=(float)Rift.Match.SwingBack, hit=(float)Rift.Match.SwingHit;
+        float end=back+hit+((float)Rift.Match.SwingEnd-back-hit)*recover;
         float weight=0, part=0;
         if(swing>=0)
         {
@@ -403,6 +418,7 @@ public sealed class Rig : MonoBehaviour
         if(swapping&&ready.ContainsKey(weapon)&&(draw<=.02f||equipped<0||stand)) { Swap(weapon); swapping=false; }
         draw=stand&&equipped>=0?1:MoveTowards(draw,swapping?0:1,dt/(swapping?Out:In));
         var arms=equipped<0?null:ready[equipped];
+        if(arms!=null) Wear(arms,equipped);
         if(stand!=stood) { stood=stand; first=true; if(!stand) draw=0; }
         if(arms!=null&&arms.gloves.activeSelf==stand) { arms.gloves.SetActive(!stand); arms.skin.SetFloat("_Dim",1); }
         if(stand) { if(arms!=null) Stand(arms,dt); return; }

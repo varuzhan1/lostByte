@@ -9,11 +9,14 @@ class StoryTest {
  static void Check(bool ok,string label){checks++;if(!ok)throw new Exception("story: "+label);}
  static T Read<T>(string name){return new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<T>(File.ReadAllText("client/Assets/Resources/"+name+".json"));}
  static Balance numbers=Read<Balance>("Balance");
- static Mission New(Quest q,int seed,List<Surface> room=null){return new Mission(q,Emitter.Arsenal(),numbers,room,seed);}
- static Mission Play(Quest q,int seed,double aim,double pause,Action<Mission> watch=null){
-    var r=new Random(seed);var m=New(q,seed);int k=Story.Gun(q.unlock);m.weapon=k<=0?Emitter.Swatter:new[]{0,1,2,3,4}.Where(g=>g<k).Last();if(m.Swings)return Swat(m,seed,aim,pause,watch);double next=1;
+ static Mission New(Quest q,int seed,List<Surface> room=null,Grade grade=null,int gun=0){return new Mission(q,Emitter.Arsenal(),numbers,room,seed,grade,gun);}
+ // One room after another without leaving the place, and a medkit when it is worth it: what every player can do.
+ public static void Care(Mission m){if(m.resting)m.NextRoom(true);if(m.hp<=m.rules.health-m.rules.kitHeal-10)m.Heal();}
+ public static Mission Play(Quest q,int seed,double aim,double pause,Action<Mission> watch=null,Grade grade=null,int gun=-1){
+    int k=Story.Gun(q.unlock);if(gun<0)gun=k<=0?Emitter.Swatter:new[]{0,1,2,3,4}.Where(g=>g<k).Last();
+    var r=new Random(seed);var m=New(q,seed,null,grade,gun);if(m.Swings)return Swat(m,seed,aim,pause,watch);double next=1;
     while(!m.done&&m.tick<120*600){
-        m.Update(1/60.0);if(watch!=null)watch(m);
+        m.Update(1/60.0);Care(m);if(watch!=null)watch(m);
         double t=m.tick/120.0;if(t<next)continue;next=t+pause*(.7+.6*r.NextDouble());
         if(m.Ammo==0){m.Reload();continue;}
         var a=m.units.Where(u=>u.stage!=Stage.Spawn).OrderBy(u=>u.stage==Stage.Attack?0:u.stage==Stage.Warn?1:u.kind==Mission.Nest?2:3).FirstOrDefault();
@@ -38,7 +41,7 @@ class StoryTest {
             double x=a.x,y=a.y,z=a.z,d=Math.Sqrt(x*x+y*y+z*z),along=(x*sy*cp+y*sp+z*cy*cp)/d;
             if(d<1.35&&along>.96){m.Fire(null);next=t+pause*(.6+.8*r.NextDouble());}
         }
-        m.Update(1/60.0);m.blows.Clear();if(watch!=null)watch(m);
+        m.Update(1/60.0);Care(m);m.blows.Clear();if(watch!=null)watch(m);
     }
     return m;
  }
@@ -64,7 +67,7 @@ class StoryTest {
                 phases=Math.Max(phases,x.phase);
             };
         // A quiet player who only looks: the flies must sit down and take off again.
-        for(int seed=1;seed<=3;seed++){var calm=New(q,seed);while(calm.tick<120*60){calm.Update(1/60.0);calm.hp=100;watch(calm);}}
+        for(int seed=1;seed<=3;seed++){var calm=New(q,seed);while(calm.tick<120*60){calm.Update(1/60.0);Care(calm);calm.hp=100;watch(calm);}}
         for(int seed=1;seed<=6;seed++){
             var m=Play(q,seed,.9,.34,watch);
             phases=Math.Max(phases,m.phase);
@@ -95,17 +98,6 @@ class StoryTest {
             line+="  "+q.id+" "+100*wins/N+"% "+(time/N).ToString("F0")+"s "+(stars/(double)N).ToString("F1")+"*";}
         Console.WriteLine(line);
     }
-    // The save: first run, a copy, a broken file, a file from the future, no way to cheat with wrong numbers.
-    var js=new System.Web.Script.Serialization.JavaScriptSerializer();
-    Func<string,Progress> read=s=>js.Deserialize<Progress>(s);Func<Progress,string> write=p=>js.Serialize(p);
-    string path=Path.Combine(Path.GetTempPath(),"lk-progress-"+System.Diagnostics.Process.GetCurrentProcess().Id+".json");
-    var done=Progress.Load(path,read);Check(done.version==2&&done.xp==0&&done.Rank==1&&done.Open(story.quests,0)&&!done.Open(story.quests,1),"first run");
-    var won=Play(story.quests[0],1,.9,.34);Check(done.Add(won)&&done.Open(story.quests,1)&&!done.Open(story.quests,2)&&done.xp==won.Xp,"victory opens the next mission");
-    Check(done.Save(path,write)&&done.Save(path,write)&&Progress.Load(path,read).Stars("1-1")==won.Stars,"save");
-    foreach(string bad in new[]{"","{","{\"version\":99}","{\"version\":1,\"xp\":-5}"}){File.WriteAllText(path,bad);Check(Progress.Load(path,read).Stars("1-1")==won.Stars,"the copy after "+bad);}
-    File.WriteAllText(path+".bak","?");Check(Progress.Load(path,read).xp==0,"both files are broken");
-    File.Delete(path);File.Delete(path+".bak");
-    done.xp=119;Check(done.Rank==1,"rank 1");done.xp=120;Check(done.Rank==2,"rank 2");done.xp=300;Check(done.Rank==3,"rank 3");
     Console.WriteLine("story: "+checks+" checks");
  }
 }

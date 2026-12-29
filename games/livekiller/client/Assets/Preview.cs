@@ -13,7 +13,7 @@ public partial class Arena {
     void Preview(){
         Application.runInBackground=true;
         feed.Simulated=true;host="127.0.0.1";
-        PlayerPrefs.SetInt("camera",1);consent=true;
+        PlayerPrefs.SetInt("asked",1);feed.Stand=true;
         var o=GameObject.CreatePrimitive(PrimitiveType.Quad);o.name="Simulated tag";Destroy(o.GetComponent<Collider>());
         stand=o.transform;stand.localScale=Vector3.one*.62f;
         var material=new Material(Resources.Load<Shader>("ArenaBackdrop"));material.SetVector("_Crop",new Vector4(1,1,1,0));material.SetFloat("_Flip",1);material.renderQueue=2001;

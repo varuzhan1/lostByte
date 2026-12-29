@@ -23,9 +23,10 @@ public partial class Arena {
         int only=Array.IndexOf(args,"-lang");
         foreach(bool russian in new[]{true,false}){
             if(only>=0&&args[only+1]!=(russian?"ru":"en-US"))continue;
-            ru=russian;lang=ru?"ru":"en-US";taken.Clear();consent=false;weapon=0;Directory.CreateDirectory(Path.Combine(folder,lang));
+            ru=russian;lang=ru?"ru":"en-US";taken.Clear();feed.Stand=true;weapon=0;Directory.CreateDirectory(Path.Combine(folder,lang));
             if(Array.IndexOf(args,"-rooms")>=0){OwnAll();yield return Rooms(args[Array.IndexOf(args,"-rooms")+1]);continue;}
             if(Array.IndexOf(args,"-story")>=0){yield return Chapter();continue;}
+            if(Array.IndexOf(args,"-moods")>=0){quest=story.quests[0];weapon=viewing=Emitter.Swatter;StartSolo(true);bare=true;yield return new WaitForSeconds(3);levelAt=-99;yield return Moods();bare=false;ExitGame();continue;}
             if(Array.IndexOf(args,"-new")>=0){yield return Fresh();continue;}
             OwnAll();
             weapon=4;page=Page.Home;while(!rig.Shows(4))yield return null;yield return new WaitForSeconds(1);yield return Snap("home");
@@ -38,7 +39,8 @@ public partial class Arena {
         }
         Debug.Log("SHOTS DONE");Application.Quit();
     }
-    void OwnAll(){foreach(var q in story.quests)if(!progress.Has(story,Story.Gun(q.unlock)))progress.medals.Add(new Medal{id=q.id,stars=1});}
+    // In memory only: the file of the player is never written by the camera man.
+    void OwnAll(){progress.frozen=true;foreach(var g in shop.gates)if(!progress.guns.Contains(g.gun))progress.guns.Add(g.gun);foreach(var q in story.quests)if(progress.Stars(q.id)==0)progress.medals.Add(new Medal{id=q.id,stars=1});}
     IEnumerator Picture(string name){yield return new WaitForEndOfFrame();yield return new WaitForEndOfFrame();var image=ScreenCapture.CaptureScreenshotAsTexture(2);File.WriteAllBytes(Path.Combine(folder,lang,name+".png"),image.EncodeToPNG());Destroy(image);}
     // A fly that is held in its place by the camera man.
     Unit Hang(int kind,float x,float y,float z,float vx=0,float vy=0,float vz=0,Stage stage=Stage.Patrol){
@@ -59,9 +61,17 @@ public partial class Arena {
         }
         ClearUnits();solo.units.Clear();Photo=bare=false;
     }
+    // Who attacks and how: calm, aggressive, infected, side by side: in the air, from the front before the dive, and from behind.
+    IEnumerator Moods(){
+        void Clear(){ClearUnits();solo.units.Clear();}
+        for(int n=0;n<3;n++){
+            Clear();for(int k=0;k<3;k++){var f=Hang(k==2?1:0,-.62f+k*.31f,.08f,.80f,.4f,0,n==2?.9f:-.5f,n==1?Stage.Warn:Stage.Patrol);f.mood=k;f.since=f.age-60;}
+            yield return Hold(1);yield return Picture(new[]{"moods","moods-attack","moods-back"}[n]);
+        }
+    }
     // What is new for the player: the first level with the swatter, distances, a hit, the closed arsenal, the reward.
     IEnumerator Fresh(){
-        progress=new Progress{version=Progress.Version};weapon=viewing=Emitter.Swatter;chosen=0;
+        progress=new Progress{version=Progress.Version,frozen=true};weapon=viewing=Emitter.Swatter;chosen=0;
         page=Page.Home;while(!rig.Shows(weapon))yield return null;yield return new WaitForSeconds(1);yield return Picture("01-home");
         page=Page.Story;yield return new WaitForSeconds(.4f);yield return Picture("02-campaign");
         page=Page.Gear;yield return new WaitForSeconds(1);yield return Picture("03-arsenal-swatter");
@@ -79,6 +89,12 @@ public partial class Arena {
         rig.Swing();yield return Hold(.05f);yield return Picture("11-swing");yield return Hold(.7f);rig.Swing();Time.captureFramerate=60;for(int i=0;i<13;i++){DrawUnits();yield return null;}
         u.stage=Stage.Down;Wound(u,new Vector3((float)u.x,(float)u.y,(float)u.z),10,true);rig.Contact();solo.units.Remove(u);yield return null;DrawUnits();yield return Picture("12-hit");
         yield return Hold(.12f);yield return Picture("13-blood");yield return Hold(.55f);yield return Picture("14-blood-fades");Time.captureFramerate=0;yield return Hold(2);
+        yield return Moods();
+        // Traces on a wall, near and far.
+        Clear();if(!traces)traces=Marks.Make();for(int i=0;i<6;i++){traces.Add(new Vector3(-.5f+.2f*i,.15f*(i%2),2.2f),Vector3.back,i%2==0?Vector3.forward:new Vector3(.95f,0,.3f),i/5f);yield return Hold(.12f);}
+        yield return Picture("traces-new");yield return Hold(1.2f);yield return Picture("traces");traces.Clear();
+        // The medkit of a cleared room.
+        {var kit=Forge.Kit();kit.transform.position=new Vector3(.1f,-.35f,1.1f);kit.transform.rotation=Quaternion.LookRotation(new Vector3(.1f,0,1));yield return Hold(.2f);yield return Picture("medkit");Destroy(kit);}
         // Every kind near the eye, with the shader of the game.
         OwnAll();
         for(int k=0;k<7;k++){Clear();float s=(float)new Unit(k,solo.rules).size;Hang(k,-s*.25f,k==5?-.1f:.02f,s*2.1f,k==6?.3f:.55f,.05f,-.8f);yield return Hold(1.1f);yield return Picture("kind-"+k);}
@@ -86,6 +102,18 @@ public partial class Arena {
         quest=story.quests[0];hits=6;shots=8;hp=90;solo.outcome=1;score=70;Finish(1);yield return new WaitForSeconds(.4f);yield return Picture("15-result");
         reward=0;rewardAt=Time.unscaledTime+99;while(!rig.Shows(0)){page=Page.Reward;rewardFrom=Time.unscaledTime;opened=false;yield return null;}
         ShowReward();yield return new WaitForSeconds(.8f);yield return Picture("16-reward-closed");yield return new WaitForSeconds(.55f);yield return Picture("17-reward-opens");yield return new WaitForSeconds(1);yield return Picture("18-reward");
+        // The workshop, the paints, the choice after a room.
+        prizes.Clear();reward=-1;progress.xp=1500;progress.kills=80;progress.sick=30;progress.hard=3;
+        foreach(int g in new[]{10,4}){
+            viewing=g;page=Page.Gear;while(!rig.Shows(g))yield return null;yield return new WaitForSeconds(.8f);yield return Picture("shop-arsenal-"+g);
+            OpenShop(Page.Workshop);yield return new WaitForSeconds(.3f);yield return Picture("shop-improve-"+g);CloseShop();
+            OpenShop(Page.Paint);for(int i=0;i<shop.skins.Length;i++){look=i;yield return new WaitForSeconds(.5f);yield return Picture("shop-paint-"+g+"-"+shop.skins[i].id);}CloseShop();
+        }
+        quest=System.Array.Find(story.quests,q=>q.id=="1-3");weapon=viewing=0;StartSolo(true);yield return new WaitForSeconds(1);foreach(var one in solo.units)one.mood=0;solo.hp=55;hp=previousHp=55;yield return new WaitForSeconds(2);yield return Picture("room-hud");
+        while(!mission.resting&&!solo.done){solo.hp=Mathf.Max(solo.hp,60);solo.rounds[weapon]=9;var aimed=solo.units.FirstOrDefault(q=>q.stage!=Stage.Spawn);if(aimed!=null&&solo.cooldown==0)solo.Fire(aimed);yield return null;}
+        yield return new WaitForSeconds(.5f);yield return Picture("room-cleared");solo.hp=55;Between(Walk.Rest);yield return new WaitForSeconds(.3f);yield return Picture("room-choice");
+        Between(Walk.Move);yield return new WaitForSeconds(.3f);yield return Picture("room-walk");Between(Walk.Scan);yield return new WaitForSeconds(.3f);yield return Picture("room-scan");
+        ExitGame();quest=null;page=Page.Home;
         weapon=0;reward=-1;chosen=1;quest=story.quests[1];StartSolo(true);yield return new WaitForSeconds(1);yield return Picture("19-level2-title");
         ExitGame();quest=null;
     }
@@ -97,6 +125,7 @@ public partial class Arena {
             quest=q;weapon=q.number<4?q.number*2-1:4;StartSolo(true);float began=Time.time,last=0;int n=0;yield return new WaitForSeconds(.9f);yield return Snap(q.id+"-title");
             while(page!=Page.Result&&Time.time-began<75){
                 if(page==Page.Pause)page=Page.Game;
+                if(page==Page.Zone){yield return Snap(q.id+"-room");Stay(mission);}
                 hp=solo.hp=Mathf.Max(solo.hp,60);float t=Time.time-began;
                 var target=solo.units.Where(u=>u.stage!=Stage.Spawn).OrderBy(u=>u.stage==Stage.Attack?0:u.kind>=Mission.Nest?1:u.stage==Stage.Rest?2:3).FirstOrDefault();
                 if(target!=null){

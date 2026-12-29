@@ -59,7 +59,7 @@ public struct Color32 {public byte r,g,b,a;public Color32(byte x,byte y,byte z,b
 public struct Rect {public float x,y,width,height;public Rect(float a,float b,float c,float d){x=a;y=b;width=c;height=d;}public Vector2 center=>new Vector2(x+width/2,y+height/2);public bool Contains(Vector2 p)=>p.x>=x&&p.x<x+width&&p.y>=y&&p.y<y+height;}
 public struct Ray {public Vector3 origin,direction;public Vector3 GetPoint(float d)=>origin+direction*d;}
 public struct Matrix4x4 {public float m11;public Vector3 t,s;public static Matrix4x4 TRS(Vector3 a,Quaternion q,Vector3 b)=>new Matrix4x4{t=a,s=b};}
-public static class Mathf {
+public static class Mathf {public static float Atan(float a)=>MathF.Atan(a);public static float Atan2(float a,float b)=>MathF.Atan2(a,b);
     public const float PI=MathF.PI,Deg2Rad=PI/180,Rad2Deg=180/PI;
     public static float Min(params float[] v)=>v.Min();public static float Max(params float[] v)=>v.Max();public static int Min(int a,int b)=>Math.Min(a,b);public static int Max(int a,int b)=>Math.Max(a,b);
     public static float Clamp(float v,float a,float b)=>Math.Max(a,Math.Min(b,v));public static int Clamp(int v,int a,int b)=>Math.Max(a,Math.Min(b,v));public static float Clamp01(float v)=>Clamp(v,0,1);
@@ -105,13 +105,13 @@ public class GameObject:Object {
 public class RangeAttribute:Attribute {public RangeAttribute(float a,float b){}}
 public class TooltipAttribute:Attribute {public TooltipAttribute(string s){}}
 public enum CameraClearFlags{SolidColor}
-public class Camera:Behaviour {public float lens;public Matrix4x4 projectionMatrix=>new Matrix4x4{m11=1/Mathf.Tan((lens>0?lens:fieldOfView)*.5f*Mathf.Deg2Rad)};
+public class Camera:Behaviour {public int cullingMask=-1;public float lens;public Matrix4x4 projectionMatrix=>new Matrix4x4{m11=1/Mathf.Tan((lens>0?lens:fieldOfView)*.5f*Mathf.Deg2Rad)};
     public float fieldOfView=60,nearClipPlane=.3f,farClipPlane=1000;public Color backgroundColor;public CameraClearFlags clearFlags;public float aspect=>(float)Screen.width/Screen.height;public void ResetProjectionMatrix(){}
     public Ray ViewportPointToRay(Vector3 p){float h=MathF.Tan(fieldOfView*Mathf.Deg2Rad/2);return new Ray{origin=transform.position,direction=(transform.rotation*new Vector3((p.x*2-1)*h*aspect,(p.y*2-1)*h,1)).normalized};}
     public Vector3 WorldToScreenPoint(Vector3 w){var v=Quaternion.Inverse(transform.rotation)*(w-transform.position);float h=MathF.Tan(fieldOfView*Mathf.Deg2Rad/2)*v.z;return new Vector3((v.x/(h*aspect)+1)*Screen.width/2,(v.y/h+1)*Screen.height/2,v.z);}
 }
 public enum LightType{Directional}public class Light:Behaviour {public LightType type;public float intensity=1;public Color color;}
-public class AudioListener:Behaviour {}
+public class AudioListener:Behaviour {public static bool pause;}
 public class AudioClip:Object {public float[] data;public int rate;public static AudioClip Create(string n,int len,int ch,int hz,bool s)=>new AudioClip{name=n,data=new float[len],rate=hz};public float length=>data.Length/(float)rate;public bool SetData(float[] d,int o){data=(float[])d.Clone();return true;}}
 public enum AudioRolloffMode{Logarithmic}public class AudioLowPassFilter:Behaviour {public float cutoffFrequency;}public enum AudioReverbPreset{Livingroom,Auditorium,Plain}public class AudioReverbFilter:Behaviour {public AudioReverbPreset reverbPreset;}
 public class AudioSource:Behaviour {public AudioClip clip;public float volume=1,panStereo,pitch=1,spatialBlend,dopplerLevel,minDistance,maxDistance,spread;public AudioRolloffMode rolloffMode;public bool bypassListenerEffects;public void PlayDelayed(float t)=>Play();public bool loop,isPlaying,playOnAwake;public float time;public void Play(){isPlaying=true;if(!loop)Stub.sounds.Add(clip.name);}public void Stop()=>isPlaying=false;}
@@ -138,7 +138,7 @@ public class TextAsset:Object {public string text;}
 public static class Resources {
     public static T Load<T>(string n) where T:Object{if(typeof(T)==typeof(Shader))return (T)(Object)new Shader{name=n};if(typeof(T)==typeof(TextAsset))return (T)(Object)new TextAsset{text=System.IO.File.ReadAllText("client/Assets/Resources/"+n+(System.IO.File.Exists("client/Assets/Resources/"+n+".json")?".json":".txt"))};return typeof(T)==typeof(Texture2D)?(T)(Object)new Texture2D{name=n}:null;}
     public static void UnloadAsset(Object o){}public static ResourceRequest LoadAsync<T>(string n) where T:Object=>new ResourceRequest();public static object UnloadUnusedAssets()=>null;}
-public static class Time {public static float time,deltaTime=1/60f;public static int frameCount;public static float unscaledTime=>time;public static float realtimeSinceStartup=>time;public static float unscaledDeltaTime=>deltaTime;public static float timeScale=1;}
+public static class Time {public static float time,real,deltaTime=1/60f,unscaledDeltaTime=1/60f;public static int frameCount;public static float unscaledTime=>real;public static float realtimeSinceStartup=>real;public static float timeScale=1;}
 public enum ScreenOrientation{LandscapeLeft,LandscapeRight}
 public static class SleepTimeout {public const int NeverSleep=-1,SystemSetting=-2;}
 public static class Screen {public static int width=1920,height=960,sleepTimeout;public static Rect safeArea=new Rect(0,0,1920,960);public static ScreenOrientation orientation;}
@@ -169,6 +169,7 @@ public static class GUI {public static Color color=Color.white;public static GUI
     public static bool Button(Rect r,GUIContent c,GUIStyle s){Stub.buttons.Add(r);if(Stub.click is Vector2 p&&r.Contains(p)){Stub.click=null;return true;}return false;}
     public static string TextField(Rect r,string s,int n,GUIStyle g)=>s;public static float HorizontalSlider(Rect r,float v,float a,float b)=>v;}
 public static class Stub {
+    public static Action Before;      // what the phone does before a frame: a new picture of the camera
     public class Item {public Rect r;public Color c;public string text,image="";public int size;public bool center,serif;public Rect uv=new Rect(0,0,1,1);}
     public static List<GameObject> objects=new List<GameObject>();public static List<Item> gui=new List<Item>();public static List<Rect> buttons=new List<Rect>();public static List<string> sounds=new List<string>();public static Vector2? click;public static string opened;
     public static Func<string,int,float,float> Measure=(s,z,w)=>s.Split('\n').Sum(l=>MathF.Ceiling(Math.Max(1,l.Length*z*.56f/w)))*z*1.2f;
@@ -176,7 +177,7 @@ public static class Stub {
     public static void Call(object o,string n,params object[] a){var k=(o.GetType(),n);if(!cache.TryGetValue(k,out var m))cache[k]=m=k.Item1.GetMethod(n,BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.DeclaredOnly);
         if(m!=null)try{m.Invoke(o,a);}catch(TargetInvocationException e){System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerException).Throw();}}
     internal static void Kill(GameObject g){objects.Remove(g);foreach(var c in g.parts){Call(c,"OnDestroy");c.dead=true;}foreach(var k in g.transform.kids.ToArray())Kill(k.gameObject);}
-    public static void Frame(float dt){Time.deltaTime=dt;Time.time+=dt;Time.frameCount++;
+    public static void Frame(float dt){Before?.Invoke();Time.unscaledDeltaTime=dt;Time.real+=dt;Time.deltaTime=dt*Time.timeScale;Time.time+=Time.deltaTime;Time.frameCount++;
         foreach(var g in objects.ToArray())if(!g.dead&&g.activeInHierarchy)foreach(var b in g.parts.OfType<MonoBehaviour>().ToArray()){
             foreach(var e in b.co.ToArray())if(!e.MoveNext())b.co.Remove(e);
             foreach(var t in b.timers.Where(t=>t.at<=Time.time).ToArray()){b.timers.Remove(t);Call(b,t.n);}

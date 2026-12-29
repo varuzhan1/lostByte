@@ -10,10 +10,23 @@ using UnityEngine.Android;
 public sealed partial class Feed : MonoBehaviour
 {
     // The preview on a computer has no printed tags: PreviewStand moves one through the virtual hall.
-    public bool Simulated, StandVisible, StandLocked;
+    public bool StandVisible, StandLocked;
+    // Test doubles. They do not exist in the program that the player gets: there only a working camera opens the game.
+#if UNITY_EDITOR||LK_CAPTURE||LK_PREVIEW||LK_HARNESS
+    public bool Simulated { get; set; }      // a duel with a drawn tag
+    public bool Stand { get; set; }          // a solo game before a still camera
+#else
+    public bool Simulated => false;
+    public bool Stand => false;
+#endif
+    // The room is seen now and the phone knows its place in it. A permission alone is not enough.
+    public bool Sees => Stand || Live && Spatial && Tracking;
+    public bool Failed { get; private set; }      // there is a permission but no augmented reality
+
     public Vector2 TagPoint { get; private set; }      // place of the tag in the picture, -1..1
     public bool Live { get { return Simulated || (Spatial || stream != null && stream.isPlaying) && Time.realtimeSinceStartup - lastFrame < .6f; } }
     public bool Denied { get; private set; }
+    public bool Asking { get; private set; }      // the system asks for the permission now
     public bool Calibrated { get { return Simulated ? opponent != 0 : track.Calibrated; } }
     public bool Visible { get { return Simulated ? StandVisible : Live && track.Visible(Time.realtimeSinceStartup); } }
     public bool Locked { get { return Simulated ? StandLocked : Live && track.Locked(Time.realtimeSinceStartup); } }
@@ -76,7 +89,7 @@ public sealed partial class Feed : MonoBehaviour
     IEnumerator Open()
     {
         starting = true;
-        Denied = false;
+        Denied = Failed = false;
 #if UNITY_ANDROID && !UNITY_EDITOR
         if (!Permission.HasUserAuthorizedPermission(Permission.Camera))
         {
@@ -91,15 +104,18 @@ public sealed partial class Feed : MonoBehaviour
         }
 #else
         if (!Application.HasUserAuthorization(UserAuthorization.WebCam))
-            yield return Application.RequestUserAuthorization(UserAuthorization.WebCam);
+            { Asking = true; yield return Application.RequestUserAuthorization(UserAuthorization.WebCam); Asking = false; }
         Denied = !Application.HasUserAuthorization(UserAuthorization.WebCam);
 #endif
         if (Denied || !wanted || paused) { starting=false; yield break; }
 #if UNITY_IOS && !UNITY_EDITOR
         if(AllowSpatial){
+            // A solo game lives only in the real room: a plain picture of the camera does not replace it.
             yield return OpenSpatial();
-            if(Spatial||!wanted||paused){starting=false;yield break;}
+            starting=false;Failed=!Spatial&&wanted&&!paused;yield break;
         }
+#else
+        if(AllowSpatial){starting=false;Failed=true;yield break;}
 #endif
         starting = false;
         foreach (var device in WebCamTexture.devices)

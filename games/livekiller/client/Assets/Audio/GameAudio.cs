@@ -5,7 +5,7 @@ using Cue=EquipmentSound.Cue;
 
 public enum Bus { Master, Player, Opponent, Environment, Interface, Fly, Notice, Victory, Defeat }
 public enum Chamber { Neutral, SmallRoom, LargeRoom, OpenSpace }
-public enum Fx { Click, Tick, Go, Hit, Hurt, Slap, Bite, Level, Warn, RoundWon, RoundLost, Draw, Victory, Defeat, Joined, Bed, Unlock }
+public enum Fx { Click, Tick, Go, Hit, Hurt, Slap, Bite, Level, Warn, RoundWon, RoundLost, Draw, Victory, Defeat, Joined, Bed, Unlock, Heal, Thud }
 
 // Volumes of the categories. The microphone is never used: the room is chosen by the player.
 public static class SoundSettings {
@@ -200,7 +200,7 @@ public sealed class GameAudioManager:MonoBehaviour {
     public void Take(int weapon,int variation)=>Emit(profiles[weapon].Shot(variation),Bus.Player,.8f,3,null,false,1,0,Cue.Fire,true);
     public void Weapon(int weapon,Cue cue,bool rival,Vector3? at,bool hidden){
         var bus=rival?Bus.Opponent:Bus.Player;var profile=profiles[weapon];
-        if(cue!=Cue.Fire){Emit(profile.Get(cue),bus,cue==Cue.Material?.5f:.75f,2,at,hidden,1,0,cue,true);return;}
+        if(cue!=Cue.Fire){Emit(profile.Get(cue),bus,cue==Cue.Material?.5f:.75f,2,at,hidden,cue==Cue.Reload?EquipmentSound.ReloadTime/WeaponAudioController.ReloadTime:1,0,cue,true);return;}
         float pitch=.985f+.03f*(float)random.NextDouble(),gain=.76f+.08f*(float)random.NextDouble();
         var clip=profile.Next(random);
         Emit(clip,bus,gain,3,at,hidden,pitch,0,cue,true);
@@ -208,8 +208,8 @@ public sealed class GameAudioManager:MonoBehaviour {
         if(!rival)Emit(profile.Get(Cue.Mechanical),bus,.16f,1,null,false,1,.03f,Cue.Mechanical,true);
         if(environment.Echo>0)Emit(clip,bus,gain*environment.Echo,1,at,true,pitch*.99f,environment.Delay,cue,true);
     }
-    static Bus Of(Fx fx)=>fx==Fx.Click?Bus.Interface:fx==Fx.Bite?Bus.Fly:fx==Fx.Slap?Bus.Player:fx==Fx.Unlock||fx==Fx.Level||fx==Fx.Victory||fx==Fx.RoundWon?Bus.Victory:fx==Fx.Defeat||fx==Fx.RoundLost?Bus.Defeat:Bus.Notice;
-    public void Play(Fx fx,Vector3? at=null)=>Emit(effects[(int)fx],Of(fx),.8f,4,at);
+    static Bus Of(Fx fx)=>fx==Fx.Click?Bus.Interface:fx==Fx.Bite?Bus.Fly:fx==Fx.Slap||fx==Fx.Thud?Bus.Player:fx==Fx.Unlock||fx==Fx.Level||fx==Fx.Victory||fx==Fx.RoundWon?Bus.Victory:fx==Fx.Defeat||fx==Fx.RoundLost?Bus.Defeat:Bus.Notice;
+    public void Play(Fx fx,Vector3? at=null)=>Emit(effects[(int)fx],Of(fx),fx==Fx.Thud?.45f:.8f,fx==Fx.Thud?1:4,at);
     public void Silence(bool rival)=>pool.Stop(v=>v.gun&&v.cue!=Cue.Fire&&v.cue!=Cue.Mechanical&&v.bus==(rival?Bus.Opponent:Bus.Player));
     public void Bed(bool on){
         bed.volume=SoundSettings.Gain(Bus.Environment);
@@ -235,6 +235,7 @@ public static class EffectSound {
         {Fx.Joined,new[]{new[]{0,520,.12f,.6f},new[]{.12f,780,.22f,.6f}}},
         {Fx.RoundWon,new[]{new[]{0,660,.16f,.7f},new[]{.13f,880,.34f,.8f}}},
         {Fx.RoundLost,new[]{new[]{0,440,.18f,.7f},new[]{.15f,330,.38f,.8f}}},
+        {Fx.Heal,new[]{new[]{0,440,.16f,.5f},new[]{.09f,660,.20f,.6f},new[]{.20f,990,.45f,.6f}}},
         {Fx.Draw,new[]{new[]{0,520,.16f,.7f},new[]{.18f,520,.28f,.7f}}},
         {Fx.Victory,new[]{new[]{0,523,.22f,.7f},new[]{.13f,659,.22f,.7f},new[]{.26f,784,.24f,.75f},new[]{.40f,1047,.75f,.9f},new[]{.40f,784,.70f,.4f}}},
         {Fx.Defeat,new[]{new[]{0,392,.30f,.8f},new[]{.22f,330,.32f,.75f},new[]{.46f,262,.75f,.8f}}}};
@@ -262,6 +263,13 @@ public static class EffectSound {
                 double s=(double)i/rate,n=random.NextDouble()*2-1;low+=(n-low)*.55;wet+=(low-wet)*.10;ring+=2*Math.PI*(640-900*s)/rate;
                 double late=Math.Max(0,s-.018);
                 data[i]=(float)(low*1.6*Math.Exp(-s*150)+.55*Math.Sin(ring)*Math.Exp(-s*70)+.25*Math.Sin(ring*2.71)*Math.Exp(-s*110)+wet*6*(1-Math.Exp(-late*900))*Math.Exp(-late*42)*(.7+.3*Math.Sin(2*Math.PI*61*s)));
+            }
+        }else if(fx==Fx.Thud){
+            // A bullet in plaster: a short dull knock and some crumbs.
+            data=new float[(int)(.30f*rate)];double low=0,dust=0;
+            for(int i=0;i<data.Length;i++){
+                double s=(double)i/rate,n=random.NextDouble()*2-1;low+=(n-low)*.30;dust+=(n-dust)*.62;
+                data[i]=(float)(low*2.2*Math.Exp(-s*85)+.7*Math.Sin(2*Math.PI*(210-300*s)*s)*Math.Exp(-s*55)+dust*.30*Math.Exp(-Math.Max(0,s-.03)*16)*(random.NextDouble()<.16?1:.12));
             }
         }else if(fx==Fx.Unlock){
             // Two clicks of a lock, a breath of air, then an open chord that grows upwards.

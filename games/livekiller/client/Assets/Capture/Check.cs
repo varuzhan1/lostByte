@@ -37,7 +37,7 @@ public partial class Arena {
             if(name!=null)File.WriteAllBytes(Path.Combine(folder,name+".png"),shot.EncodeToPNG());
         }
         var grounds=new[]{new Color(.93f,.93f,.90f),new Color(.03f,.03f,.04f),new Color(.20f,.62f,.28f)};
-        foreach(var q in story.quests)if(!progress.Has(story,Story.Gun(q.unlock)))progress.medals.Add(new Medal{id=q.id,stars=1});      // in memory only
+        feed.Stand=true;OwnAll();      // in memory only
         weapon=0;StartSolo(false);
         for(int i=0;i<config.weapons.Length;i++){
             StartSolo(false);if(i>0)Next();      // a fresh minute for every model

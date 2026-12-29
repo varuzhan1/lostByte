@@ -4,7 +4,7 @@ Scope
 This policy covers Shot Zone 1.0.0 for iPhone from LostByte. The game is played solo and offline. No account is needed.
 
 Camera and motion
-With permission, the game shows the rear camera image as the play background. Motion data can change the direction of view. Processing stays on the device. The game does not record video, send images anywhere or recognize faces. Revoke camera access in iOS Settings at any time. The game remains fully playable without it.
+With permission, the game shows the rear camera image as the play background. Motion data can change the direction of view. Processing stays on the device. The game does not record video, send images anywhere or recognize faces. Revoke camera access in iOS Settings at any time. The game takes place only in augmented reality: without the camera missions do not start, the menus, the arsenal and the settings stay available. The map of the room lives in the memory of the phone during a game and is neither saved nor sent.
 
 Local storage
 Settings, scores and records are kept on the device until you delete the app and its data. Offloading the app can retain this information. iOS manages device backups. Camera frames exist only in device memory during play.

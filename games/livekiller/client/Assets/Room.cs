@@ -5,28 +5,30 @@ using Rift;
 public partial class Arena {
     // Before a game, and again after a pause.
     void Ready(){
-        bool waits=consent&&!feed.Live,seeks=consent&&feed.Live&&feed.Spatial&&!feed.Tracking;float t=Time.unscaledTime-calibrationStart;
+        bool waits=!feed.Live&&!feed.Stand,seeks=!duel&&!waits&&!Steady;float seen=feed.Stand||resuming||scanned?1:(float)scan.Cover(waveChoice?Wide:.5);
         Header(resuming?T("Back to the room","Возвращение в комнату"):T("Look around","Осмотрись"));
         string how=waits?T("Waiting for the camera…","Ожидание камеры…"):
             seeks?Hint(resuming?1:feed.Trouble):
-            feed.Spatial?T("The flies live in your room, on every side. Turn and take small steps: they stay where they are. The mark is always in the middle of the screen.","Мухи живут в твоей комнате, со всех сторон. Поворачивайся и делай небольшие шаги: они остаются на своих местах. Прицел всегда в центре экрана."):
-            T("The flies are on every side. Turn the phone or use the round stick to look all around. Two quick taps on the stick bring the view back.","Мухи летают со всех сторон. Осматривайся поворотом телефона или круглым джойстиком. Два быстрых касания джойстика возвращают обзор вперёд.");
+            !duel?T("The flies live in your room, on every side. Turn and take small steps: they stay where they are. The mark is always in the middle of the screen.","Мухи живут в твоей комнате, со всех сторон. Поворачивайся и делай небольшие шаги: они остаются на своих местах. Прицел всегда в центре экрана."):
+            T("Next you choose the room of the duel and find the tag.","Дальше выберешь комнату дуэли и найдёшь метку.");
         Label(new Rect(50,135,850,92),how,21,seeks?cyan:white);
         Label(new Rect(50,226,850,52),T("Make sure there is enough free space around you. Watch your surroundings.","Убедитесь, что вокруг достаточно свободного места. Следите за окружающей обстановкой."),17,orange);
-        if(consent&&feed.Spatial&&feed.Tracking&&!duel)Label(new Rect(50,280,850,28),feed.Surfaces>1?T("Surfaces found: ","Найдено поверхностей: ")+feed.Surfaces:T("Look slowly at the floor and the walls: the flies will sit down there.","Медленно посмотри на пол и стены: мухи будут на них садиться."),17,cyan);
-        if(!waits&&!seeks&&Row(3,T("Ready","Готов"),true)){StartCalibrated();return;}
+        if(!duel&&!waits&&!seeks){
+            if(seen<1)Sweep(new Rect(50,282,560,10),seen);
+            else Label(new Rect(50,280,850,28),feed.Surfaces>1?T("Surfaces found: ","Найдено поверхностей: ")+feed.Surfaces:T("Look slowly at the floor and the walls: the flies will sit down there.","Медленно посмотри на пол и стены: мухи будут на них садиться."),17,cyan);
+        }
+        if(!waits&&!seeks&&seen>=1&&Row(3,T("Ready","Готов"),true)){if(!duel)scanned=true;StartCalibrated();return;}
         // After a pause the player may stand in another place.
-        if(resuming&&feed.Spatial&&Btn(new Rect(395,326,340,50),T("Start from this place","Начать с этого места"))){feed.Relearn();lastLive=Time.unscaledTime;if(solo!=null)solo.Forget();fitted=false;learnAt=0;}
-        if((waits||seeks)&&t>8&&!duel&&Btn(new Rect(50,398,340,49),T("Continue without camera","Продолжить без камеры"))){consent=false;feed.StopFeed();StartCalibrated();return;}
+        if(resuming&&feed.Spatial&&Btn(new Rect(395,326,340,50),T("Start from this place","Начать с этого места"))){feed.Relearn();lastLive=Time.unscaledTime;if(solo!=null)solo.Forget();fitted=false;learnAt=0;Moved();}
         Back();
     }
     string Hint(int trouble)=>trouble==2?T("Too fast. Hold the phone still for a moment.","Слишком быстро. Задержи телефон на мгновение."):
         trouble==3?T("Point the camera slowly at the things around you","Медленно направьте камеру на окружающие предметы"):
         trouble==4?T("Not enough light","Недостаточно света"):T("Finding your place in the room…","Восстанавливаем отслеживание…");
-    void Blind(){
-        Pic(new Rect(200,170,560,92),bar,new Color(ink.r,ink.g,ink.b,.62f));
-        Shade(new Rect(210,178,540,40),Hint(feed.Trouble),20,white);
-        Shade(new Rect(210,218,540,30),T("The game waits, the flies do not attack","Игра ждёт, мухи не нападают"),15,cyan);
+    bool scanned;      // the player has already looked around since the start of the program
+    // A new middle of the room: the old places mean nothing any more, but what has been cleared stays cleared.
+    void Moved(){
+        var m=mission;if(m==null)return;var a=m.zones.active;m.zones.Unbind();if(a!=null)m.zones.Link(a,0,0,0);
     }
 
     // ---------- drops on the screen ----------
@@ -57,7 +59,7 @@ public partial class Arena {
     }
     // The middle, the health and the buttons stay clean.
     bool Free(float x,float y){
-        float a=(x-480)/190,b=(y-240)/120;if(a*a+b*b<1||y<100&&(x<270||x>320&&x<640))return false;
+        float a=(x-480)/190,b=(y-240)/120;if(a*a+b*b<1||y<100&&(x<270||x>320&&x<640)||y<185&&x<190)return false;
         foreach(var pad in new[]{pads.fire,pads.reload,pads.aim,pads.pause,pads.stick,pads.swap}){float u=x-pad.CX,v=y-pad.CY,r=pad.w*.5f+34;if(u*u+v*v<r*r)return false;}
         return true;
     }

@@ -11,8 +11,8 @@ class CoreTest {
  static Unit Ready(Match m){return m.units.Find(u=>u.stage!=Stage.Spawn);}
  static void Main(string[] args){
     // "story" and "core" run one half, for test-core.ps1; without a word both run side by side.
-    if(args.Length>0&&args[0]=="story"){StoryTest.Run();return;}
-    var story=args.Length>0?null:System.Threading.Tasks.Task.Run(()=>StoryTest.Run());
+    if(args.Length>0&&args[0]=="story"){SurvivalTest.Run();StoryTest.Run();return;}
+    var story=args.Length>0?null:System.Threading.Tasks.Task.Run(()=>{SurvivalTest.Run();StoryTest.Run();});
     // The numbers of the owner
     var n=Numbers();
     Check(n.levels.Select(l=>l.flies).SequenceEqual(new[]{5,8,12,16,20,25,30,35,40,50}),"flies of the levels");

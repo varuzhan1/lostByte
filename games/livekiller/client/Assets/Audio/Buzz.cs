@@ -7,7 +7,7 @@ using Rift;
 // Six voices at most: the attackers first, then the nearest. Three seamless loops are made once at the start.
 public sealed class Buzz {
     public const int Size=6;
-    sealed class Wing { public AudioSource source;public AudioLowPassFilter shade;public Transform place;public Unit unit;public float volume,pitch=1; }
+    sealed class Wing { public AudioSource source;public AudioLowPassFilter shade;public Transform place;public Unit unit;public float volume,pitch=1,end; }
     Wing[] wings;
     AudioClip[] loops;
     readonly List<Unit> order=new List<Unit>();
@@ -49,13 +49,14 @@ public sealed class Buzz {
             Wing w=null;foreach(var x in wings)if(x.unit==u){w=x;break;}
             bool fresh=w==null;
             if(fresh){
-                foreach(var x in wings)if(x.unit==null){w=x;break;}
+                foreach(var x in wings)if(x.unit==null&&(w==null||x.end<w.end))w=x;
                 w.unit=u;w.volume=0;w.source.clip=loops[u.kind==Mission.Nest?2:u.kind==2||u.kind==4||u.kind==Mission.Queen?1:0];
             }
             var at=At(u);w.place.position=at;
             float speed=Mathf.Sqrt((float)(u.vx*u.vx+u.vy*u.vy+u.vz*u.vz)),own=1+.045f*Mathf.Sin((float)u.offset*7.3f);
             bool angry=u.stage==Stage.Attack||u.stage==Stage.Warn,scared=u.stage==Stage.Evade||u.stage==Stage.Retreat;
-            float pitch=u.kind==Mission.Nest?own:tone[u.kind]*own*(.93f+.10f*Mathf.Min(1.4f,speed/1.4f))*(u.stage==Stage.Attack?1.17f:angry?1.07f:scared?1.12f:1);
+            float pitch=u.kind==Mission.Nest?own:tone[u.kind]*own*(.93f+.10f*Mathf.Min(1.4f,speed/1.4f))*(u.stage==Stage.Attack?1.17f:angry?1.07f:scared?1.12f:1)
+                *(u.mood==Unit.Angry?1.16f:u.mood==Unit.Sick?.80f*(1+.07f*Mathf.Sin(Time.time*19)):1);      // the aggressive one is shrill, the infected one is low and trembles
             float volume=loud[u.kind]*(u.kind==Mission.Nest?1:.72f+.22f*Mathf.Min(1,speed/lunge)+(angry?.25f:0))*Mathf.Min(1,u.age/60f)*gain*.55f;
             float k=1-Mathf.Exp(-12*dt);w.pitch=fresh?pitch:Mathf.Lerp(w.pitch,pitch,k);w.volume=Mathf.Lerp(w.volume,volume,k);
             // The head hides a sound that comes from behind: it is darker there.
@@ -65,10 +66,19 @@ public sealed class Buzz {
             if(fresh){w.source.time=w.source.clip.length*Mathf.Repeat((float)u.offset*.37f+3,1);w.source.Play();}
         }
     }
-    static void Drop(Wing w){w.source.Stop();w.unit=null;w.volume=0;}
+    // A voice fades in a few hundredths of a second: an abrupt stop of a wave is heard as a click.
+    const float Tail=.06f;
+    static void Drop(Wing w){w.unit=null;w.end=Time.unscaledTime+Tail;}
+    public void Tick(){
+        if(wings==null)return;
+        foreach(var w in wings)if(w.unit==null&&w.source.isPlaying){
+            float left=(w.end-Time.unscaledTime)/Tail;
+            if(left<=0){w.source.Stop();w.volume=0;}else w.source.volume=w.volume*left;
+        }
+    }
     public void Silence(){if(wings!=null)foreach(var w in wings)if(w.unit!=null)Drop(w);}
     public void Release(){
-        Silence();if(loops!=null)foreach(var c in loops)if(c)UnityEngine.Object.Destroy(c);
+        Silence();if(wings!=null)foreach(var w in wings)if(w.source)w.source.Stop();if(loops!=null)foreach(var c in loops)if(c)UnityEngine.Object.Destroy(c);
         if(root)UnityEngine.Object.Destroy(root);wings=null;loops=null;
     }
     // Two seconds with whole periods of everything inside, so the end meets the beginning without a click.

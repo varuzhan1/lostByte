@@ -25,7 +25,7 @@ public partial class Arena {
         sensitivity=Mathf.Clamp(PlayerPrefs.GetFloat("sensitivity",1),.4f,2.2f);
         quality=Mathf.Clamp(PlayerPrefs.GetInt("quality",3),0,3);
         Calm=PlayerPrefs.GetInt("calm",SystemCalm()?1:0)==1;
-        consent=PlayerPrefs.GetInt("camera")==1;
+        grade=Mathf.Clamp(PlayerPrefs.GetInt("grade",1),0,config.balance.grades.Length-1);
         host=config.endpoint??"";
         Texture2D Art(string name)=>Resources.Load<Texture2D>("Hud/"+name);
         plate=Art("Plate");plateHot=Art("PlateHot");bar=Art("Bar");cross=Art("Cross");glow=Art("Glow");health=Art("Health");banner=Art("Title");
@@ -125,7 +125,8 @@ public partial class Arena {
             field=new GUIStyle(GUI.skin.textField){fontSize=25,alignment=TextAnchor.MiddleCenter};
         }
         GUI.matrix=Matrix4x4.TRS(origin,Quaternion.identity,Vector3.one*scale);
-        if(page!=Page.Game)Box(new Rect(-2000,-1000,5000,3000),ink,page==Page.Lobby||page==Page.Calibration ? .43f:page==Page.Home||page==Page.Gear ? .22f:page==Page.Reward?.30f:.87f);
+        Cover();
+        if(page!=Page.Game)Box(new Rect(-2000,-1000,5000,3000),ink,page==Page.Lobby||page==Page.Calibration||page==Page.Zone&&walk!=Walk.Move ? .50f:page==Page.Home||page==Page.Gear||page==Page.Paint ? .22f:page==Page.Reward?.30f:.87f);
         if(page==Page.Game){Hud();return;}
         if(duel&&Lost){
             Header(T("Connection failed","Ошибка связи"));
@@ -134,7 +135,7 @@ public partial class Arena {
             if(snap==null&&Row(1,T("Try again","Повторить"),true))net.error=null;
             Back();return;
         }
-        if(page!=Page.Intro&&page!=Page.Lobby&&page!=Page.Result&&page!=Page.Reward&&Btn(new Rect(812,40,100,42),ru?"EN":"RU")){ru=!ru;Save();}
+        if(page!=Page.Intro&&page!=Page.Lobby&&page!=Page.Result&&page!=Page.Reward&&page!=Page.Workshop&&Btn(new Rect(812,40,100,42),ru?"EN":"RU")){ru=!ru;Save();}
         switch(page){
         case Page.Intro:
             if(launchIcon)GUI.DrawTexture(new Rect(411,55,138,138),launchIcon);
@@ -144,20 +145,21 @@ public partial class Arena {
         case Page.Safety:
             Header(T("Clear your play area","Подготовь площадку"));
             Label(new Rect(50,135,850,160),T("Play in a clear private space away from roads and stairs. Turn around freely: the flies are on every side. Watch what is around you and do not walk backwards. Never point the camera at bystanders. Pause if anyone enters or if you feel dizzy.","Выбери свободное место в помещении, вдали от дорог и лестниц. Убедитесь, что вокруг достаточно свободного места. Следите за окружающей обстановкой и не пятьтесь назад. Не направляй камеру на людей. Сделай паузу, если кто-то вошёл или у тебя закружилась голова.")+(config.duel?T(" Use tags on stands with a consenting partner."," Используй метки на подставках с согласия напарника."):""),22,white);
-            if(Row(3,T("Area checked","Площадка проверена"),true))page=PlayerPrefs.HasKey("camera")?Page.Home:Page.Permissions;break;
+            if(Row(3,T("Area checked","Площадка проверена"),true))page=PlayerPrefs.GetInt("asked")==1?Page.Home:Page.Permissions;break;
         case Page.Permissions:
             Header(T("Camera access","Доступ к камере"));
-            Label(new Rect(50,147,840,120),T("Camera frames stay on this device. During setup for each round you can see your surroundings behind the targets. You can also play without the camera.","Кадры остаются на устройстве. С камерой ты увидишь мишени на фоне реального пространства. Также можно играть без камеры."),22,white);
-            if(Row(3,T("Enable for matches","Включать в матчах"),true))CameraChoice(true);
-            if(Row(4,T("Play without camera","Играть без камеры")))CameraChoice(false);break;
+            Label(new Rect(50,147,840,120),T("The flies live in your real room, so the game needs the camera. The picture and the map of the room stay on this phone: nothing is recorded or sent. iOS will ask for the permission before the first game.","Мухи живут в твоей настоящей комнате, поэтому игре нужна камера. Картинка и карта комнаты остаются на телефоне: ничего не записывается и не отправляется. Перед первой игрой iOS спросит разрешение."),22,white);
+            if(Row(3,T("Clear","Понятно"),true)){PlayerPrefs.SetInt("asked",1);PlayerPrefs.Save();page=Page.Home;}break;
         case Page.Calibration: Ready();break;
         case Page.CameraIssue:
             Header(T("Camera unavailable","Камера недоступна"));
-            Label(new Rect(50,126,855,75),T("Allow camera access in Settings and retry. Solo modes also work without it.","Разреши доступ к камере в настройках и повтори попытку. В одиночных режимах камера необязательна."),20,white);
-            if(Row(1,T("Try again","Повторить"),true))Calibrate(waveChoice,resuming);
-            if(!duel&&Row(2,T("Continue without camera","Продолжить без камеры"))){consent=false;StartCalibrated();}
+            Label(new Rect(50,126,855,75),feed.Denied?T("The game has no permission for the camera. Open the settings of iOS, switch Camera on and come back.","У игры нет разрешения на камеру. Открой настройки iOS, включи «Камера» и вернись."):
+                feed.Failed?T("Augmented reality has not started on this phone. Close other programs that use the camera and try again.","Дополненная реальность не запустилась на этом телефоне. Закрой другие программы с камерой и повтори."):
+                T("The camera gives no picture. Close other programs that use it and try again.","Камера не передаёт изображение. Закрой другие программы с камерой и повтори."),20,white);
+            if(resuming)Label(new Rect(50,350,855,30),T("The game waits: nothing is lost.","Игра ждёт: ничего не потеряно."),17,cyan);
+            if(Row(1,T("Try again","Повторить"),!feed.Denied))Calibrate(waveChoice,resuming);
 #if UNITY_IOS && !UNITY_EDITOR
-            if(Row(3,T("Open Settings","Настройки iOS"))){settingsPending=true;feed.OpenSettings();}
+            if(Row(2,T("Open Settings","Настройки iOS"),feed.Denied)){settingsPending=true;feed.OpenSettings();}
 #endif
             Back();break;
         case Page.Home:
@@ -169,9 +171,13 @@ public partial class Arena {
             if(Row(3,T("Arsenal:  ","Арсенал:  ")+Called(weapon))){viewing=weapon;page=Page.Gear;}
             if(Btn(new Rect(50,385,158,48),T("Profile","Профиль")))page=Page.Profile;
             if(Btn(new Rect(215,385,165,48),T("Settings","Настройки")))page=Page.Options;
-            if(Btn(new Rect(640,385,272,48),consent?T("Camera: on","Камера: включена"):T("Camera: off","Камера: выключена")))CameraChoice(!consent);
+            if(Btn(new Rect(640,385,272,48),T("Difficulty:  ","Сложность:  ")+Named(Hard)))Grade((grade+1)%config.balance.grades.Length);
+            Label(new Rect(480,178,430,26),NextGun(),16,white);Gauge(new Rect(480,206,430,7),NextPart(),cyan);
             Label(new Rect(480,145,430,38),T("LOADOUT    /    ","СНАРЯЖЕНИЕ    /    ")+Called(weapon),19,cyan);break;
         case Page.Story: StoryPage();break;
+        case Page.Zone: ZonePage();break;
+        case Page.Workshop: WorkshopPage();break;
+        case Page.Paint: PaintPage();break;
         case Page.Gear: GearPage();break;
         case Page.Reward: RewardPage();break;
         case Page.Credits: Credits();break;
@@ -202,13 +208,12 @@ public partial class Arena {
         case Page.Controls:
             Header(T("Controls","Управление"));
             if(Row(0,T("Left-handed","Левая рука")+(left?"  +":"  -")))left=!left;
-            if(Row(1,motion?T("Motion","Поворот телефона"):T("Swipe","Свайп")))motion=!motion;
+            Label(new Rect(50,208,330,50),T("The view turns with the phone","Обзор поворачивается вместе с телефоном"),16,white);
             if(Row(2,T("Vibration:  ","Вибрация:  ")+Strength)){haptics.level=(haptics.level+1)%4;Feel(Haptic.Heavy);}
-            sensitivity=Slide(T("Aim sensitivity","Чувствительность"),sensitivity,0,.4f,2.2f);
-            size=Slide(T("Button size","Размер кнопок"),size,1,.95f,1.22f);
-            inset=Slide(T("Side margin","Отступ по бокам"),inset,2,0,70);
-            lift=Slide(T("Raise buttons","Высота кнопок"),lift,3,0,35);
-            opacity=Slide(T("Opacity","Непрозрачность"),opacity,4,.5f);
+            size=Slide(T("Button size","Размер кнопок"),size,0,.95f,1.22f);
+            inset=Slide(T("Side margin","Отступ по бокам"),inset,1,0,70);
+            lift=Slide(T("Raise buttons","Высота кнопок"),lift,2,0,35);
+            opacity=Slide(T("Opacity","Непрозрачность"),opacity,3,.5f);
             if(Row(4,T("Save","Сохранить"),true)){Save();page=Page.Home;}break;
         case Page.Network: NetworkPage();break;
         case Page.Lobby: LobbyPage();break;
@@ -241,8 +246,11 @@ if(mission!=null)MissionResult();else SoloResult();break;
         else Fact(3,T("HITS","ПОПАДАНИЯ"),hits+" / "+shots,white);
         Fact(4,T("ACCURACY","ТОЧНОСТЬ"),100*hits/Mathf.Max(shots,1)+"%",white);
         Fact(5,T("BEST STREAK","ЛУЧШАЯ СЕРИЯ"),Say(solo.best),white);
-        if(Btn(new Rect(50,378,330,56),T("Play again","Играть заново"),true)){ClearUnits();Calibrate(solo.campaign);}
-        if(Btn(new Rect(395,378,250,56),T("Main menu","Главное меню")))ExitGame();
+        if(far)Label(new Rect(50,344,860,28),Paid(),16,cyan);
+        if(reward>=0){if(Btn(new Rect(50,378,540,56),T("New weapon: ","Новое оружие: ")+config.weapons[reward].title,true))ShowReward();return;}
+        if(Btn(new Rect(50,378,270,56),T("Play again","Играть заново"),true)){ClearUnits();Calibrate(solo.campaign);return;}
+        if(Btn(new Rect(335,378,250,56),T("Main menu","Главное меню"))){ExitGame();return;}
+        if(far)Offer(new Rect(600,378,310,56));
     }
     string Handling(Emitter gun)=>gun.mode==FireMode.Swing?T("Let the fly come within an arm and strike","Подпусти муху на расстояние руки и бей"):
         gun.mode==FireMode.Auto?T("Automatic: hold to fire","Автоматический огонь: удерживай"):
@@ -280,9 +288,6 @@ if(mission!=null)MissionResult();else SoloResult();break;
         }
         if(policyPages.Count==0)policyPages.Add(config.title);
     }
-    void CameraChoice(bool enabledForMatches){
-        consent=enabledForMatches;PlayerPrefs.SetInt("camera",consent?1:0);PlayerPrefs.Save();page=Page.Home;
-    }
     float Slide(string label,float value,int row,float min=0,float max=1){
         Label(new Rect(455,134+row*48,265,39),label,16,white);
         return GUI.HorizontalSlider(new Rect(704,147+row*48,196,27),value,min,max);
@@ -298,7 +303,7 @@ if(mission!=null)MissionResult();else SoloResult();break;
         fx=Slide(T("Flashes and blood","Вспышки и кровь"),fx,1);
         if(Btn(new Rect(456,327,456,50),Calm?T("Less motion:  on","Меньше движения:  вкл."):T("Less motion:  off","Меньше движения:  выкл.")))Calm=!Calm;
         if(Btn(new Rect(456,267,456,50),T("Sound and haptics","Звук и вибрация"))){Save();page=Page.Sound;}
-        if(Btn(new Rect(456,398,192,49),T("Camera","Камера"))){Save();page=Page.Permissions;}
+        if(Btn(new Rect(456,398,240,49),T("Camera access","Доступ к камере"))){Save();feed.OpenSettings();}
         if(Btn(new Rect(745,398,167,49),T("Save","Сохранить"),true)){Save();page=Page.Home;}
     }
     // ---------- the screen of a match ----------
@@ -326,6 +331,7 @@ if(mission!=null)MissionResult();else SoloResult();break;
         int many=solo.Multiplier;
         Label(new Rect(530,14,46,20),T("SERIES","СЕРИЯ"),10,cyan,true);
         Title(new Rect(530,30,46,30),Say("x",many),19,many>1?cyan:white);
+        if(solo.campaign){AidHud();if(solo.BonusOpen)Shade(new Rect(22,176,150,20),Say(T("Series for a medkit ","Серия за аптечку "),Mathf.Min(solo.combo,solo.Streak),Of(solo.Streak)),12,white);}
         if(mission!=null)return;
         if(solo.campaign){
             Gauge(new Rect(400,79,160,6),(float)solo.cleared/solo.Now.flies,cyan);
@@ -365,6 +371,7 @@ if(mission!=null)MissionResult();else SoloResult();break;
         // Touches are read in ControlsInput; on a phone only the drawing pass is needed.
         var now=Event.current.type;
         if(now!=EventType.Repaint&&(Application.isMobilePlatform||now!=EventType.MouseDown&&now!=EventType.MouseUp))return;
+        if(!duel&&blind){Blind();Round(pads.pause,pauseArt);if(!Application.isMobilePlatform&&Input.touchCount==0&&Tap(pads.pause))Pause();return;}
         // Bites redden the edges of the screen; weak health makes them pulse.
         float red=hitAt>Time.time?Mathf.Clamp01((hitAt-Time.time)/.35f)*.85f:0;
         if(hp>0&&hp*100<=(duel?snap.maxHp:config.balance.health)*config.balance.lowHealth)red=Mathf.Max(red,.30f+.16f*Mathf.Sin(Time.time*5));
@@ -376,7 +383,11 @@ if(mission!=null)MissionResult();else SoloResult();break;
             if(p.z<=0)continue;
             var v=Virtual(p);float top=Mathf.Max(96,v.y-240*view.projectionMatrix.m11*(float)u.size*.5f/Mathf.Max(.3f,p.z)-12);
             if(u.hp<u.full)Gauge(new Rect(v.x-24,top,48,5),(float)u.hp/u.full,orange);
-            if(u.stage==Stage.Warn||u.stage==Stage.Attack)Shade(new Rect(v.x-20,top-34,40,32),"!",28,orange,true);
+            if(u.stage==Stage.Warn||u.stage==Stage.Attack){
+                // The shape of the sign tells who attacks, the bar tells when: nothing depends on colour or sound.
+                Shade(new Rect(v.x-40,top-36,80,32),u.mood==Unit.Sick?"!!!":u.mood==Unit.Angry?"▲!":"!",28,orange,true);
+                if(u.stage==Stage.Warn&&u.kind<Mission.Nest)Gauge(new Rect(v.x-22,top-6,44,4),(u.age-u.since)/(float)(solo.Warning(u)*Match.Rate),white);
+            }
         }
         if(duel)DuelHud();else SoloHud();
         Round(pads.pause,pauseArt);
@@ -384,10 +395,9 @@ if(mission!=null)MissionResult();else SoloResult();break;
         // The reticle never tells what is under it; it only confirms a hit that has already happened.
         bool hit=Time.time<flashAt;float wide=hit?31:27;
         Pic(new Rect(c.x-wide,c.y-wide,wide*2,wide*2),cross,hit?orange:white);
-        if(duel)DuelOverlay();else {Points();Arrows();if(mission!=null)MissionHud();else LevelBanner();}
-        if(blind&&!duel)Blind();
+        if(duel)DuelOverlay();else {Points();BiteHud();if(mission!=null&&mission.resting)ClearedHud();else{Arrows();if(mission!=null)MissionHud();else LevelBanner();}}
         if(chargeAt>=0)Gauge(new Rect(c.x-50,c.y+38,100,7),(Time.time-chargeAt)/.65f,cyan);
-        var gun=config.weapons[weapon];
+        var gun=Gun;
         bool empty=ammo<=0&&!Reloading;
         if(Melee){}
         else if(Reloading){Shade(new Rect(c.x-150,c.y+46,300,24),T("Reloading","Перезарядка"),16,white);Gauge(new Rect(c.x-50,c.y+72,100,6),ReloadPart,cyan);}

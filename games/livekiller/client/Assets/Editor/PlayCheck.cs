@@ -29,6 +29,7 @@ public static class PlayCheck {
                 if(!arena||!arena.GetComponent<Feed>())throw new Exception("Boot");
                 var rig=UnityEngine.Object.FindFirstObjectByType<Rig>(FindObjectsInactive.Include);
                 if(!rig)throw new Exception("Rig");
+                arena.GetComponent<Feed>().Stand=true;      // the editor has no ARKit
                 arena.SendMessage("StartSolo",true);
                 // Dune was the reported regression. Select it in memory only.
                 if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SZ_GRIP_CHECK"))){

@@ -12,16 +12,16 @@ public partial class Arena {
     float Effects=>effective==0?fx*.6f:fx;
     void Calibrate(bool waves,bool resume=false){
         waveChoice=waves;resuming=resume;settingsPending=false;
-        page=Page.Calibration;calibrationStart=Time.unscaledTime;
+        page=Page.Calibration;calibrationStart=Time.unscaledTime;scan.Unsee();steadyAt=-1;AudioListener.pause=false;
         feed.AllowSpatial=!duel;
-        if(consent)feed.StartFeed();
+        feed.StartFeed();
         if(motion&&!duel&&SystemInfo.supportsGyroscope&&!feed.Spatial)Input.gyro.enabled=true;
     }
     void StartCalibrated(){
         HapticFeedbackController.Prepare();
         lastLive=Time.unscaledTime;
         if(resuming){
-            resuming=false;Center();learnAt=0;page=Page.Game;Screen.sleepTimeout=SleepTimeout.NeverSleep;
+            resuming=false;Center();learnAt=0;page=Page.Game;blind=false;lostAt=seenAt=-1;if(!duel)solo.Settle();Screen.sleepTimeout=SleepTimeout.NeverSleep;
         }else if(duel)page=Page.Network;
         else StartSolo(waveChoice);
     }
@@ -35,6 +35,7 @@ public partial class Arena {
         if(solo!=null)solo.charge=-1;
     }
     void OnDestroy(){
+        Time.timeScale=1;AudioListener.pause=false;
         Application.lowMemory-=LowMemory;if(rig)rig.ReleaseView();buzz.Release();
         Rest();
     }
@@ -101,6 +102,8 @@ public partial class Arena {
             }
             if(t.phase==TouchPhase.Began){
                 if(pads.pause.Hit(p.x,p.y)){Pause();return false;}
+                if(Pressed(p)){if(page!=Page.Game)return false;continue;}
+                if(blind)continue;
                 if(pads.fire.Hit(p.x,p.y)){if(fireFinger<0)fireFinger=id;}
                 else if(pads.aim.Hit(p.x,p.y)){if(!Melee)aim=!aim;}
                 else if(!duel&&!feed.Spatial&&pads.stick.Hit(p.x,p.y)){

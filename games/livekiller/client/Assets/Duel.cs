@@ -19,7 +19,7 @@ public partial class Arena {
     float ReloadPart=>duel?1-Mathf.Clamp01((reloadUntil-Time.time)/WeaponAudioController.ReloadTime):1-solo.recharge/(float)solo.ReloadTicks;
     void OpenDuel(){
         nick=PlayerPrefs.GetString("nick","");
-        if(!consent&&!feed.Simulated){page=Page.Permissions;return;}
+        if(PlayerPrefs.GetInt("asked")!=1&&!feed.Simulated){page=Page.Permissions;return;}
         duel=true;retries=0;round=told=shownRound=-1;rivalThere=wasGone=false;lastStage="";Calibrate(false);
     }
     static string Clean(string s){

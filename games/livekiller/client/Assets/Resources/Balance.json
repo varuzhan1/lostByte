@@ -11,20 +11,40 @@
   "warnSeconds": 0.8,
   "lungeSpeed": 2.6,
   "reloadSeconds": 1.6,
+  "reactSeconds": 0.7,
+  "behindPart": 1.45,
+  "returnSeconds": 1.2,
+  "kitHeal": 35,
+  "kitMost": 3,
+  "sickHealth": 10,
+  "xpNest": 8,
+  "xpBoss": 30,
+  "xpBonus": 10,
+  "xpRoom": 10,
+  "grades": [
+    {"id": "easy", "en": "Easy", "ru": "Лёгкая", "flies": 0.75, "speed": 0.8, "attempts": 0.7, "harm": 0.65, "xp": 1, "kitStart": 2, "kitRoom": 1, "streak": 4},
+    {"id": "medium", "en": "Medium", "ru": "Средняя", "flies": 1, "speed": 1, "attempts": 1, "harm": 1, "xp": 1.25, "kitStart": 1, "kitRoom": 1, "streak": 6},
+    {"id": "hard", "en": "Hard", "ru": "Сложная", "flies": 1.35, "speed": 1.2, "attempts": 1.3, "harm": 1.4, "xp": 1.6, "kitStart": 0, "kitRoom": 1, "streak": 9}
+  ],
+  "tempers": [
+    {"warn": 0.8, "speed": 2.6, "range": 0.30, "harm": 1, "rest": 0.9, "will": 1, "xp": 2},
+    {"warn": 0.75, "speed": 3.2, "range": 0.30, "harm": 1.2, "rest": 1.5, "will": 3, "xp": 3},
+    {"warn": 1.1, "speed": 2.2, "range": 0.34, "harm": 2, "rest": 1.9, "will": 2, "xp": 4}
+  ],
   "trainingSeconds": 60,
   "trainingGoal": 10,
   "flyHealth": [20, 20, 40, 30, 300, 100, 900],
   "flySize": [0.12, 0.13, 0.18, 0.13, 0.36, 0.34, 0.42],
   "levels": [
-    {"flies": 5, "active": 2, "spawnSeconds": 2.2, "speed": 0.5, "agility": 1.6, "dodgeSeconds": 0, "near": 1.2, "far": 2.3, "attackSeconds": 6, "attackers": 1, "bite": 5, "mix": [2, 1, 0, 0], "boss": false, "around": 0.45, "close": 0.35},
-    {"flies": 8, "active": 2, "spawnSeconds": 2.0, "speed": 0.58, "agility": 1.8, "dodgeSeconds": 7, "near": 1.2, "far": 2.36, "attackSeconds": 5.5, "attackers": 1, "bite": 5, "mix": [2, 2, 0, 0], "boss": false, "around": 0.6, "close": 0.3},
-    {"flies": 12, "active": 3, "spawnSeconds": 1.8, "speed": 0.66, "agility": 2.1, "dodgeSeconds": 6, "near": 1.2, "far": 2.42, "attackSeconds": 5, "attackers": 1, "bite": 5, "mix": [2, 2, 1, 0], "boss": false, "around": 0.75, "close": 0.3},
-    {"flies": 16, "active": 3, "spawnSeconds": 1.6, "speed": 0.74, "agility": 2.4, "dodgeSeconds": 5, "near": 1.2, "far": 2.48, "attackSeconds": 4.6, "attackers": 1, "bite": 5, "mix": [2, 2, 1, 1], "boss": false, "around": 0.9, "close": 0.25},
-    {"flies": 20, "active": 4, "spawnSeconds": 1.4, "speed": 0.82, "agility": 2.7, "dodgeSeconds": 4.5, "near": 1.2, "far": 2.54, "attackSeconds": 4.2, "attackers": 2, "bite": 5, "mix": [2, 2, 1, 1], "boss": false, "around": 1, "close": 0.25},
-    {"flies": 25, "active": 4, "spawnSeconds": 1.3, "speed": 0.9, "agility": 3.0, "dodgeSeconds": 4, "near": 1.2, "far": 2.6, "attackSeconds": 3.8, "attackers": 2, "bite": 5, "mix": [1, 2, 1, 2], "boss": false, "around": 1, "close": 0.22},
-    {"flies": 30, "active": 5, "spawnSeconds": 1.1, "speed": 0.98, "agility": 3.3, "dodgeSeconds": 3.5, "near": 1.2, "far": 2.66, "attackSeconds": 3.5, "attackers": 2, "bite": 5, "mix": [1, 2, 1, 2], "boss": false, "around": 1, "close": 0.2},
-    {"flies": 35, "active": 5, "spawnSeconds": 1.0, "speed": 1.07, "agility": 3.7, "dodgeSeconds": 3, "near": 1.2, "far": 2.72, "attackSeconds": 3.2, "attackers": 2, "bite": 5, "mix": [1, 2, 2, 2], "boss": false, "around": 1, "close": 0.2},
-    {"flies": 40, "active": 6, "spawnSeconds": 0.9, "speed": 1.16, "agility": 4.1, "dodgeSeconds": 2.6, "near": 1.2, "far": 2.78, "attackSeconds": 3.0, "attackers": 3, "bite": 5, "mix": [1, 1, 2, 2], "boss": false, "around": 1, "close": 0.2},
-    {"flies": 50, "active": 6, "spawnSeconds": 0.8, "speed": 1.25, "agility": 4.5, "dodgeSeconds": 2.2, "near": 1.2, "far": 2.84, "attackSeconds": 2.8, "attackers": 3, "bite": 5, "mix": [1, 1, 2, 3], "boss": true, "around": 1, "close": 0.2}
+    {"flies": 5, "active": 2, "spawnSeconds": 2.2, "speed": 0.5, "agility": 1.6, "dodgeSeconds": 0, "near": 1.2, "far": 2.3, "attackSeconds": 6, "attackers": 1, "bite": 5, "mix": [2, 1, 0, 0], "boss": false, "angry": 0, "sick": 0, "around": 0.45, "close": 0.35},
+    {"flies": 8, "active": 2, "spawnSeconds": 2.0, "speed": 0.58, "agility": 1.8, "dodgeSeconds": 7, "near": 1.2, "far": 2.36, "attackSeconds": 5.5, "attackers": 1, "bite": 5, "mix": [2, 2, 0, 0], "boss": false, "angry": 0.1, "sick": 0, "around": 0.6, "close": 0.3},
+    {"flies": 12, "active": 3, "spawnSeconds": 1.8, "speed": 0.66, "agility": 2.1, "dodgeSeconds": 6, "near": 1.2, "far": 2.42, "attackSeconds": 5, "attackers": 1, "bite": 5, "mix": [2, 2, 1, 0], "boss": false, "angry": 0.15, "sick": 0, "around": 0.75, "close": 0.3},
+    {"flies": 16, "active": 3, "spawnSeconds": 1.6, "speed": 0.74, "agility": 2.4, "dodgeSeconds": 5, "near": 1.2, "far": 2.48, "attackSeconds": 4.6, "attackers": 1, "bite": 5, "mix": [2, 2, 1, 1], "boss": false, "angry": 0.2, "sick": 0.05, "around": 0.9, "close": 0.25},
+    {"flies": 20, "active": 4, "spawnSeconds": 1.4, "speed": 0.82, "agility": 2.7, "dodgeSeconds": 4.5, "near": 1.2, "far": 2.54, "attackSeconds": 4.2, "attackers": 2, "bite": 5, "mix": [2, 2, 1, 1], "boss": false, "angry": 0.2, "sick": 0.08, "around": 1, "close": 0.25},
+    {"flies": 25, "active": 4, "spawnSeconds": 1.3, "speed": 0.9, "agility": 3.0, "dodgeSeconds": 4, "near": 1.2, "far": 2.6, "attackSeconds": 3.8, "attackers": 2, "bite": 5, "mix": [1, 2, 1, 2], "boss": false, "angry": 0.25, "sick": 0.1, "around": 1, "close": 0.22},
+    {"flies": 30, "active": 5, "spawnSeconds": 1.1, "speed": 0.98, "agility": 3.3, "dodgeSeconds": 3.5, "near": 1.2, "far": 2.66, "attackSeconds": 3.5, "attackers": 2, "bite": 5, "mix": [1, 2, 1, 2], "boss": false, "angry": 0.25, "sick": 0.12, "around": 1, "close": 0.2},
+    {"flies": 35, "active": 5, "spawnSeconds": 1.0, "speed": 1.07, "agility": 3.7, "dodgeSeconds": 3, "near": 1.2, "far": 2.72, "attackSeconds": 3.2, "attackers": 2, "bite": 5, "mix": [1, 2, 2, 2], "boss": false, "angry": 0.3, "sick": 0.12, "around": 1, "close": 0.2},
+    {"flies": 40, "active": 6, "spawnSeconds": 0.9, "speed": 1.16, "agility": 4.1, "dodgeSeconds": 2.6, "near": 1.2, "far": 2.78, "attackSeconds": 3.0, "attackers": 3, "bite": 5, "mix": [1, 1, 2, 2], "boss": false, "angry": 0.3, "sick": 0.15, "around": 1, "close": 0.2},
+    {"flies": 50, "active": 6, "spawnSeconds": 0.8, "speed": 1.25, "agility": 4.5, "dodgeSeconds": 2.2, "near": 1.2, "far": 2.84, "attackSeconds": 2.8, "attackers": 3, "bite": 5, "mix": [1, 1, 2, 3], "boss": true, "angry": 0.3, "sick": 0.18, "around": 1, "close": 0.2}
   ]
 }

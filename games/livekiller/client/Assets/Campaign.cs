@@ -7,21 +7,24 @@ public partial class Arena {
     Story story;
     Progress progress;
     Quest quest;                 // the chosen mission; null in the free modes
-    int chosen,sign,gained;      // sign: the wave or the phase that has been announced
+    int chosen,sign;      // sign: the wave or the phase that has been announced
     bool fitted;
     float learnAt;
     Mission mission=>solo as Mission;
     string SavePath=>System.IO.Path.Combine(Application.persistentDataPath,"progress.json");
     void LoadStory(){
         story=JsonUtility.FromJson<Story>(Resources.Load<TextAsset>("Story").text);
+        shop=JsonUtility.FromJson<Shop>(Resources.Load<TextAsset>("Shop").text);
         progress=Progress.Load(SavePath,s=>JsonUtility.FromJson<Progress>(s));
+        progress.Settle(story,shop);Tune();
         // An old version kept the choice in the settings. It stays when its mission has been won.
         if(string.IsNullOrEmpty(progress.gun))progress.gun=Story.Id(Mathf.Clamp(PlayerPrefs.GetInt("gun",Emitter.Swatter),0,Emitter.Swatter));
         weapon=viewing=progress.Chosen(story);
+        rig.paint=Painted;
         while(chosen+1<story.quests.Length&&progress.Open(story.quests,chosen+1))chosen++;
     }
     string Name(Quest q)=>T(q.en,q.ru);
-    string Aim(Quest q)=>q.goal=="hunt"?T("Destroy the flies: ","Уничтожь мух: ")+q.level.flies:
+    string Aim(Quest q)=>q.goal=="hunt"?T("Destroy the flies: ","Уничтожь мух: ")+(solo!=null&&mission!=null&&mission.quest==q?solo.grade:Hard).Count(q.level.flies):
         q.goal=="source"?T("Find the source: ","Найди источник: ")+q.nests:
         q.goal=="nests"?T("Destroy the nests: ","Уничтожь гнёзда: ")+q.nests:
         q.goal=="waves"?T("Survive the waves: ","Отрази волны: ")+q.waves.Length:T("Defeat: ","Победи: ")+Name(q);
@@ -42,21 +45,22 @@ public partial class Arena {
                 else note=Time.unscaledTime+2.5f;
             }
         }
-        if(Time.unscaledTime<note)Label(new Rect(480,376,430,22),T("Win the first chapter to open the second one","Пройди первую главу, чтобы открыть вторую"),14,orange);
         var c=story.quests[chosen];var best=progress.Of(c.id);
         Title(new Rect(480,140,430,40),Name(c),27,white,false);
         Label(new Rect(480,182,430,58),T(c.briefEn,c.briefRu),18,white);
         Label(new Rect(480,236,430,26),Aim(c),18,cyan);
         Label(new Rect(480,262,430,40),T("Stars: victory, half of the health, accuracy ","Звёзды: победа, половина здоровья, точность ")+c.accuracy+"%",15,white);
-        int prize=Story.Gun(c.unlock);if(prize>=0)Label(new Rect(480,300,430,22),progress.Has(story,prize)?T("Reward received: ","Награда получена: ")+config.weapons[prize].title:T("Reward: ","Награда: ")+config.weapons[prize].title,15,progress.Has(story,prize)?white:orange);
-        Label(new Rect(480,326,430,24),T("Rank ","Ранг ")+progress.Rank+"     "+T("Stars ","Звёзды ")+progress.AllStars+" / "+3*story.quests.Length+(best!=null?"     "+T("Best ","Рекорд ")+best.best:""),16,cyan);
-        Gauge(new Rect(480,354,430,7),(float)progress.RankPart,cyan);
+        if(Time.unscaledTime<note)Label(new Rect(480,298,430,24),T("Win the first chapter to open the second one","Пройди первую главу, чтобы открыть вторую"),15,orange);
+        else Label(new Rect(480,298,430,24),T("Stars ","Звёзды ")+progress.AllStars+" / "+3*story.quests.Length+(best!=null?"     "+T("Best ","Рекорд ")+best.best:"")+(c.Rooms>1?"     "+T("Rooms or stages: ","Комнат или этапов: ")+c.Rooms:""),15,cyan);
+        Label(new Rect(480,320,430,22),NextGun(),14,white);Gauge(new Rect(480,343,430,6),NextPart(),cyan);
+        for(int i=0;i<config.balance.grades.Length;i++)if(Btn(new Rect(480+i*145,354,140,38),Named(config.balance.grades[i]),i==grade))Grade(i);
         if(Btn(new Rect(480,398,250,49),T("Start","Начать"),true)){quest=c;Calibrate(true);}
         Back();
     }
     void StartMission(){
-        solo=new Mission(quest,config.weapons,config.balance,null,++games*7919+System.Environment.TickCount);
-        solo.weapon=weapon;fitted=!feed.Spatial;mission.bare=feed.Spatial;sign=0;levelAt=Time.time;gained=0;
+        solo=new Mission(quest,tuned,config.balance,null,++games*7919+System.Environment.TickCount,Hard,weapon);
+        mission.zones.Confirm(0,0,0);      // the place where the player stands now is the first room
+        fitted=!feed.Spatial;mission.bare=feed.Spatial;sign=0;levelAt=Time.time;
     }
     // Called in every frame of a game: the walls of the real room, and the course of a mission.
     void Lead(){
@@ -74,14 +78,6 @@ public partial class Arena {
         int now=m.quest.goal=="waves"?m.wave:m.quest.goal=="boss"?m.phase+1:1;
         if(sign!=now){if(sign>0){Sfx(Fx.Level);Feel(Haptic.Event);}sign=now;levelAt=Time.time;}
     }
-    void EndMission(){
-        int before=progress.xp;bool had=Story.Gun(quest.unlock)>=0&&progress.Has(story,Story.Gun(quest.unlock));
-        newBest=progress.Add(mission);gained=progress.xp-before;record=progress.Of(quest.id).best;
-        // The weapon belongs to the player from this moment, whatever happens to the pages that follow.
-        int prize=Story.Gun(quest.unlock);reward=result>0&&prize>=0&&!had&&progress.Has(story,prize)?prize:-1;rewardAt=Time.unscaledTime+2.8f;
-        Keep();
-        if(result>0&&chosen+1<story.quests.Length&&story.quests[chosen]==quest)chosen++;
-    }
     void Keep(){progress.Save(SavePath,p=>JsonUtility.ToJson(p));}
     // ---------- weapons that belong to the player ----------
     int reward=-1,viewing;       // the weapon that has just been opened; the one that is looked at
@@ -95,12 +91,12 @@ public partial class Arena {
     }
     void Take(int gun){if(!Owns(gun))return;weapon=viewing=gun;progress.gun=Story.Id(gun);Keep();}
     void Rewards(){
-        rig.closed=page==Page.Gear&&!Owns(viewing)||page==Page.Reward&&Time.unscaledTime-rewardFrom<OpenAt;
+        rig.closed=(page==Page.Gear||page==Page.Paint)&&!Owns(viewing)||page==Page.Reward&&Time.unscaledTime-rewardFrom<OpenAt;
         rig.middle=page==Page.Reward;if(!rig.middle)rig.lit=0;
-        if(page==Page.Result&&reward>=0&&Time.unscaledTime>=rewardAt)ShowReward();
+        if((page==Page.Result||page==Page.Home||page==Page.Story)&&reward>=0&&Time.unscaledTime>=rewardAt)ShowReward();
         if(page==Page.Reward&&!opened&&Time.unscaledTime-rewardFrom>=OpenAt){opened=true;Sfx(Fx.Unlock);Feel(Haptic.Victory);}
     }
-    void ShowReward(){page=Page.Reward;rewardFrom=Time.unscaledTime;opened=false;sound.Prepare(reward);}
+    void ShowReward(){rewardBack=page;page=Page.Reward;rewardFrom=Time.unscaledTime;opened=false;sound.Prepare(reward);}
     const float OpenAt=1.25f;      // the lock shakes, opens and goes away
     void RewardPage(){
         float t=Time.unscaledTime-rewardFrom;var g=config.weapons[reward];
@@ -125,7 +121,11 @@ public partial class Arena {
         if(Btn(new Rect(262,390,212,52),T("Equip","Экипировать"),true)){Take(reward);Leave();return;}
         if(Btn(new Rect(486,390,212,52),T("Continue","Продолжить")))Leave();
     }
-    void Leave(){viewing=weapon;reward=-1;page=Page.Result;}
+    Page rewardBack;
+    void Leave(){
+        prizes.Remove(reward);viewing=weapon;page=rewardBack;
+        reward=prizes.Count>0?prizes[0]:-1;rewardAt=Time.unscaledTime+.4f;
+    }
     string Facts(Emitter g)=>g.mode==FireMode.Swing?T("Damage ","Урон ")+g.power+T("     Reach 1.4 m     No cartridges","     Дальность 1,4 м     Без патронов"):
         T("Damage ","Урон ")+g.power+T("     Shots per minute ","     Выстрелов в минуту ")+Mathf.RoundToInt(7200f/g.cooldown)+T("     Magazine ","     Магазин ")+g.magazine;
     // The arsenal: everything can be looked at, only the opened can be taken.
@@ -142,10 +142,12 @@ public partial class Arena {
         if(!mine){
             Pic(new Rect(690-44,190,88,88),shackle,Color.white);Pic(new Rect(690-44,190,88,88),lockArt,Color.white);
             Label(new Rect(470,282,440,26),T("Locked","Заблокировано"),20,orange,true);
-            Label(new Rect(470,306,440,26),T("Complete Level ","Пройдите уровень ")+story.quests[story.Source(viewing)].id,18,white,true);
+            Label(new Rect(470,306,440,26),T("Experience ","Опыт ")+progress.xp+" / "+shop.Gate(viewing),18,white,true);
         }
-        Label(new Rect(50,396,680,24),Facts(g),16,white);
+        Label(new Rect(50,396,680,24),Facts(mine?progress.Tuned(shop,g,viewing):g),16,white);
         Label(new Rect(50,420,680,26),mine?Handling(g):T("Looking only: the weapon is not opened yet","Только просмотр: оружие ещё не открыто"),16,mine?cyan:orange);
+        if(mine&&Btn(new Rect(470,346,215,42),T("Improvements","Улучшения"),Affords(viewing))){OpenShop(Page.Workshop);return;}
+        if(mine&&Btn(new Rect(695,346,215,42),T("Paints","Раскраски"))){OpenShop(Page.Paint);return;}
         Back();
     }
     string Called(int gun)=>gun==Emitter.Swatter?T("Fly Swatter","Мухобойка"):config.weapons[gun].title;
@@ -160,6 +162,13 @@ public partial class Arena {
             Gauge(new Rect(400,79,160,6),(float)m.Progress/m.Total,cyan);
             Shade(new Rect(340,86,280,18),Task(m),13,white);
         }
+        Shade(new Rect(330,m.boss!=null?108:104,300,18),Say(T("Left here: ","Осталось здесь: "),m.Left)+(m.Rooms>1?Say(T("     Room ","     Комната "),m.stage,Of(m.Rooms)):""),12,m.Left<=1?cyan:white);
+        if(m.Away){
+            var z=m.zones.active;Pic(new Rect(230,140,500,70),bar,new Color(ink.r,ink.g,ink.b,.55f));
+            Shade(new Rect(230,146,500,32),T("You have left the place of the fight","Ты вышел из места боя"),20,orange);
+            Shade(new Rect(230,178,500,26),T("Everything waits. Come back calmly.","Всё ждёт. Спокойно вернись."),15,white);
+            Arrow(new Vector3((float)z.x,(float)z.y,(float)z.z),false);return;
+        }
         float t=Time.time-levelAt;const float length=2.4f;
         if(t<0||t>length)return;
         float show=Mathf.SmoothStep(0,1,t*4)*Mathf.SmoothStep(0,1,(length-t)*3);
@@ -172,7 +181,7 @@ public partial class Arena {
     // An arrow at the edge of the screen: an attack from outside the view, the Queen, a nest after some time of searching,
     // and the nearest fly when none is in sight. It shows the side only; the player aims.
     void Arrows(){
-        var m=mission;bool any=false;Transform lost=null;float near=1e9f;
+        var m=mission;if(m!=null&&m.Away)return;bool any=false;Transform lost=null;float near=1e9f;
         foreach(var pair in actors){
             var u=pair.Key;if(u.stage==Stage.Spawn)continue;
             Vector3 at=pair.Value.transform.position,s=view.WorldToScreenPoint(at);
@@ -181,7 +190,7 @@ public partial class Arena {
             if(danger||u.kind==Mission.Queen||u.kind==Mission.Nest&&m!=null&&!m.quest.silent&&(m.quest.goal=="nests"||u.age>120*9))Arrow(at,danger);
             else if(u.kind<Mission.Nest&&(at-transform.position).sqrMagnitude<near){near=(at-transform.position).sqrMagnitude;lost=pair.Value.transform;}
         }
-        if(!any&&lost&&!(m!=null&&m.quest.silent))Arrow(lost.position,false);
+        if(!any&&lost&&!(m!=null&&m.quest.silent&&m.Left>1))Arrow(lost.position,false);
     }
     void Arrow(Vector3 at,bool danger){
         float half=Screen.width*.5f/scale;Vector3 p=Quaternion.Inverse(transform.rotation)*(at-transform.position);
@@ -192,18 +201,20 @@ public partial class Arena {
     void MissionResult(){
         var m=mission;bool won=result>0;
         Header(won?T("Mission complete","Задание выполнено"):"GAME OVER");
-        Label(new Rect(50,134,500,40),Name(m.quest)+"     "+Dots(m.Stars),20,won?cyan:white);
+        Label(new Rect(50,134,500,40),Name(m.quest)+"     "+Dots(m.Stars)+"     "+Named(m.grade),20,won?cyan:white);
         if(newBest)Title(new Rect(560,134,350,40),T("New record!","Новый рекорд!"),26,orange,false);
         Fact(0,T("SCORE","ОЧКИ"),Say(score),white);
         Fact(1,T("BEST RESULT","ЛУЧШИЙ РЕЗУЛЬТАТ"),Say(record),white);
-        Fact(2,T("EXPERIENCE","ОПЫТ"),Say("+",gained),white);
+        Fact(2,T("EXPERIENCE","ОПЫТ"),Say("+",income!=null?income.total:0),white);
         Fact(3,T("GOAL","ЦЕЛЬ"),m.Progress+" / "+m.Total,white);
         Fact(4,T("ACCURACY","ТОЧНОСТЬ"),100*hits/Mathf.Max(shots,1)+"%",white);
-        Fact(5,T("RANK","РАНГ"),Say(progress.Rank),white);
+        {var n=shop.Next(progress.xp);Fact(5,T("NEXT WEAPON","СЛЕДУЮЩЕЕ ОРУЖИЕ"),n==null?"—":progress.xp+" / "+n.xp,white);}
+        Label(new Rect(50,344,860,28),Paid(),16,cyan);
         int at=System.Array.IndexOf(story.quests,m.quest);bool next=won&&at+1<story.quests.Length;
         if(reward>=0){if(Btn(new Rect(50,378,540,56),T("New weapon: ","Новое оружие: ")+config.weapons[reward].title,true))ShowReward();return;}
-        if(next){if(Btn(new Rect(50,378,280,56),T("Next mission","Следующее задание"),true)){ClearUnits();chosen=at+1;quest=story.quests[chosen];Calibrate(true);return;}}
-        if(Btn(new Rect(next?345:50,378,250,56),T("Play again","Играть заново"),!next)){ClearUnits();Calibrate(true);return;}
-        if(Btn(new Rect(next?610:315,378,250,56),T("Missions","Задания")))ExitGame();
+        if(next){if(Btn(new Rect(50,378,255,56),T("Next mission","Следующее задание"),true)){ClearUnits();chosen=at+1;quest=story.quests[chosen];Calibrate(true);return;}}
+        if(Btn(new Rect(next?315:50,378,next?190:255,56),T("Play again","Играть заново"),!next)){ClearUnits();Calibrate(true);return;}
+        if(Btn(new Rect(next?515:315,378,next?135:250,56),T("Missions","Задания"))){ExitGame();return;}
+        Offer(new Rect(660,378,250,56));
     }
 }

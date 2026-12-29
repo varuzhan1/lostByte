@@ -1,6 +1,7 @@
+#if UNITY_EDITOR||LK_CAPTURE||LK_PREVIEW||LK_HARNESS
+// Only for pictures and checks on a computer. The program of the player has no room of its own.
 using UnityEngine;
 
-// The background without a camera. With a camera the real picture is behind the weapon and the hall is switched off.
 public sealed class Hall : MonoBehaviour
 {
     public static readonly Vector3 Size=new Vector3(6.4f,3,6.4f);
@@ -53,3 +54,4 @@ public sealed class Hall : MonoBehaviour
     }
     void OnDestroy() { Destroy(paint); Destroy(box); }
 }
+#endif

@@ -10,7 +10,7 @@ using UnityEngine;
 using Rift;
 public partial class Arena {
     // Safe area of a 6.9" iPhone in landscape: 62 pt at the sides, 21 pt below.
-    static Rect SafeArea=>new Rect(Screen.width*186f/2868,Screen.height*63f/1320,Screen.width*2496f/2868,Screen.height*1257f/1320);
+    static Rect SafeArea=>Screen.width*10<Screen.height*19?new Rect(0,0,Screen.width,Screen.height):new Rect(Screen.width*186f/2868,Screen.height*63f/1320,Screen.width*2496f/2868,Screen.height*1257f/1320);      // 16:9 is the picture of the owner
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Shots(){if(Array.IndexOf(Environment.GetCommandLineArgs(),"-shots")<0)return;var a=FindFirstObjectByType<Arena>();a.StartCoroutine(a.Shoot());}
     string folder,lang;
@@ -33,7 +33,12 @@ public partial class Arena {
             if(Array.IndexOf(args,"-detail")>=0){yield return Detail();continue;}
             if(Array.IndexOf(args,"-new")>=0){yield return Fresh();continue;}
             if(Array.IndexOf(args,"-boss")>=0){yield return Bosses();continue;}
+            if(Array.IndexOf(args,"-hud")>=0){yield return Screens();continue;}
+            if(Array.IndexOf(args,"-thumbs")>=0){yield return Thumbs();break;}
+            if(Array.IndexOf(args,"-menu")>=0){yield return Pages();continue;}
+            if(Array.IndexOf(args,"-hunt")>=0){yield return Match2();continue;}
             if(Array.IndexOf(args,"-touch")>=0){yield return Clay();continue;}
+            if(Array.IndexOf(args,"-hands")>=0){yield return Palms();continue;}
             if(Array.IndexOf(args,"-full")>=0){yield return Kinds();continue;}
             OwnAll();
             weapon=4;page=Page.Home;while(!rig.Shows(4))yield return null;yield return new WaitForSeconds(1);yield return Snap("home");
@@ -120,6 +125,28 @@ public partial class Arena {
             Debug.Log("SHOTS boss "+id+" own attacks seen "+seen+" fps "+(1/Time.smoothDeltaTime).ToString("F0"));ExitGame();quest=null;
         }
     }
+    // The hands: the grip of every weapon, the shot and the reload of the pistol, three looks, the page of the gloves.
+    IEnumerator Palms(){
+        progress=new Progress{version=Progress.Version,frozen=true,xp=700};OwnAll();progress.Settle(story,shop,life);progress.Dawn(Now);
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"0")>=0)foreach(int g in new[]{0,1,2}){fitting=g;weapon=viewing=0;page=Page.Gloves;while(!rig.Shows(0))yield return null;yield return new WaitForSeconds(.8f);yield return Picture("h0-page"+g);}
+        bare=true;
+        void Clear(){ClearUnits();solo.units.Clear();}
+        string[] a=Environment.GetCommandLineArgs();int at0=Array.IndexOf(a,"-from"),first=at0<0?0:int.Parse(a[at0+1]),last=at0<0?config.weapons.Length:int.Parse(a[at0+2]);
+        for(int g=first;g<last;g++){
+            progress.gloves.Add("olive");progress.glove=g%2==1?"olive":"";weapon=viewing=g;quest=story.quests[2];StartSolo(true);Clear();levelAt=-99;
+            while(!rig.Shows(g))yield return null;
+            for(float t=0;t<1.2f;t+=Time.deltaTime){Clear();yield return null;}
+            yield return Picture("h1-hip"+g);aim=true;for(float t=0;t<.8f;t+=Time.deltaTime){Clear();yield return null;}yield return Picture("h2-aim"+g);aim=false;
+            for(float t=0;t<.6f;t+=Time.deltaTime){Clear();yield return null;}
+            if(g==Emitter.Swatter){ExitGame();continue;}
+            solo.rounds[g]=0;Recharge();float began=Time.time;foreach(float at in new[]{.35f,.7f,1.05f,1.3f}){while(Time.time-began<at){Clear();yield return null;}Time.timeScale=0;yield return Picture("h3-reload"+g+"-"+(int)(at*100));Time.timeScale=1;}
+            for(float t=0;t<.8f;t+=Time.deltaTime){Clear();yield return null;}
+            solo.recharge=0;solo.rounds[g]=9;ammo=9;yield return new WaitForSeconds(.5f);
+            if(g==0)foreach(float at in new[]{.03f,.08f,.16f}){readyAt=0;Trigger();began=Time.time;while(Time.time-began<at)yield return null;Time.timeScale=0;yield return Picture("h4-fire-"+(int)(at*100));Time.timeScale=1;yield return new WaitForSeconds(1);}
+            ExitGame();
+        }
+        bare=false;
+    }
     // The arsenal with its button, nests on a wall, on the floor and close to the eye, their wounds, the fight without signs, the update.
     IEnumerator Clay(){
         progress=new Progress{version=Progress.Version,frozen=true,xp=700};OwnAll();progress.Settle(story,shop,life);progress.Dawn(Now);
@@ -143,12 +170,34 @@ public partial class Arena {
         Clear();Hang(0,-.4f,.1f,1.1f,.4f,0,-.5f,Stage.Warn).hp=8;Hang(1,.1f,.2f,1.2f,-.4f,0,-.5f);yield return Hold(.6f);yield return Picture("t8-clean");
         bare=false;ExitGame();quest=null;
     }
+    // The screen of a fight in its states. The first one repeats the approved picture: 78 of health, 12 of 17, one medkit, 01:24.
+    IEnumerator Screens(){
+        progress=new Progress{version=Progress.Version,frozen=true,xp=700};OwnAll();progress.Settle(story,shop,life);progress.Dawn(Now);
+        IEnumerator Still(string name,int health,int rounds,int kits,int time,Action more=null){
+            for(int i=0;i<24;i++){solo.hp=hp=previousHp=health;solo.kits=kits;if(!Melee)solo.rounds[weapon]=ammo=rounds;solo.tick=time*Match.Rate;levelAt=namedAt=-99;more?.Invoke();yield return null;}
+            yield return Picture(name);
+        }
+        void Clear(){ClearUnits();solo.units.Clear();}
+        quest=story.quests[0];weapon=0;StartSolo(true);yield return new WaitForSeconds(3);bare=true;yaw=0;tilt=0;
+        Clear();Hang(0,-.30f,.06f,.8f,.5f,0,-.6f);Hang(1,-.62f,.62f,2.6f,.4f,0,-.6f);Hang(0,.62f,.62f,2.7f,-.4f,0,-.6f);Hang(1,.55f,.02f,2.6f,-.4f,0,-.6f);yield return Hold(.8f);score=solo.score=1240;
+        yield return Still("s0-approved",78,12,1,84);
+        yield return Still("s1-weak",15,3,2,137);
+        yield return Still("s2-reload",100,0,0,20,()=>solo.recharge=solo.ReloadTicks*2/5);solo.recharge=0;
+        aim=true;held=true;yield return Still("s3-aim",64,12,3,61,()=>held=true);aim=false;held=false;
+        weapon=Emitter.Swatter;solo.Choose(weapon);yield return Hold(.8f);yield return Still("s4-swatter",92,0,1,45);
+        left=true;weapon=9;solo.Choose(9);yield return Hold(1.2f);solo.combo=6;yield return Still("s5-left",92,3,1,45);left=false;solo.combo=0;ExitGame();
+        foreach(string id in new[]{"3-5","survival","defend"}){
+            quest=story.quests.Concat(modes.quests).First(q=>q.id==id);weapon=5;StartSolo(true);yield return new WaitForSeconds(4.5f);yield return Picture("s6-"+id);
+            sign=2;levelAt=Time.time-.8f;yield return null;yield return null;yield return Picture("s7-"+id);ExitGame();
+        }
+        quest=null;weapon=2;StartSolo(false);yield return new WaitForSeconds(2);yield return Picture("s8-training");ExitGame();bare=false;
+    }
     // The rare kinds, the mutant, the cake, and the pages of the day, the modes and the career.
     IEnumerator Kinds(){
         clock=new DateTime(2026,12,30,12,0,0);progress=new Progress{version=Progress.Version,frozen=true,xp=1150,kills=212};OwnAll();progress.Settle(story,shop,life);progress.Dawn(Now);
         weapon=viewing=4;page=Page.Home;while(!rig.Shows(4))yield return null;yield return new WaitForSeconds(1);yield return Picture("p1-home");
         foreach(var p in new[]{Page.Day,Page.Modes,Page.Honours,Page.Profile,Page.Data,Page.Story}){page=p;yield return new WaitForSeconds(.3f);yield return Picture("p2-"+p);}
-        viewing=0;OpenShop(Page.Workshop);yield return new WaitForSeconds(.5f);yield return Picture("p3-workshop");CloseShop();viewing=0;OpenShop(Page.Paint);
+        viewing=0;OpenStore(Shelf.Parts,Page.Gear);yield return new WaitForSeconds(.5f);yield return Picture("p3-workshop");CloseShop();viewing=0;OpenStore(Shelf.Skins,Page.Gear);
         for(int i=6;i<shop.skins.Length;i++){look=i;while(!rig.Shows(0))yield return null;yield return new WaitForSeconds(.5f);yield return Picture("p4-paint-"+shop.skins[i].id);}CloseShop();
         if(!ru)yield break;
         void Clear(){ClearUnits();solo.units.Clear();}
@@ -173,6 +222,56 @@ public partial class Arena {
         }
     }
     // What is new for the player: the first level with the swatter, distances, a hit, the closed arsenal, the reward.
+    // The small pictures of the shop: the real weapon with every paint, without the hands, on a transparent ground.
+    IEnumerator Thumbs(){
+        OwnAll();foreach(var s in shop.skins)progress.skins.Add("*:"+s.id);
+        for(int g=0;g<config.weapons.Length;g++)for(int i=0;i<shop.skins.Length;i++){
+            viewing=g;shelf=Shelf.Skins;page=Page.Store;look=i;rig.bare=true;while(!rig.Shows(g))yield return null;
+            rig.around=new Vector2(g==Emitter.Swatter?-90:-84,g==Emitter.Swatter?4:5);yield return null;yield return null;rig.around=new Vector2(g==Emitter.Swatter?-90:-84,g==Emitter.Swatter?4:5);
+            var t=rig.Portrait(1152,576);File.WriteAllBytes(Path.Combine(folder,g.ToString("00")+"-"+i+".png"),t.EncodeToPNG());Destroy(t);
+        }
+        rig.bare=false;
+    }
+    // The menu, the shop, the arsenal and the way of the coins, with a save of the camera man.
+    IEnumerator Pages(){
+        clock=new DateTime(2026,12,30,12,0,0);Calm=false;contrast=false;
+        progress=new Progress{version=Progress.Version,frozen=true,xp=1150,kills=212};foreach(string g in new[]{"LK-W01","LK-W02","LK-W04"})progress.guns.Add(g);
+        for(int i=0;i<4;i++)progress.medals.Add(new Medal{id=story.quests[i].id,stars=i==1?2:3});
+        progress.wallet.Move(Wallet.Gift,1650,"day",null,null,false,Now,1);progress.Settle(story,shop,life);progress.Dawn(Now);shownCoins=-1;Tune();
+        IEnumerator On(string name,float wait=1.4f){yield return new WaitForSeconds(wait);yield return Picture(name);}
+        weapon=viewing=0;page=Page.Home;quest=null;yield return On("m1-home",1.8f);
+        OpenArsenal();while(!rig.Shows(0))yield return null;yield return On("m2-arsenal");
+        viewing=6;while(!rig.Shows(6))yield return null;yield return On("m2-arsenal-6");
+        viewing=Emitter.Swatter;while(!rig.Shows(viewing))yield return null;yield return On("m2-arsenal-10");viewing=0;
+        OpenStore(Shelf.Guns,Page.Gear);viewing=3;while(!rig.Shows(3))yield return null;yield return On("m3-shop");
+        Ask(new Order{name=Called(3),price=shop.Price(3),gun=3,pay=()=>false});yield return On("m4-question",.3f);order=null;
+        viewing=9;while(!rig.Shows(9))yield return null;Ask(new Order{name=Called(9),price=shop.Price(9),gun=9,pay=()=>false});yield return On("m4-missing",.3f);order=null;
+        viewing=0;OpenStore(Shelf.Skins,Page.Gear);while(!rig.Shows(0))yield return null;foreach(int i in new[]{0,4,8}){look=i;yield return On("m5-skin-"+i,.5f);}
+        OpenStore(Shelf.Parts,Page.Gear);yield return On("m6-improve");
+        ads=new TestAds();OpenStore(Shelf.Coins,Page.Gear);yield return On("m7-videos");ads=new NoShop();
+        progress.Buy(story,shop,3);Unveil(3);while(!rig.Shows(3)){rewardFrom=Time.unscaledTime;yield return null;}yield return On("m8-new",2.4f);Leave();
+        OpenHistory();yield return On("m9-history",.4f);page=Page.Home;
+        foreach(var p in new[]{Page.Day,Page.Profile,Page.Options,Page.Modes,Page.Story}){page=p;yield return On("n-"+p,.4f);}
+        // A victory: the lines, the sum, the coins on their way, the balance.
+        if(ru)ads=new TestAds();
+        quest=story.quests[4];weapon=0;StartSolo(true);yield return new WaitForSeconds(1);var m=(Mission)solo;ClearUnits();solo.units.Clear();
+        for(int i=0;i<14;i++)m.byMood[i%4]++;m.kills=16;m.nestKills=2;m.bossKills=1;m.shots=40;m.hits=36;hits=36;shots=40;m.score=score=18450;m.best=14;m.phase=3;m.outcome=1;m.done=true;progress.frozen=true;EndGame();Finish(1);
+        yield return On("r1-lines",.75f);yield return On("r2-sum",1.4f);Claim();yield return On("r3-flight",.42f);yield return On("r4-next",1.2f);ads=new NoShop();ExitGame();quest=null;
+    }
+    // The duel "Fly Hunter" without a network: the pages and the match with a prepared answer of the server.
+    IEnumerator Match2(){
+        OwnAll();config.hunt=config.lan=true;page=Page.Modes;yield return new WaitForSeconds(1);yield return Picture("h0-modes");
+        weapon=0;OpenHunt();nick=ru?"Аня":"Ann";host="192.168.0.10";yield return new WaitForSeconds(.4f);yield return Picture("h1-first");
+        net.bench=true;var s=new Snapshot{code="482913",phase="LOBBY",stage="WAITING_FOR_OPPONENT",hunt=true,me=1,players=1,length=90000,round=1,name=nick};net.state=s;
+        yield return new WaitForSeconds(.4f);yield return Picture("h2-code");
+        s.players=2;s.enemyOnline=s.calibrated=s.enemyCalibrated=s.enemyReady=true;s.enemyName=ru?"Борис":"Boris";s.enemyPing=48;yield return new WaitForSeconds(.4f);yield return Picture("h3-ready");
+        s.phase=s.stage="COUNTDOWN";s.enemyReady=false;s.seed=777;s.startMs=(long)net.ServerNow+3400;yield return new WaitForSeconds(1.2f);yield return Picture("h4-countdown");
+        while(net.ServerNow<s.startMs+200)yield return null;s.phase="PLAY";s.stage="ROUND_ACTIVE";
+        for(int i=0;i<5;i++){s.score=i*320;s.enemyScore=i*290;yield return new WaitForSeconds(2);}yield return Picture("h5-match");
+        s.enemyOnline=false;yield return new WaitForSeconds(.5f);yield return Picture("h6-lost");s.enemyOnline=true;
+        s.phase="END";s.stage="MATCH_FINISHED";s.winner=1;s.reason="time";s.score=9840;s.enemyScore=8610;s.kills=52;s.enemyKills=47;s.shots=96;s.hits=71;s.enemyShots=104;s.enemyHits=68;s.best=14;s.enemyBest=11;s.enemyReady=true;
+        yield return new WaitForSeconds(1);yield return Picture("h7-result");ExitGame();net.bench=false;config.hunt=config.lan=false;
+    }
     IEnumerator Fresh(){
         progress=new Progress{version=Progress.Version,frozen=true};weapon=viewing=Emitter.Swatter;chosen=0;
         page=Page.Home;while(!rig.Shows(weapon))yield return null;yield return new WaitForSeconds(1);yield return Picture("01-home");
@@ -203,14 +302,14 @@ public partial class Arena {
         for(int k=0;k<7;k++){Clear();float s=(float)new Unit(k,solo.rules).size;Hang(k,-s*.25f,k==5?-.1f:.02f,s*2.1f,k==6?.3f:.55f,.05f,-.8f);yield return Hold(1.1f);yield return Picture("kind-"+k);}
         Clear();bare=false;
         quest=story.quests[0];hits=6;shots=8;hp=90;solo.outcome=1;score=70;Finish(1);yield return new WaitForSeconds(.4f);yield return Picture("15-result");
-        reward=0;rewardAt=Time.unscaledTime+99;while(!rig.Shows(0)){page=Page.Reward;rewardFrom=Time.unscaledTime;opened=false;yield return null;}
-        ShowReward();yield return new WaitForSeconds(.8f);yield return Picture("16-reward-closed");yield return new WaitForSeconds(.55f);yield return Picture("17-reward-opens");yield return new WaitForSeconds(1);yield return Picture("18-reward");
+        reward=0;while(!rig.Shows(0)){page=Page.Reward;rewardFrom=Time.unscaledTime;opened=false;yield return null;}
+        Unveil(0);yield return new WaitForSeconds(.8f);yield return Picture("16-reward-closed");yield return new WaitForSeconds(.55f);yield return Picture("17-reward-opens");yield return new WaitForSeconds(1);yield return Picture("18-reward");
         // The workshop, the paints, the choice after a room.
-        prizes.Clear();reward=-1;progress.xp=1500;progress.kills=80;progress.sick=30;progress.hard=3;
+        reward=-1;progress.xp=1500;progress.kills=80;progress.sick=30;progress.hard=3;
         foreach(int g in new[]{10,4}){
             viewing=g;page=Page.Gear;while(!rig.Shows(g))yield return null;yield return new WaitForSeconds(.8f);yield return Picture("shop-arsenal-"+g);
-            OpenShop(Page.Workshop);yield return new WaitForSeconds(.3f);yield return Picture("shop-improve-"+g);CloseShop();
-            OpenShop(Page.Paint);for(int i=0;i<shop.skins.Length;i++){look=i;yield return new WaitForSeconds(.5f);yield return Picture("shop-paint-"+g+"-"+shop.skins[i].id);}CloseShop();
+            OpenStore(Shelf.Parts,Page.Gear);yield return new WaitForSeconds(.3f);yield return Picture("shop-improve-"+g);CloseShop();
+            OpenStore(Shelf.Skins,Page.Gear);for(int i=0;i<shop.skins.Length;i++){look=i;yield return new WaitForSeconds(.5f);yield return Picture("shop-paint-"+g+"-"+shop.skins[i].id);}CloseShop();
         }
         quest=System.Array.Find(story.quests,q=>q.id=="1-3");weapon=viewing=0;StartSolo(true);yield return new WaitForSeconds(1);foreach(var one in solo.units)one.mood=0;solo.hp=55;hp=previousHp=55;yield return new WaitForSeconds(2);yield return Picture("room-hud");
         while(!mission.resting&&!solo.done){solo.hp=Mathf.Max(solo.hp,60);solo.rounds[weapon]=9;var aimed=solo.units.FirstOrDefault(q=>q.stage!=Stage.Spawn);if(aimed!=null&&solo.cooldown==0)solo.Fire(aimed);yield return null;}
@@ -245,7 +344,7 @@ public partial class Arena {
         }
         quest=null;
     }
-    static readonly int[] Hands={4,2,8,6,7,3,5,0,9,4};
+    static readonly int[] Drawn={4,2,8,6,7,3,5,0,9,4};
     int name0;float reloadShot;
     IEnumerator Play(bool waves){
         name0=0;reloadShot=0;StartSolo(waves);float last=-9,began=Time.time;Unit target=null;float smooth=0;int frames=0;
@@ -253,7 +352,7 @@ public partial class Arena {
             if(page==Page.Pause)page=Page.Game;      // the window may lose focus
             frames++;
             // Another weapon in every level, every third one through the sights
-            if(waves&&weapon!=Hands[solo.level-1]){weapon=Hands[solo.level-1];solo.Choose(weapon);aim=solo.level%3==0;}
+            if(waves&&weapon!=Drawn[solo.level-1]){weapon=Drawn[solo.level-1];solo.Choose(weapon);aim=solo.level%3==0;}
             if(target==null||target.stage==Stage.Down||!solo.units.Contains(target))
                 target=solo.units.Where(u=>u.stage!=Stage.Spawn).OrderBy(u=>u.stage==Stage.Attack?0:u.stage==Stage.Warn?1:2).FirstOrDefault();
             if(target!=null){

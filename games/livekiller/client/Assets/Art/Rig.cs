@@ -15,6 +15,9 @@ public sealed class Rig : MonoBehaviour
         public Animation clips;
         public Transform muzzle;
         public GameObject gloves;
+#if UNITY_5_3_OR_NEWER
+        public Hands fingers;      // the hands of the player; without their files the gloves of the model stay
+#endif
         public Material skin;
 #if UNITY_5_3_OR_NEWER
         public readonly List<(Transform joint, Quaternion pose, int hand)> grip=new List<(Transform,Quaternion,int)>();
@@ -27,7 +30,7 @@ public sealed class Rig : MonoBehaviour
         public Quaternion foreRest, palmRest;
         public Vector3 foreAt, palmAt;
         public Vector3 aim, middle, tip, hand;
-        public float length, used;
+        public float length, height, used;
         public string look;
         public readonly List<Object> assets=new List<Object>();
     }
@@ -167,12 +170,11 @@ public sealed class Rig : MonoBehaviour
         var arms=new Arms { body=Instantiate(source,transform,false), used=Time.time };
         for(int i=1;i<pending.Count;i++) arms.assets.Add(pending[i].asset);
         arms.skin=Skin(i=>arms.assets[i] as Texture);
-        if(!gloveSkin) gloveSkin=Skin(i=>Resources.Load<Texture2D>(Folder+"Hands/LK_Hands"+Maps[i]));
+        Transform sight=null;
         arms.body.transform.localRotation=Quaternion.Euler(0,180,0)*arms.body.transform.localRotation;      // the files look towards the player
         arms.clips=arms.body.GetComponent<Animation>();
         arms.clips.playAutomatically=false;
         arms.clips.cullingType=AnimationCullingType.AlwaysAnimate;
-        Transform sight=null;
         foreach(var t in arms.body.GetComponentsInChildren<Transform>(true))
         {
             if(t.name=="at_muzzle") arms.muzzle=t;
@@ -185,11 +187,24 @@ public sealed class Rig : MonoBehaviour
         arms.clips.Sample();
 #if UNITY_5_3_OR_NEWER
         arms.foreAt=arms.fore.localPosition;arms.foreRest=arms.fore.localRotation;arms.palmAt=arms.palm.localPosition;arms.palmRest=arms.palm.localRotation;
-        FitGrip(arms,loading);
+        arms.fingers=Hands.Make(transform,arms.body.transform,loading,ArmsLayer);
+        if(!arms.fingers) FitGrip(arms,loading);
+        if(!arms.fingers&&!gloveSkin)
+#else
+        if(!gloveSkin)
 #endif
+            gloveSkin=Skin(i=>Resources.Load<Texture2D>(Folder+"Hands/LK_Hands"+Maps[i]));
         foreach(var r in arms.body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
         {
             bool gloves=r.name=="LK_Hands";
+#if UNITY_5_3_OR_NEWER
+            if(arms.fingers&&gloves)
+            {
+                if(r.gameObject==arms.fingers.gameObject) arms.gloves=r.gameObject;
+                else { arms.assets.Add(r.sharedMesh); r.name="Old hands"; r.gameObject.SetActive(false); }
+                continue;
+            }
+#endif
             r.sharedMaterial=gloves?gloveSkin:arms.skin;
             r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows=false;
@@ -212,6 +227,7 @@ public sealed class Rig : MonoBehaviour
             Destroy(baked);
             arms.middle=box.center;
             arms.length=box.size.z;
+            arms.height=Max(box.size.x,box.size.y);
         }
         var eye=transform.InverseTransformPoint(sight.position);
         // The hand on the stock of Bulwark is as high as its bead: the weapon stays lower, or the sleeve covers the reticle.
@@ -306,14 +322,17 @@ public sealed class Rig : MonoBehaviour
             glow=card.GetComponent<MeshRenderer>().sharedMaterial=new Material(Resources.Load<Shader>("OrbitSpot"));
             glow.mainTexture=Resources.Load<Texture2D>("Hud/Spot");
         }
-        glow.color=new Color(.92f*lit,.70f*lit,.36f*lit);
+        glow.color=new Color(.30f*lit,.80f*lit,.34f*lit);
     }
     void LateUpdate()
     {
         Backlight();
+        Scenery();
         if(equipped<0||stood)return;
-        Hold(ready[equipped]);
-        if(equipped==Swatter)Reach(ready[equipped]);
+        var arms=ready[equipped];
+        Hold(arms);
+        if(equipped==Swatter)Reach(arms);
+        if(arms.fingers)arms.fingers.Follow(Time.deltaTime);
     }
 #endif
     void Trim(int wanted)
@@ -333,6 +352,7 @@ public sealed class Rig : MonoBehaviour
     }
     void Swap(int weapon)
     {
+        Free();
         if(equipped>=0) ready[equipped].body.SetActive(false);
         equipped=weapon;
         var arms=ready[weapon];
@@ -350,6 +370,9 @@ public sealed class Rig : MonoBehaviour
         velocity=Min(28,velocity+16*kick);
         if(equipped<0) return;
         quiet=0;inspecting=false;
+#if UNITY_5_3_OR_NEWER
+        if(ready[equipped].fingers) ready[equipped].fingers.Fire();
+#endif
         var clips=ready[equipped].clips;
         clips.Stop("GameAction");
         clips.CrossFade("GameAction",.02f);
@@ -412,9 +435,17 @@ public sealed class Rig : MonoBehaviour
     public bool Inspect()
     {
         if(equipped<0||reloading||draw<1||ADS>.05f) return false;
+        Free();
         ready[equipped].clips.CrossFade("Inspect",.2f);
         inspecting=true;quiet=0;
         return true;
+    }
+    // The own clip of the hands gives way to another action.
+    void Free()
+    {
+#if UNITY_5_3_OR_NEWER
+        if(equipped>=0&&ready[equipped].fingers) ready[equipped].fingers.Stop();
+#endif
     }
     public bool Inspecting => inspecting;
     public float Quiet => quiet;
@@ -423,6 +454,7 @@ public sealed class Rig : MonoBehaviour
     {
         quiet=0;inspecting=reloading=false;
         if(equipped<0) return;
+        Free();
         ready[equipped].clips.CrossFade("Idle",.15f);
     }
     const float Out=.30f, In=.48f;      // seconds of putting away and taking out
@@ -452,7 +484,7 @@ public sealed class Rig : MonoBehaviour
         if(stand) { if(arms!=null) Stand(arms,dt); return; }
         if(arms!=null)
         {
-            if(swapping) Change(arms.clips,"Unequip",Out);
+            if(swapping) { Free(); Change(arms.clips,"Unequip",Out); }
             else if(draw<1) { if(draw<=dt/In+.001f) Change(arms.clips,"Equip",In); }
             else Move(arms.clips,recharge);
             quiet+=dt;
@@ -513,8 +545,11 @@ public sealed class Rig : MonoBehaviour
         {
             clips["ResourceRestore"].speed=clips["ResourceRestore"].length/WeaponAudioController.ReloadTime;
             clips.CrossFade("ResourceRestore",.08f);
+#if UNITY_5_3_OR_NEWER
+            if(ready[equipped].fingers) ready[equipped].fingers.Reload(WeaponAudioController.ReloadTime);
+#endif
         }
-        else if(!recharge&&reloading) clips.CrossFade("Idle",.12f);
+        else if(!recharge&&reloading) { Free(); clips.CrossFade("Idle",.12f); }
         foreach(string busy in Busy) if(clips.IsPlaying(busy)) return;
         clips.CrossFade("Idle",.12f);
     }
@@ -531,18 +566,106 @@ public sealed class Rig : MonoBehaviour
         arms.skin.SetFloat("_Dim",closed?.10f:middle?1.35f:1);
         var look=middle?Quaternion.Euler(8,-68+38*turn,0):Quaternion.Euler(6,-68+16*Sin(turn*.55f),0);
         if(equipped==Swatter) look*=Quaternion.Euler(0,0,78);      // the net shows its face
+        if(stage)
+        {
+            Show(arms);
+            return;
+        }
         float far=Max(.46f,arms.length)*1.16f;
         transform.localRotation=look;
         transform.localPosition=new Vector3(middle?0:.47f*far,(middle?.035f:-.02f)*far,middle?Max(.34f,arms.length)*1.12f:far)-look*arms.middle;
         velocity=recoil=ADS=0;
     }
 
+    // The stage of the shop: the whole weapon inside a part of the screen, turned by the finger.
+    public bool stage;
+    public Vector2 around=new Vector2(-68,6);      // degrees: about the upright, up and down
+    public Rect place=new Rect(.2f,.2f,.6f,.6f);   // 0..1 from the lower left corner
+    public float zoom=1, bright=1;                 // bright: of the picture behind
+    public bool bare;                              // nothing behind, for the small pictures
+    // Half of the angle of the lens. The stage takes a long one: a weapon seen from its end is not blown up.
+    float Lens => !stage?30:bare?9:15;
+    void Show(Arms arms)
+    {
+        arms.skin.SetFloat("_Dim",1.12f);
+        float tall=Tan(Lens*Deg2Rad)*2, wide=tall*(bare?2:Screen.width/Max(1f,Screen.height));
+        var place=bare?new Rect(.03f,.05f,.94f,.90f):this.place;
+        bool upright=equipped==Swatter;
+        // The length decides, unless the weapon is too high for the place. A weapon that looks at the player is nearer by half of its length.
+        float far=Max(arms.length*(upright?.98f:1)/(wide*place.width),arms.height*1.05f/(tall*place.height))/Clamp(zoom,.6f,1.6f);
+        var look=Quaternion.Euler(around.y,around.x,0)*(upright?Quaternion.Euler(0,0,78):Quaternion.identity);
+        transform.localRotation=look;
+        transform.localPosition=new Vector3((place.center.x-.5f)*wide*far,(place.center.y-.5f)*tall*far,far)-look*arms.middle;
+        velocity=recoil=ADS=0;
+    }
+    // The camera of the hands rests while a page covers everything.
+    public void Look(bool on)
+    {
+#if UNITY_5_3_OR_NEWER
+        if(overlay&&overlay.enabled!=on) overlay.enabled=on;
+#endif
+    }
+#if UNITY_5_3_OR_NEWER
+#if LK_CAPTURE
+    // The weapon alone on a transparent ground: taken over black and over white, the difference gives the edge.
+    public Texture2D Portrait(int w,int h)
+    {
+        var shots=new Texture2D[2];
+        var rt=new RenderTexture(w,h,24,RenderTextureFormat.ARGB32) { antiAliasing=8 };
+        var flags=overlay.clearFlags;
+        overlay.targetTexture=rt; overlay.clearFlags=CameraClearFlags.SolidColor;
+        for(int i=0;i<2;i++)
+        {
+            overlay.backgroundColor=i==0?new Color(0,0,0,0):new Color(1,1,1,0);
+            overlay.Render();
+            RenderTexture.active=rt;
+            shots[i]=new Texture2D(w,h,TextureFormat.RGBA32,false); shots[i].ReadPixels(new Rect(0,0,w,h),0,0);
+        }
+        RenderTexture.active=null; overlay.targetTexture=null; overlay.clearFlags=flags; Destroy(rt);
+        var a=shots[0].GetPixels(); var b=shots[1].GetPixels();
+        for(int i=0;i<a.Length;i++)
+        {
+            float k=Clamp01(1-(b[i].r-a[i].r+b[i].g-a[i].g+b[i].b-a[i].b)/3);
+            a[i]=k<.004f?Color.clear:new Color(a[i].r/k,a[i].g/k,a[i].b/k,k);
+        }
+        shots[0].SetPixels(a); shots[0].Apply(); Destroy(shots[1]);
+        return shots[0];
+    }
+#endif
+    GameObject back;
+    Material scene;
+    void Scenery()
+    {
+        if(overlay.fieldOfView!=Lens*2) overlay.fieldOfView=Lens*2;
+        if(!stage||bare) { if(back&&back.activeSelf) { back.SetActive(false); Resources.UnloadAsset(scene.mainTexture); scene.mainTexture=null; } return; }
+        if(!back)
+        {
+            back=GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Destroy(back.GetComponent<Collider>());
+            back.name="Laboratory"; back.layer=ArmsLayer;
+            back.transform.SetParent(overlay.transform,false);
+            scene=back.GetComponent<MeshRenderer>().sharedMaterial=new Material(Resources.Load<Shader>("OrbitStage"));
+        }
+        if(!scene.mainTexture) scene.mainTexture=Resources.Load<Texture2D>("Menu/Lab");
+        back.SetActive(true);
+        const float at=4.8f;      // behind every weapon
+        float tall=Tan(Lens*Deg2Rad)*2*at, wide=tall*overlay.aspect, k=Max(tall*16/9,wide)*1.09f;      // the podium is a little above the line of things
+        back.transform.localPosition=new Vector3(0,.04f*tall,at);
+        back.transform.localScale=new Vector3(k,k*9/16,1);
+        scene.color=new Color(bright,bright,bright);
+    }
+#endif
+
     void OnDestroy()
     {
         foreach(var arms in ready.Values) Destroy(arms.skin);
         if(gloveSkin) Destroy(gloveSkin);
 #if UNITY_5_3_OR_NEWER
+        Hands.Release();
+#endif
+#if UNITY_5_3_OR_NEWER
         if(glow) Destroy(glow);
+        if(scene) Destroy(scene);
 #endif
     }
 }

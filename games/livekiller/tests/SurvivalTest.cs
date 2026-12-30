@@ -132,10 +132,10 @@ class SurvivalTest {
     }
  }
  static void Rewards(){
-    // The threshold of the first weapon: a victory in the first mission at the easy grade is always enough.
+    // A victory gives experience and coins apart from each other; a weapon is only bought.
     var easy=n.grades[0];Wipe(null0());
     var m=New("1-1",2,easy);Wipe(m);m.hp=1;m.shots=1000;Check(m.Stars==1,"one star");var p=Fresh();var got=p.Add(m,shop);
-    Check(got.fresh&&got.total==got.kills+got.bonus+got.rooms+got.goal+got.first&&got.first>0&&p.xp==got.total,"sources");Check(p.Has(story,0)&&got.guns.SequenceEqual(new[]{0}),"the first weapon after "+p.xp);
+    Check(got.fresh&&got.total==got.kills+got.bonus+got.rooms+got.goal+got.first&&got.first>0&&p.xp==got.total,"sources");Check(!p.Has(story,0)&&got.guns.Count==0&&p.Coins==got.coins&&got.coins>=shop.economy.first,"a victory gives coins and opens nothing");
     // The same game twice, also after a restart.
     Check(!p.Add(m,shop).fresh&&p.xp==got.total,"paid twice");p=js.Deserialize<Progress>(js.Serialize(p));p.Settle(story,shop);Check(!p.Add(m,shop).fresh&&p.xp==got.total,"paid after a restart");
     // An honest repeat is a normal income without the bonus of the first victory.
@@ -148,22 +148,23 @@ class SurvivalTest {
     // Saves of the builds 12-15, whose thresholds were lower: whatever was open there stays open, and what comes next is asked by the new ones.
     {int[] old={90,220,400,680,1000,1350,1750,2200,2650,3100};foreach(int had in new[]{100,450,1100,1800,2700,3200,5000}){
         var o=Fresh();o.version=4;o.xp=had;for(int i=0;i<10;i++)if(had>=old[i])o.guns.Add(Story.Id(i));int open=o.guns.Count;o.gun=Story.Id(open-1);
-        o=js.Deserialize<Progress>(js.Serialize(o));o.Settle(story,shop);Check(o.guns.Distinct().Count()==o.guns.Count&&o.guns.Count>=open&&Enumerable.Range(0,open).All(i=>o.Has(story,i))&&o.Chosen(story)==open-1&&o.xp==had,"a save of build 15 with "+had);
-        o.xp=100000;o.Reach(shop);Check(o.guns.Distinct().Count()==10&&o.guns.Count==10,"all weapons after an old save");}}
+        o=js.Deserialize<Progress>(js.Serialize(o));o.Settle(story,shop);Check(o.guns.Distinct().Count()==o.guns.Count&&o.guns.Count>=open&&Enumerable.Range(0,open).All(i=>o.Has(story,i))&&o.Chosen(story)==open-1&&o.xp==had&&o.Coins==had,"a save of build 15 with "+had);
+        int own=o.guns.Count;o.xp=100000;o=js.Deserialize<Progress>(js.Serialize(o));o.Settle(story,shop);Check(o.guns.Count==own&&o.Coins==had,"experience opens a weapon or gives coins");}}
     // Thresholds grow, every weapon has one, unlocked is never closed.
     Check(shop.gates.Length==10&&shop.gates.Select(g=>Story.Gun(g.gun)).Distinct().Count()==10&&shop.gates.Zip(shop.gates.Skip(1),(x,y)=>y.xp>x.xp).All(o=>o),"thresholds");
-    p=Fresh();p.xp=shop.gates[2].xp;p.Reach(shop);Check(p.Arsenal(story,11)==4&&shop.Next(p.xp).gun=="LK-W04","three weapons and the hand");p.spent=p.xp-100;p.Reach(shop);Check(p.Arsenal(story,11)==4&&p.Points==100,"spending closed a weapon");
+    p=new Progress{version=4,xp=shop.gates[2].xp};p.spent=p.xp-100;p.Settle(story,shop);Check(p.Arsenal(story,11)==4&&p.Coins==100,"spending closed a weapon");
  }
  static Mission null0(){return New("1-1");}
  static Progress Fresh(){var p=new Progress{version=Progress.Version};p.Settle(story,shop);return p;}
+ static void Pay(Progress p,int n){Check(p.wallet.Move(Wallet.Enemy,n,"test",null,null,false,DateTime.MinValue,1),"coins of a test");}
  static void Workshop(){
     var guns=Emitter.Arsenal();var p=Fresh();Check(p.Arsenal(story,11)==1&&p.Chosen(story)==Emitter.Swatter&&!p.Buy(story,shop,guns[10],10,"swing",0),"a new profile");
-    p.xp=shop.gates[9].xp;p.Reach(shop);p.spent=p.xp-30;Check(!p.Buy(story,shop,guns[0],0,"reload",0)&&p.spent==p.xp-30,"not enough points");p.spent=0;
-    Check(p.Buy(story,shop,guns[0],0,"reload",0)&&!p.Buy(story,shop,guns[0],0,"reload",0)&&p.Level(0,"reload")==1&&p.spent==70,"the same level twice");
+    for(int i=0;i<10;i++)p.guns.Add(Story.Id(i));Pay(p,30);Check(!p.Buy(story,shop,guns[0],0,"reload",0)&&p.Coins==30,"not enough coins");Pay(p,1000);
+    Check(p.Buy(story,shop,guns[0],0,"reload",0)&&!p.Buy(story,shop,guns[0],0,"reload",0)&&p.Level(0,"reload")==1&&p.Coins==950,"the same level twice");
     Check(!p.Buy(story,shop,guns[10],10,"magazine",0)&&!p.Buy(story,shop,guns[0],0,"swing",0)&&!p.Buy(story,shop,guns[0],0,"?",0),"a line of another weapon");
     for(int g=0;g<11;g++)foreach(string part in Shop.Lines(guns[g])){
-        p.xp=100000;p.spent=0;var before=p.Tuned(shop,guns[g],g);int power=before.power;double rate=before.cooldown,mag=before.magazine,reload=before.reload;
-        for(int i=p.Level(g,part);i<3;i++){Check(p.Buy(story,shop,guns[g],g,part,i),"buy "+part);var now=p.Tuned(shop,guns[g],g);Check(part=="power"?now.power>power:part=="reload"?now.reload<reload:part=="magazine"?now.magazine>mag&&now.magazine%guns[g].Rounds==0:now.cooldown<rate,"no change of "+part+" "+guns[g].title);power=now.power;reload=now.reload;mag=now.magazine;rate=now.cooldown;}
+        Pay(p,20000);var before=p.Tuned(shop,guns[g],g);int power=before.power;double rate=before.cooldown,mag=before.magazine,reload=before.reload,kick=before.kick;
+        for(int i=p.Level(g,part);i<3;i++){Check(p.Buy(story,shop,guns[g],g,part,i),"buy "+part);var now=p.Tuned(shop,guns[g],g);Check(part=="power"?now.power>power:part=="reload"?now.reload<reload:part=="magazine"?now.magazine>mag&&now.magazine%guns[g].Rounds==0:part=="recoil"?now.kick<kick&&now.cooldown==guns[g].cooldown:now.cooldown<rate,"no change of "+part+" "+guns[g].title);power=now.power;reload=now.reload;mag=now.magazine;rate=now.cooldown;kick=now.kick;}
         Check(p.Price(shop,g,part)==-1&&!p.Buy(story,shop,guns[g],g,part,3),"a fourth level");
     }
     Check(guns[0].magazine==17&&guns[0].reload==1&&Emitter.Defaults()[0].cooldown==36,"the weapons of a duel have changed");
@@ -172,8 +173,16 @@ class SurvivalTest {
     var m=new Mission(Q("1-4"),best,n,null,1,null,0);Check(m.Ammo==best[0].magazine&&m.ReloadTicks<120*1.6,"magazine in a game");m.Fire(null);m.Reload();for(int i=0;i<m.ReloadTicks;i++){m.hp=100;m.Update(1/120.0);}Check(m.Ammo==best[0].magazine,"reload in a game");
     var s=new Mission(Q("1-1"),best,n,null,1,null,10);int swings=0;for(int i=0;i<120*10;i++){if(s.Fire(null))swings++;s.hp=100;s.Update(1/120.0);}var o=New("1-1",1,null,10);int old=0;for(int i=0;i<120*10;i++){if(o.Fire(null))old++;o.hp=100;o.Update(1/120.0);}Check(swings>old+2,"a quicker hand "+old+" "+swings);
     // Paints: earned, kept for each weapon, no other numbers.
-    p=Fresh();p.xp=400;p.Reach(shop);Check(p.Skin(shop,0)=="field"&&!p.Wear(story,shop,0,"sand"),"a closed paint");p.kills=60;Check(p.Wear(story,shop,0,"sand")&&p.Skin(shop,0)=="sand"&&p.Skin(shop,1)=="field"&&!p.Wear(story,shop,9,"sand")&&!p.Wear(story,shop,0,"none"),"paint");
+    p=Fresh();p.guns.Add("LK-W01");p.guns.Add("LK-W02");p.kills=60;Pay(p,149);Check(p.Skin(shop,0)=="field"&&!p.Wear(story,shop,0,"sand")&&!p.Buy(story,shop,0,"sand"),"a closed paint");Pay(p,1);Check(p.Buy(story,shop,0,"sand")&&!p.Buy(story,shop,0,"sand")&&p.Coins==0&&!p.Wear(story,shop,1,"sand")&&p.Wear(story,shop,0,"sand")&&p.Skin(shop,0)=="sand"&&p.Skin(shop,1)=="field"&&!p.Wear(story,shop,9,"sand")&&!p.Wear(story,shop,0,"none"),"paint");
     p=js.Deserialize<Progress>(js.Serialize(p));Check(p.Skin(shop,0)=="sand","paint after a restart");
+    // Gloves: bare from the beginning, olive for coins once, black for the whole third chapter; the choice is kept and joined.
+    p=Fresh();Check(shop.gloves.Length==3&&p.Glove(shop)==0&&p.Earned(shop.gloves[0])&&!p.Earned(shop.gloves[1])&&!p.Earned(shop.gloves[2]),"gloves at the beginning");
+    int price=shop.gloves[1].cost;Pay(p,price-1);Check(!p.Buy(shop,"olive")&&!p.PutOn(shop,"olive")&&!p.Buy(shop,"black")&&!p.Buy(shop,"none")&&p.Coins==price-1,"gloves without coins");
+    Pay(p,1);Check(p.Buy(shop,"olive")&&p.Coins==0&&!p.Buy(shop,"olive")&&p.PutOn(shop,"olive")&&p.Glove(shop)==1,"gloves for coins");
+    p=js.Deserialize<Progress>(js.Serialize(p));Check(p.Sound&&p.Glove(shop)==1,"gloves after a restart");
+    var other=Fresh();other.xp=9000;Check(Progress.Merge(other,js.Deserialize<Progress>(js.Serialize(p))).Glove(shop)==1,"gloves of two saves");
+    for(int i=1;i<=5;i++){Check(!p.PutOn(shop,"black"),"black gloves too early");p.medals.Add(new Medal{id="3-"+i,stars=1});}Check(p.PutOn(shop,"black")&&p.Glove(shop)==2,"black gloves");
+    p.glove="unknown";Check(p.Glove(shop)==0,"unknown gloves");var bare=js.Deserialize<Progress>("{\"version\":4,\"xp\":5,\"medals\":[]}");Check(bare.Sound&&bare.Glove(shop)==0,"a save without gloves");
  }
  static void Save(){
     Func<string,Progress> read=x=>js.Deserialize<Progress>(x);Func<Progress,string> write=x=>js.Serialize(x);
@@ -186,7 +195,7 @@ class SurvivalTest {
         clean();string medals=string.Join(",",story.quests.Take(4).Select(q=>"{\"id\":\""+q.id+"\",\"stars\":2,\"best\":700,\"plays\":3}"));
         File.WriteAllText(path,"{\"version\":"+v+",\"xp\":50"+(v==2?",\"gun\":\"LK-W03\"":"")+",\"medals\":["+medals+"]}");p=load();
         Check(p.version==Progress.Version&&p.xp==50&&p.Arsenal(story,11)==5&&Enumerable.Range(0,4).All(g=>p.Has(story,g))&&p.Of("1-2").best==700&&p.AllStars==8&&p.Chosen(story)==(v==2?2:Emitter.Swatter),"version "+v);
-        Check(p.firsts.Count==4&&p.Save(path,write),"no second bonus of a first victory");p=load();Check(p.Arsenal(story,11)==5&&p.Points==50,"after moving over");
+        Check(p.firsts.Count==4&&p.Save(path,write),"no second bonus of a first victory");p=load();Check(p.Arsenal(story,11)==5&&p.Coins==50,"after moving over");
     }
     clean();File.WriteAllText(path,"{\"version\":2,\"xp\":"+shop.gates[2].xp+",\"medals\":[{\"id\":\"2-5\",\"stars\":1,\"best\":1,\"plays\":1}]}");p=load();Check(p.Arsenal(story,11)==5&&p.Has(story,9)&&p.Has(story,2)&&!p.Has(story,3),"old rights and thresholds together");
     // Broken files.
@@ -217,21 +226,21 @@ class SurvivalTest {
  static void Tune(){
     foreach(var g in n.grades){
         foreach(var b in new[]{new{n="new",aim=.35,pause=.95},new{n="average",aim=.55,pause=.62},new{n="good",aim=.75,pause=.45}}){
-            string line=g.id+" "+b.n+":";var p=Fresh();double time=0;int lost=0;
+            string line=g.id+" "+b.n+":";var p=Fresh();double time=0,first=-1;int lost=0;
             foreach(var q in story.quests){
                 int tries=0,harm=0;double spent=0;
                 while(tries<12){
                     int gun=p.Chosen(story);for(int k=4;k>=0;k--)if(p.Has(story,k)){gun=k;break;}
-                    var m=StoryTest.Play(q,tries*31+7,b.aim,b.pause,null,g,gun);tries++;spent+=m.tick/120.0;harm+=m.bites;p.Add(m,shop);if(m.outcome==1)break;lost++;
+                    var m=StoryTest.Play(q,tries*31+7,b.aim,b.pause,null,g,gun);tries++;spent+=m.tick/120.0;harm+=m.bites;p.Add(m,shop);if(first<0&&p.Coins>=shop.Price(0))first=(time+spent)/60;for(int k=0;k<10;k++)if(!p.Has(story,k)&&!p.Buy(story,shop,k))break;if(m.outcome==1)break;lost++;
                 }
                 time+=spent;line+="  "+q.id+" x"+tries+" "+spent.ToString("F0")+"s b"+harm+" xp"+p.xp+" g"+(p.Arsenal(story,11)-1);
-                if(q.id=="1-1")Check(p.Has(story,0),"the first weapon comes after the first mission: "+g.id+" "+b.n+" "+p.xp);
                 // The hard grade may stop a beginner with a third of the shots on target; the other two never do.
                 if(p.Stars(q.id)==0&&g.id=="hard"&&b.n=="new"){line+="  stopped";break;}
                 Check(p.Stars(q.id)>0,"the campaign stops at "+q.id+" "+g.id+" "+b.n);
             }
             Console.WriteLine(line+"  | "+(time/60).ToString("F0")+" min, lost "+lost+", "+(p.xp/(time/60)).ToString("F0")+" xp/min");
-            if(g.id=="easy")Check(p.Arsenal(story,11)==11,"easy campaign leaves a weapon closed: "+p.xp);
+            // The swatter carries a player to the first weapon; the pauses between the games come on top of these minutes.
+            Console.WriteLine("    the first weapon after "+first.ToString("F1")+" min of fighting, "+(p.Arsenal(story,11)-1)+" weapons at the end");Check(first>0&&first<25,"the first weapon after "+first+" min: "+g.id+" "+b.n);
         }
         // Only the swatter, standing at one place.
         string only=g.id+" swatter:";foreach(var q in story.quests){int wins=0;double t=0;for(int s=1;s<=6;s++){var m=StoryTest.Play(q,s,.9,.3,null,g,Emitter.Swatter);if(m.outcome==1)wins++;t+=m.tick/120.0;}only+=" "+q.id+" "+wins+"/6 "+(t/6).ToString("F0")+"s";if(q.id=="1-1"||g.id=="easy")Check(wins>=4,"the swatter cannot win "+q.id+" at "+g.id+": "+wins);}

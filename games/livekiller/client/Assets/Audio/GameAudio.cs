@@ -5,7 +5,7 @@ using Cue=EquipmentSound.Cue;
 
 public enum Bus { Master, Player, Opponent, Environment, Interface, Fly, Notice, Victory, Defeat }
 public enum Chamber { Neutral, SmallRoom, LargeRoom, OpenSpace }
-public enum Fx { Click, Tick, Go, Hit, Hurt, Slap, Bite, Level, Warn, RoundWon, RoundLost, Draw, Victory, Defeat, Joined, Bed, Unlock, Heal, Thud, Husk, Burst }
+public enum Fx { Click, Tick, Go, Hit, Hurt, Slap, Bite, Level, Warn, RoundWon, RoundLost, Draw, Victory, Defeat, Joined, Bed, Unlock, Heal, Thud, Husk, Burst, Coin }
 
 // Volumes of the categories. The microphone is never used: the room is chosen by the player.
 public static class SoundSettings {
@@ -241,6 +241,7 @@ public static class EffectSound {
         {Fx.RoundWon,new[]{new[]{0,660,.16f,.7f},new[]{.13f,880,.34f,.8f}}},
         {Fx.RoundLost,new[]{new[]{0,440,.18f,.7f},new[]{.15f,330,.38f,.8f}}},
         {Fx.Heal,new[]{new[]{0,440,.16f,.5f},new[]{.09f,660,.20f,.6f},new[]{.20f,990,.45f,.6f}}},
+        {Fx.Coin,new[]{new[]{0,2093,.10f,.45f},new[]{.05f,3136,.22f,.55f},new[]{.05f,4710,.12f,.18f}}},
         {Fx.Draw,new[]{new[]{0,520,.16f,.7f},new[]{.18f,520,.28f,.7f}}},
         {Fx.Victory,new[]{new[]{0,523,.22f,.7f},new[]{.13f,659,.22f,.7f},new[]{.26f,784,.24f,.75f},new[]{.40f,1047,.75f,.9f},new[]{.40f,784,.70f,.4f}}},
         {Fx.Defeat,new[]{new[]{0,392,.30f,.8f},new[]{.22f,330,.32f,.75f},new[]{.46f,262,.75f,.8f}}}};

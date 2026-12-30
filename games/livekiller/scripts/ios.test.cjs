@@ -16,6 +16,13 @@ test('valid release endpoint must be HTTPS',()=>{
   }
   assert.ok(validate({...online,endpoint:'https://api.example.org'}));
 });
+test('the hunt needs a server: HTTPS or a declared check in one Wi-Fi',()=>{
+  assert.throws(()=>validate({...sample,hunt:true}));
+  assert.throws(()=>validate({...sample,lan:true}),/lan/);
+  assert.throws(()=>validate({...sample,hunt:'yes'}));
+  assert.ok(validate({...sample,hunt:true,lan:true}));
+  assert.ok(validate({...sample,hunt:true,endpoint:'https://api.example.org'}));
+});
 test('reject unsafe release properties and path traversal',()=>{
   for(const bad of [{environment:'local'},{bundleId:'a/b/c'},{minimumIOS:'14.0'},{version:'../builds'},
     {build:0},{build:1.2},{build:1e9},{duel:'true'},{diagnostics:1}]){

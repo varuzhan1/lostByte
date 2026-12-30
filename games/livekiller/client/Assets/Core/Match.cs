@@ -561,6 +561,7 @@ public partial class Match {
         if(to>=SwingHit+(SwingEnd-SwingBack-SwingHit)*guns[weapon].recover)swing=-1;
     }
     protected virtual int Damage(Emitter gun,Unit target){return gun.power;}
+    protected virtual int Extra(Unit target){return 0;}      // points of a kill above the usual ones
     protected virtual void Missed(){}
     protected virtual void Bite(Level l,Unit u){
         if(done||tick<safeUntil)return;      // a short protection: two flies cannot bite in the same moment
@@ -613,7 +614,7 @@ public partial class Match {
         if(target.shell)target.shell=false;else target.hp-=Damage(guns[weapon],target);
         target.flinch=24;
         bool dead=target.hp<=0;
-        points=(rules.hitPoints+(dead?rules.killPoints:0))*Multiplier;score+=points;
+        points=(rules.hitPoints+(dead?rules.killPoints+Extra(target):0))*Multiplier;score+=points;
         if(!dead){
             if(campaign&&target.kind<4){
                 if(target.stage==Stage.Patrol)Dart(target,Now,true);
@@ -628,11 +629,14 @@ public partial class Match {
     protected double worth;
     public int sickKills,goldKills,rareKills,bossKills;
     public int[] byGun=new int[Emitter.Swatter+1];      // kills of every weapon
+    public int[] byMood=new int[8];                     // flies by their mood, for the coins: every enemy is counted once
+    public int nestKills;
     public bool onlyHand=true;                          // no other weapon than the swatter has been used
     void Count(Unit u){
         if(!campaign)return;
         if(u.mood==Unit.Sick)sickKills++;if(u.mood==Unit.Gold)goldKills++;if(u.mood>=Unit.Gold)rareKills++;if(u.kind==6||u.kind==4)bossKills++;
         if(weapon<byGun.Length)byGun[weapon]++;
+        if(u.kind==5)nestKills++;else if(u.kind<4)byMood[u.mood]++;
         worth+=u.kind==5?rules.xpNest:u.kind==6||u.kind==4?rules.xpBoss:rules.tempers[u.mood].xp/Math.Max(.1,grade.flies);
     }
     protected int Paid(double xp){return (int)Math.Round(xp*grade.xp,MidpointRounding.AwayFromZero);}

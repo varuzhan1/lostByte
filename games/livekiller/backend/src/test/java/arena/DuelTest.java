@@ -49,7 +49,7 @@ class DuelTest {
             send(action,1,seq,0,marker,null);
         }
         void send(String action,int round,int seq,int weapon,int marker,String name) throws Exception {
-            var payload = new Room.Command(action,round,seq,weapon,marker,name);
+            var payload = new Room.Command(action,round,seq,weapon,marker,name,0);
             ws.sendText(json.writeValueAsString(payload),true).join();
         }
         Room.State await(Predicate<Room.State> condition) throws Exception {

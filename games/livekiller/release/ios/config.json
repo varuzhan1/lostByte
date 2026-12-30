@@ -8,5 +8,7 @@
   "environment": "production",
   "endpoint": "",
   "duel": false,
+  "hunt": true,
+  "lan": true,
   "diagnostics": false
 }

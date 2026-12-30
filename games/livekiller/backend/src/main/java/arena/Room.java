@@ -3,16 +3,16 @@ package arena;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.UUID;
 
-final class Room {
+class Room {
     enum Phase {LOBBY, COUNTDOWN, PLAY, BREAK, END, CLOSED}
     enum Stage {CREATED, WAITING_FOR_OPPONENT, CALIBRATION, READY, COUNTDOWN, ROUND_ACTIVE,
         ROUND_FINISHED, INTERMISSION, MATCH_FINISHED, REMATCH_PENDING, DISCONNECTED, CLOSED}
 
     record Command(@JsonProperty(required=true) String action, @JsonProperty(required=true) int round,
                    @JsonProperty(required=true) int seq, @JsonProperty(required=true) int weapon,
-                   @JsonProperty(required=true) int marker, String name) {
+                   @JsonProperty(required=true) int marker, String name, long at) {
         Command(String action, int round, int seq, int weapon, int marker) {
-            this(action, round, seq, weapon, marker, null);
+            this(action, round, seq, weapon, marker, null, 0);
         }
     }
     record State(String code, Phase phase, int me, int players, boolean ready, boolean enemyReady,
@@ -82,6 +82,12 @@ final class Room {
         seats[0].hp = seats[1].hp = health();
         deadline = now + 300000;
     }
+
+    // What other rules on the same rooms may change, see Hunt.
+    void changed() {}
+    int version() { return -1; }                         // -1: a new picture ten times a second
+    Object show(int slot, long now) { return view(slot, now); }
+    void back(int slot, long now) {}                     // the line of a player is there again
 
     int health() { return rules == null ? 100 : rules.health(); }
     private Stage stage(long now) {
@@ -231,7 +237,12 @@ final class Room {
         } else if (now >= deadline) phase = Phase.CLOSED;
     }
 
-    void input(int slot, Command cmd, long now) {
+    boolean input(int slot, Command cmd, long now) {
+        int had = seats[slot].seq;
+        apply(slot, cmd, now);
+        return seats[slot].seq != had;
+    }
+    private void apply(int slot, Command cmd, long now) {
         tick(now);
         Seat p = seats[slot], other = seats[1-slot];
         if (!p.online || cmd.round != round || cmd.seq <= p.seq || cmd.seq <= 0) return;

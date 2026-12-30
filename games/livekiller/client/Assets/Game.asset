@@ -15,14 +15,17 @@ MonoBehaviour:
   title: Shot Zone
   duel: 0
   diagnostics: 0
+  hunt: 1
+  lan: 1
   cloud: 0
+  relief: 1
   endpoint: 
   environment: production
   build: 1
   palette:
-  - 15160D
-  - 2A2C1B
-  - E8C573
-  - A9B65C
-  - F26B4B
-  - FAF1D8
+  - 0C100E
+  - 1A211D
+  - 50CB48
+  - 31B438
+  - FF6A4D
+  - FFFFFF

@@ -36,7 +36,9 @@ function validate(c){
   check(/^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+){2,}$/.test(c.bundleId),'Invalid bundle ID');
   check(['test','production'].includes(c.environment),'Release must use test or production');
   check(typeof c.duel==='boolean'&&typeof c.diagnostics==='boolean','Invalid feature flags');
-  if(c.duel||c.endpoint){
+  for(const k of ['hunt','lan'])check(c[k]===undefined||typeof c[k]==='boolean','Invalid feature flags');
+  check(!c.lan||c.hunt,'lan is only for the hunt');
+  if(c.duel||c.hunt&&!c.lan||c.endpoint){
     const u=new URL(c.endpoint);
     check(u.protocol==='https:'&&u.pathname==='/'&&!u.username&&!u.password&&!u.search&&!u.hash&&
       /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(u.hostname)&&!/\.(localhost|local|invalid|example|test)$/i.test(u.hostname),

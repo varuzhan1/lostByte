@@ -5,7 +5,7 @@ using Rift;
 [RequireComponent(typeof(Camera),typeof(AudioListener))]
 public partial class Arena:MonoBehaviour {
     public GameConfig config;
-    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Story, Zone, Reward, Gear, Workshop, Paint, Options, Controls, Privacy, Credits, Profile, Modes, Day, Honours, Data, Renewal, Diagnostics, Sound, Audition, Network, Lobby, Game, Pause, Result }
+    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Story, Zone, Reward, Gear, Store, History, Gloves, Options, Controls, Privacy, Credits, Profile, Modes, Day, Honours, Data, Renewal, Diagnostics, Sound, Audition, Network, Lobby, Game, Pause, Result }
     Page page;
     Camera view;
     Texture2D launchIcon;
@@ -222,7 +222,7 @@ public partial class Arena:MonoBehaviour {
         return nearest;
     }
     void StartSolo(bool waves){
-        duel=false;ClearUnits();diving.Clear();Tune();
+        duel=false;ClearUnits();diving.Clear();Tune();MenuArt.Leave();owed=0;
         if(quest!=null)StartMission();
         else{solo=new Match(waves,tuned,config.balance,++games*7919+System.Environment.TickCount,Hard);solo.weapon=weapon;solo.walls=feed.Spatial?new List<Surface>():Surface.Plain();}
         if(feed.Spatial)feed.Recenter();
@@ -233,7 +233,7 @@ public partial class Arena:MonoBehaviour {
     void StartRound(){
         previousHp=hp=duel?100:solo.hp;ammo=Gun.magazine;System.Array.Clear(pops,0,pops.Length);shownLevel=0;alarmAt=0;previousHits=shots=hits=score=result=0;
         HapticFeedbackController.Prepare();aim=held=newBest=false;chargeAt=-1;readyAt=dryAt=0;lastSecond=-1;Center();page=Page.Game;
-        if(!duel){Sfx(Fx.Go);Feel(Haptic.Round);}
+        if(!duel&&!hunting){Sfx(Fx.Go);Feel(Haptic.Round);}
         Screen.sleepTimeout=SleepTimeout.NeverSleep;
     }
     void ExitGame(){
@@ -244,7 +244,8 @@ public partial class Arena:MonoBehaviour {
         ForgetTag();if(rival)Destroy(rival.gameObject);
 #endif
         feed.StopFeed();duel=false;round=-1;
-        ClearUnits();solo=null;Rest();if(Recorder.On)ClipStop();page=quest==null?Page.Home:quest.Extra?Page.Modes:Page.Story;quest=null;if(!feed.Spatial)transform.position=Vector3.zero;feed.driven=false;result=0;held=aim=false;chargeAt=-1;
+        bool hunted=hunting;if(hunted){hunting=false;weapon=homeGun;}
+        ClearUnits();solo=null;Rest();if(Recorder.On)ClipStop();page=hunted?Page.Modes:quest==null?Page.Home:quest.Extra?Page.Modes:Page.Story;quest=null;if(!feed.Spatial)transform.position=Vector3.zero;feed.driven=false;result=0;held=aim=false;chargeAt=-1;
         transform.rotation=Quaternion.identity;velocity=Vector2.zero;
     }
     int record;
@@ -272,7 +273,7 @@ public partial class Arena:MonoBehaviour {
     }
     void Trigger(){
         var gun=Gun;
-        if(Time.time<readyAt||Reloading||duel&&!Fighting)return;
+        if(Time.time<readyAt||Reloading||duel&&!Fighting||Early)return;
         if(ammo<=0){if(held)return;dryAt=Time.time+.8f;readyAt=Time.time+.25f;rig.Dry();sound.player.Play(weapon,EquipmentSound.Cue.Empty);Feel(Haptic.Switch);return;}
         if(gun.mode==FireMode.Swing){Strike(gun);return;}
         if(gun.mode==FireMode.Hold&&(chargeAt<0||Time.time-chargeAt<.62f||Time.time-chargeAt>3.9f))return;
@@ -283,6 +284,7 @@ public partial class Arena:MonoBehaviour {
         }else{
             var way=view.ViewportPointToRay(new Vector3(.5f,.5f,0));int parried=solo.parries;solo.Point(way.origin.x,way.origin.y,way.origin.z,way.direction.x,way.direction.y,way.direction.z);
             if(!solo.Fire(target))return;
+            if(hunting)Tell("fire",hunt.Name(target));
             if(solo.parries>parried){target=null;stopped=true;}
             solo.Alarm(way.origin.x,way.origin.y,way.origin.z,way.direction.x,way.direction.y,way.direction.z);
         }
@@ -313,6 +315,7 @@ public partial class Arena:MonoBehaviour {
     // The fly swatter: the hand goes, and the way of the net decides what is hit (Core/Match.cs).
     void Strike(Emitter gun){
         if(!solo.Fire(null))return;
+        Tell("fire");
         readyAt=Time.time+gun.cooldown/120f;if(Beyond())farAt=Time.time;rig.Swing();sound.player.Fire(weapon);
     }
     // Something is in the middle of the screen, but the hand does not reach it.
@@ -320,6 +323,7 @@ public partial class Arena:MonoBehaviour {
     bool Beyond(){var u=Sight();return u!=null&&(new Vector3((float)u.x,(float)u.y,(float)u.z)-transform.position).magnitude>1.30f+Match.Paddle+u.size*.6f;}
     void Blows(){
         foreach(var b in solo.blows){
+            if(hunting)Tell("slap",hunt.Name(b.unit));
             var at=new Vector3((float)b.unit.x,(float)b.unit.y,(float)b.unit.z);
             Wound(b.unit,at,b.points,b.dead);sound.Play(Fx.Slap,at);Feel(Haptic.Slap);rig.Contact();
         }
@@ -333,7 +337,7 @@ public partial class Arena:MonoBehaviour {
         if(Reloading&&duel)return;
         int next=Following(weapon);if(next==weapon)return;
         weapon=next;chargeAt=-1;held=false;CancelInvoke(nameof(Echo));
-        solo?.Choose(weapon);
+        solo?.Choose(weapon);Tell("swap");
         sound.Prepare(weapon);sound.player.Switch(weapon);Feel(Haptic.Switch);
     }
     void Pause(){
@@ -349,10 +353,10 @@ public partial class Arena:MonoBehaviour {
     }
     void OnApplicationPause(bool paused){
         if(paused&&page==Page.Game)Pause();
-        if(!paused&&duel&&snap!=null&&!net.Online)net.Reconnect();
+        if(!paused&&(duel||hunting)&&snap!=null&&!net.Online)net.Reconnect();
     }
     void Update(){
-        Layout();
+        Layout();Finger();Count();
         Renew();
         if(page==Page.Home&&Recorder.On)ClipStop();      // the consent may come after the player has left
         average=Mathf.Lerp(average,Time.unscaledDeltaTime,.06f);
@@ -374,7 +378,8 @@ public partial class Arena:MonoBehaviour {
         Cleared();Fit();
         Rewards();
         if(duel){Mend();Sync();}
-        if(duel&&page==Page.Game&&Lost)Pause();
+        if(hunting){Mend();HuntSync();}
+        if((duel||hunting)&&page==Page.Game&&Lost)Pause();
         Audition();
         if(page==Page.Game&&!feed.Stand){
             if(feed.Live)lastLive=Time.unscaledTime;
@@ -407,10 +412,10 @@ public partial class Arena:MonoBehaviour {
                 hp=solo.hp;shots=solo.shots;hits=solo.hits;ammo=solo.Ammo;score=solo.score;
                 seconds=solo.campaign?solo.tick/120f:config.balance.trainingSeconds-solo.tick/120f;
                 if(solo.Passage>=0&&shownLevel==solo.level){shownLevel=-1;levelAt=Time.time;Sfx(Fx.Level);Feel(Haptic.Victory);}
-                else if(solo.Passage<0&&shownLevel!=solo.level){if(shownLevel==0)levelAt=Time.time;shownLevel=solo.level;}
+                else if(!hunting&&solo.Passage<0&&shownLevel!=solo.level){if(shownLevel==0)levelAt=Time.time;shownLevel=solo.level;}
                 if(solo.Low&&Time.time>alarmAt){alarmAt=Time.time+1.6f;Sfx(Fx.Warn);}
                 DamageFeedback();
-                if(solo.done)Finish(solo.outcome);
+                if(solo.done&&!hunting)Finish(solo.outcome);
             }
             if(duel)DamageFeedback();
             if(page==Page.Game&&shotFrame==Time.frameCount)Feel(weapon==1||weapon>=6?Haptic.Heavy:Haptic.Light);
@@ -421,9 +426,9 @@ public partial class Arena:MonoBehaviour {
             if(!duel&&rig.Quiet>14&&rig.Inspect())sound.player.Play(weapon,EquipmentSound.Cue.Inspect);
             previousHp=hp;previousHits=hits;
         }
-        bool stand=page==Page.Gear||page==Page.Home||page==Page.Reward||page==Page.Paint,show=page==Page.Game&&!Hidden||page==Page.Result||stand;
-        rig.gameObject.SetActive(show);
-        if(show)rig.Pose(page==Page.Gear||page==Page.Paint?viewing:page==Page.Reward?reward:weapon,aim&&playing&&!Melee,chargeAt>=0,Reloading&&!Melee,stand,fx,feed.Live?Vector2.zero:velocity,Mathf.Clamp01((hitAt-Time.time)*4),result);
+        bool stand=rig.stage||page==Page.Reward||page==Page.Home,show=page==Page.Game&&!Hidden||page==Page.Result||page==Page.Gloves||stand;
+        rig.gameObject.SetActive(show);if(show)rig.Look(page!=Page.Home);      // on the first page the weapon is only made ready
+        if(show)rig.Pose(rig.stage?viewing:page==Page.Reward?reward:weapon,aim&&playing&&!Melee,chargeAt>=0,Reloading&&!Melee,stand,fx,feed.Live?Vector2.zero:velocity,Mathf.Clamp01((hitAt-Time.time)*4),result);
         key.intensity=Mathf.Lerp(key.intensity,feed.Live ? .6f+feed.Light:1.1f,Time.deltaTime*3);
         Lit();sound.Bed(playing);
         Gift();Extras();Dawn();Curtain();

@@ -56,12 +56,13 @@ public struct Color {public float r,g,b,a;public Color(float x,float y,float z,f
     public static Color Lerp(Color a,Color b,float t)=>new Color(a.r+(b.r-a.r)*t,a.g+(b.g-a.g)*t,a.b+(b.b-a.b)*t,a.a+(b.a-a.a)*t);}
 public struct Color32 {public byte r,g,b,a;public Color32(byte x,byte y,byte z,byte w){r=x;g=y;b=z;a=w;}
     static byte B(float f)=>(byte)Math.Round(Math.Clamp(f,0,1)*255);public static implicit operator Color32(Color c)=>new Color32(B(c.r),B(c.g),B(c.b),B(c.a));public static implicit operator Color(Color32 c)=>new Color(c.r/255f,c.g/255f,c.b/255f,c.a/255f);}
-public struct Rect {public float x,y,width,height;public Rect(float a,float b,float c,float d){x=a;y=b;width=c;height=d;}public Vector2 center=>new Vector2(x+width/2,y+height/2);public bool Contains(Vector2 p)=>p.x>=x&&p.x<x+width&&p.y>=y&&p.y<y+height;}
+public struct Rect {public float x,y,width,height;public float xMax=>x+width;public float yMax=>y+height;public static Rect MinMaxRect(float a,float b,float c,float d)=>new Rect(a,b,c-a,d-b);public Rect(float a,float b,float c,float d){x=a;y=b;width=c;height=d;}public Vector2 center=>new Vector2(x+width/2,y+height/2);public bool Contains(Vector2 p)=>p.x>=x&&p.x<x+width&&p.y>=y&&p.y<y+height;}
 public struct Ray {public Vector3 origin,direction;public Vector3 GetPoint(float d)=>origin+direction*d;}
-public struct Matrix4x4 {public float m11;public Vector3 t,s;public static Matrix4x4 TRS(Vector3 a,Quaternion q,Vector3 b)=>new Matrix4x4{t=a,s=b};}
+public struct Matrix4x4 {public static Matrix4x4 operator*(Matrix4x4 a,Matrix4x4 b)=>a;public float m11;public Vector3 t,s;public static Matrix4x4 TRS(Vector3 a,Quaternion q,Vector3 b)=>new Matrix4x4{t=a,s=b};}
+public static class GUIUtility {public static string systemCopyBuffer="";}
 public static class Mathf {public static float Atan(float a)=>MathF.Atan(a);public static float Atan2(float a,float b)=>MathF.Atan2(a,b);
     public const float PI=MathF.PI,Deg2Rad=PI/180,Rad2Deg=180/PI;
-    public static float Min(params float[] v)=>v.Min();public static float Max(params float[] v)=>v.Max();public static int Min(int a,int b)=>Math.Min(a,b);public static int Max(int a,int b)=>Math.Max(a,b);
+    public static float Round(float v)=>MathF.Round(v);public static float Min(params float[] v)=>v.Min();public static float Max(params float[] v)=>v.Max();public static int Min(int a,int b)=>Math.Min(a,b);public static int Max(int a,int b)=>Math.Max(a,b);
     public static float Clamp(float v,float a,float b)=>Math.Max(a,Math.Min(b,v));public static int Clamp(int v,int a,int b)=>Math.Max(a,Math.Min(b,v));public static float Clamp01(float v)=>Clamp(v,0,1);
     public static float Lerp(float a,float b,float t)=>a+(b-a)*Clamp01(t);public static float SmoothStep(float a,float b,float t){t=Clamp01(t);return a+(b-a)*t*t*(3-2*t);}
     public static float MoveTowards(float a,float b,float d)=>Math.Abs(b-a)<=d?b:a+Math.Sign(b-a)*d;public static float Exp(float a)=>MathF.Exp(a);public static float Sin(float a)=>MathF.Sin(a);public static float Cos(float a)=>MathF.Cos(a);public static float Tan(float a)=>MathF.Tan(a);
@@ -137,7 +138,7 @@ public class Texture:Object {public int width=1,height=1;}public class Texture2D
 public class Material:Object {public Texture mainTexture;public Shader shader;public Material(Shader s){shader=s;}public void SetVector(string a,Vector4 b){}public void SetTexture(string a,Texture b){}public void SetFloat(string a,float b){}}
 public class TextAsset:Object {public string text;}
 public static class Resources {
-    public static T Load<T>(string n) where T:Object{if(typeof(T)==typeof(Shader))return (T)(Object)new Shader{name=n};if(typeof(T)==typeof(TextAsset))return (T)(Object)new TextAsset{text=System.IO.File.ReadAllText("client/Assets/Resources/"+n+(System.IO.File.Exists("client/Assets/Resources/"+n+".json")?".json":".txt"))};return typeof(T)==typeof(Texture2D)?(T)(Object)new Texture2D{name=n}:null;}
+    public static T Load<T>(string n) where T:Object{if(typeof(T)==typeof(Shader))return (T)(Object)new Shader{name=n};if(typeof(T)==typeof(TextAsset))return (T)(Object)new TextAsset{text=System.IO.File.ReadAllText("client/Assets/Resources/"+n+(System.IO.File.Exists("client/Assets/Resources/"+n+".json")?".json":".txt"))};if(typeof(T)==typeof(Font))return (T)(Object)new Font{name=System.IO.Path.GetFileName(n)};return typeof(T)==typeof(Texture2D)?(T)(Object)new Texture2D{name=n}:null;}
     public static void UnloadAsset(Object o){}public static ResourceRequest LoadAsync<T>(string n) where T:Object=>new ResourceRequest();public static object UnloadUnusedAssets()=>null;}
 public static class Time {public static float time,real,deltaTime=1/60f,unscaledDeltaTime=1/60f;public static int frameCount;public static float unscaledTime=>real;public static float realtimeSinceStartup=>real;public static float timeScale=1;}
 public enum ScreenOrientation{LandscapeLeft,LandscapeRight}
@@ -182,9 +183,14 @@ public class Font:Object {public static Font CreateDynamicFontFromOSFont(string[
 public class GUIStyle {public static GUIStyle none=new GUIStyle();public Font font;public FontStyle fontStyle;public bool wordWrap;public int fontSize;public TextAnchor alignment;public GUIStyleState normal=new GUIStyleState();public GUIStyle(){}public GUIStyle(GUIStyle s){}public float CalcHeight(GUIContent c,float w)=>Stub.Measure(c.text,fontSize,w);}
 public class GUISkin {public GUIStyle label=new GUIStyle(),textField=new GUIStyle();}public enum EventType{Layout,Repaint,MouseDown,MouseUp}public class Event {public EventType type=EventType.Repaint;public static Event current=new Event();public Vector2 mousePosition=new Vector2(-1,-1);}
 public static class GUI {public static Color color=Color.white;public static GUISkin skin=new GUISkin();public static Matrix4x4 matrix;
-    public static void DrawTexture(Rect r,Texture t)=>Stub.gui.Add(new Stub.Item{r=r,c=color,image=t.name});public static void Label(Rect r,string s,GUIStyle g)=>Stub.gui.Add(new Stub.Item{r=r,c=g.normal.textColor,text=s,size=g.fontSize,serif=g.font?true:false,center=g.alignment==TextAnchor.MiddleCenter});
-    public static void DrawTextureWithTexCoords(Rect r,Texture t,Rect uv)=>Stub.gui.Add(new Stub.Item{r=r,c=color,image=t.name,uv=uv});
-    public static bool Button(Rect r,GUIContent c,GUIStyle s){Stub.buttons.Add(r);if(Stub.click is Vector2 p&&r.Contains(p)){Stub.click=null;return true;}return false;}
+    // Groups move what is inside and cut the buttons at the edge.
+    static readonly Stack<Rect> groups=new Stack<Rect>();static Rect In(Rect r)=>groups.Count==0?r:new Rect(r.x+groups.Peek().x,r.y+groups.Peek().y,r.width,r.height);
+    public static int Depth=>groups.Count;public static void BeginGroup(Rect r)=>groups.Push(In(r));public static void EndGroup()=>groups.Pop();
+    static bool Out(Rect r){if(groups.Count==0)return false;var g=groups.Peek();return r.xMax<=g.x||r.x>=g.xMax||r.yMax<=g.y||r.y>=g.yMax;}
+    public static void DrawTexture(Rect r,Texture t)=>DrawTextureWithTexCoords(r,t,new Rect(0,0,1,1));
+    public static void Label(Rect r,string s,GUIStyle g){r=In(r);if(!Out(r))Stub.gui.Add(new Stub.Item{r=r,c=g.normal.textColor,text=s,size=g.fontSize,serif=g.font&&g.font.name.Contains("Italic"),center=g.alignment==TextAnchor.MiddleCenter});}
+    public static void DrawTextureWithTexCoords(Rect r,Texture t,Rect uv){r=In(r);if(!Out(r))Stub.gui.Add(new Stub.Item{r=r,c=color,image=t.name,uv=uv});}
+    public static bool Button(Rect r,GUIContent c,GUIStyle s){r=In(r);if(Out(r))return false;if(groups.Count>0){var g=groups.Peek();float x=Math.Max(r.x,g.x),y=Math.Max(r.y,g.y);r=new Rect(x,y,Math.Min(r.xMax,g.xMax)-x,Math.Min(r.yMax,g.yMax)-y);}Stub.buttons.Add(r);if(Stub.click is Vector2 p&&r.Contains(p)){Stub.click=null;return true;}return false;}
     public static string TextField(Rect r,string s,int n,GUIStyle g)=>s;public static float HorizontalSlider(Rect r,float v,float a,float b)=>v;}
 public static class Stub {
     public static Action Before;      // what the phone does before a frame: a new picture of the camera

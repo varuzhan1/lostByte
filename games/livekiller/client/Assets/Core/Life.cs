@@ -25,6 +25,7 @@ public class Errand {
     public int need,coins,xp;
     public bool most;                      // the best of one game counts, not the sum of all
     public bool gun;                       // with one of the weapons of the player
+    public bool duel;                      // only while the network duel is on
 }
 [Serializable]
 public class Present { public int coins,xp,kits,tickets,skin; }
@@ -40,6 +41,8 @@ public class Life {
     public Honour[] honours;
     public Title[] titles;
     public Fest[] fests;
+    [NonSerialized] public int allDuties;          // coins for all the tasks of a day, from the economy
+    [NonSerialized] public bool duel;
     public Errand Find(string id){foreach(Errand e in duties)if(e.id==id)return e;return null;}
     // Everything that is on today, as one.
     public Fest Today(DateTime day){

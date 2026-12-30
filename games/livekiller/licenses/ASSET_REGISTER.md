@@ -9,6 +9,7 @@ Forge.cs собирает мух из моделей FLY и генерирует
 | LK-W01…LK-W10: модели и текстуры | Готовые модели десяти авторов Sketchfab, выбор и загрузка одобрены владельцем 28.12.2026. Авторы, ссылки и изменения: [LICENSES.md](../assets-source/weapons/LICENSES.md) | CC BY 4.0: коммерческое использование разрешено, автора указывать обязательно |
 | Форма кисти: `assets-source/weapons/hand_cc0.npz` | Blender Studio, Human Base Meshes 1.4.1, «Hand - Realistic», blender.org, загрузка одобрена владельцем 28.12.2026 | CC0: коммерческое использование без условий |
 | LK_Hands: перчатка, рукав, текстуры, скелет, клипы, материалы SCAR, AUG и дерева | Скрипты `assets-source/weapons/*.py` в Blender 4.5 (Claude) | LostByte |
+| Руки игрока: `Weapons/Hands/Bare`, `Olive`, `Black`, `Grips` | Основа: Blender Studio, Human Base Meshes 1.4.1, «Body Male - Realistic» (Dan Ulrich), blender.org. Скелет, хваты, перчатки, текстуры, клипы пистолета: LostByte (Claude) в Blender 4.5, исходники в закрытой студии анимации проекта, HANDS-01 | Основа CC0: коммерческое использование без условий; остальное LostByte |
 | LK-W00, мухобойка: модель, текстуры, клипы | Скрипт `assets-source/weapons/swatter.py` в Blender 4.5 (Claude), кисть из строки выше | LostByte |
 | Названия | В игре и App Store только вымышленные (`catalog.json`, publicName) | Реальные названия лишь для указания источника |
 
@@ -18,6 +19,10 @@ Forge.cs собирает мух из моделей FLY и генерирует
 | --- | --- | --- |
 | FLY-01…FLY-07: модели, текстуры, скелеты, крылья | Скрипт `assets-source/insects/insects.py` в Blender 4.5 (Claude), без чужих моделей и фотографий | LostByte |
 | Замок, дужка, пятно света, капли (`Resources/Hud`) | `assets-source/hud/draw.cjs` | LostByte |
+| Значки, панели и кнопки боя и меню (`Resources/Hud`) | `assets-source/hud/draw.cjs` | LostByte |
+| Монета, полёт монет, комната и мухи меню (`Resources/Menu`) | `assets-source/menu/*.py` в Blender 4.5 | LostByte |
+| Миниатюры оружия `Resources/Menu/Gun-*` | Снимки моделей самой игры (`Capture/Shots.cs -thumbs`) | Права моделей, см. выше |
+| Шрифт Roboto (`Resources/Fonts`) | Google | Apache License 2.0 |
 
 ## Звук
 

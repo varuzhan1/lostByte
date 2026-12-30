@@ -53,7 +53,6 @@ public partial class Arena {
         Label(new Rect(480,262,430,40),T("Stars: victory, half of the health, accuracy ","Звёзды: победа, половина здоровья, точность ")+c.accuracy+"%",15,white);
         if(Time.unscaledTime<note)Label(new Rect(480,298,430,24),T("Win the chapter before to open this one","Пройди предыдущую главу, чтобы открыть эту"),15,orange);
         else Label(new Rect(480,298,430,24),T("Stars ","Звёзды ")+progress.AllStars+" / "+3*story.quests.Length+(best!=null?"     "+T("Best ","Рекорд ")+best.best:"")+(c.Rooms>1?"     "+T("Rooms or stages: ","Комнат или этапов: ")+c.Rooms:""),15,cyan);
-        Label(new Rect(480,320,430,22),NextGun(),14,white);Gauge(new Rect(480,343,430,6),NextPart(),cyan);
         for(int i=0;i<config.balance.grades.Length;i++)if(Btn(new Rect(480+i*145,354,140,38),Named(config.balance.grades[i]),i==grade))Grade(i);
         if(Btn(new Rect(480,398,250,49),T("Start","Начать"),true)){quest=c;Calibrate(true);}
         Back();
@@ -87,28 +86,37 @@ public partial class Arena {
     }
     void Keep(){progress.Save(SavePath,p=>JsonUtility.ToJson(p));}
     // ---------- weapons that belong to the player ----------
-    int reward=-1,viewing;       // the weapon that has just been opened; the one that is looked at
-    float rewardAt,rewardFrom,note;
+    int reward=-1,viewing;       // the weapon that has just been bought; the one that is looked at
+    float rewardFrom,note;
     bool opened;
     bool Owns(int gun)=>progress.Has(story,gun);
     int Following(int gun){
+        if(hunting)return Hunt.Kit[(System.Array.IndexOf(Hunt.Kit,gun)+1)%Hunt.Kit.Length];
         if(!duel)return progress.After(story,gun,config.weapons.Length);
         for(int i=1;i<=10;i++)if(Owns((gun+i)%10))return (gun+i)%10;      // a duel knows only the ten weapons with cartridges
         return 0;
     }
     void Take(int gun){if(!Owns(gun))return;weapon=viewing=gun;progress.gun=Story.Id(gun);Keep();}
     void Rewards(){
-        rig.closed=(page==Page.Gear||page==Page.Paint)&&!Owns(viewing)||page==Page.Reward&&Time.unscaledTime-rewardFrom<OpenAt;
+        rig.closed=page==Page.Reward&&Time.unscaledTime-rewardFrom<OpenAt;
+        Hands.Wear(page==Page.Gloves?fitting:progress.Glove(shop));
         rig.middle=page==Page.Reward;if(!rig.middle)rig.lit=0;
-        if((page==Page.Result||page==Page.Home||page==Page.Story)&&reward>=0&&Time.unscaledTime>=rewardAt)ShowReward();
+        rig.stage=page==Page.Gear||page==Page.Store&&shelf!=Shelf.Coins;
+        if(rig.stage){
+            // The weapon stands on the podium of the laboratory, in the arsenal beside the list.
+            var r=page==Page.Gear?At(520,175,1040,380):shelf==Shelf.Parts?At(300,250,820,440):At(420,245,830,440);
+            rig.place=new Rect((origin.x+r.x*scale)/Screen.width,1-(origin.y+r.yMax*scale)/Screen.height,r.width*scale/Screen.width,r.height*scale/Screen.height);
+            rig.bright=page==Page.Gear?.42f:1;
+        }
         if(page==Page.Reward&&!opened&&Time.unscaledTime-rewardFrom>=OpenAt){opened=true;Sfx(Fx.Unlock);Feel(Haptic.Victory);}
     }
-    void ShowReward(){rewardBack=page;page=Page.Reward;rewardFrom=Time.unscaledTime;opened=false;sound.Prepare(reward);}
+    // A weapon that has just been bought.
+    void Unveil(int gun){reward=gun;rewardBack=page;page=Page.Reward;rewardFrom=Time.unscaledTime;opened=false;sound.Prepare(gun);}
     const float OpenAt=1.25f;      // the lock shakes, opens and goes away
     void RewardPage(){
         float t=Time.unscaledTime-rewardFrom;var g=config.weapons[reward];
         var full=new Rect(-origin.x/scale,-origin.y/scale,Screen.width/scale,Screen.height/scale);
-        // Light of a studio behind the weapon: a soft gold spot on the dark.
+        // Light of a studio behind the weapon: a soft green spot on the dark.
         float lit=Mathf.SmoothStep(0,1,(t-OpenAt)*1.6f);
         rig.lit=.12f+.55f*lit;
         if(t<OpenAt+.55f){
@@ -121,7 +129,7 @@ public partial class Arena {
         if(t<.5f)Box(full,ink,1-t*2);
         if(t>=OpenAt){
             var a=white;a.a=lit;var b=cyan;b.a=lit;
-            Title(new Rect(80,40,800,48),T("NEW WEAPON UNLOCKED","НОВОЕ ОРУЖИЕ ОТКРЫТО"),32,b);
+            Title(new Rect(80,40,800,48),T("NEW WEAPON","НОВОЕ ОРУЖИЕ"),32,b);
             Title(new Rect(80,300,800,50),g.title,38,a);
             Label(new Rect(80,346,800,26),Facts(g),16,a,true);
         }
@@ -130,51 +138,27 @@ public partial class Arena {
     }
     Page rewardBack;
     void Leave(){
-        prizes.Remove(reward);viewing=weapon;page=rewardBack;
-        reward=prizes.Count>0?prizes[0]:-1;rewardAt=Time.unscaledTime+.4f;
+        page=rewardBack;viewing=reward;reward=-1;Face();
     }
     string Facts(Emitter g)=>g.mode==FireMode.Swing?T("Damage ","Урон ")+g.power+T("     Reach 1.4 m     No cartridges","     Дальность 1,4 м     Без патронов"):
         T("Damage ","Урон ")+g.power+T("     Shots per minute ","     Выстрелов в минуту ")+Mathf.RoundToInt(7200f/g.cooldown)+T("     Magazine ","     Магазин ")+g.magazine;
-    // The arsenal: everything can be looked at, only the opened can be taken.
-    void GearPage(){
-        Header(T("Arsenal   ","Арсенал   ")+progress.Arsenal(story,config.weapons.Length)+" / "+config.weapons.Length);
-        for(int i=0;i<config.weapons.Length;i++){
-            int gun=i==0?Emitter.Swatter:i-1;bool own=Owns(gun);var r=new Rect(50+i%2*188,138+i/2*42,182,37);
-            if(gun==viewing)Box(new Rect(r.x-3,r.y-3,r.width+6,r.height+6),cyan,.55f);
-            if(Btn(r,Called(gun)+(gun==weapon?"   ✓":""),gun==weapon))viewing=gun;
-            if(!own){Box(new Rect(r.x+3,r.y+3,r.width-6,r.height-6),ink,.62f);var k=new Rect(r.x+r.width-34,r.y+5,27,27);Pic(k,shackle,Color.white);Pic(k,lockArt,Color.white);}
-        }
-        var g=config.weapons[viewing];bool mine=Owns(viewing);
-        Title(new Rect(470,118,440,38),Called(viewing),26,mine?white:orange);
-        if(!mine){
-            Pic(new Rect(690-44,190,88,88),shackle,Color.white);Pic(new Rect(690-44,190,88,88),lockArt,Color.white);
-            Label(new Rect(470,282,440,26),T("Locked","Заблокировано"),20,orange,true);
-            Label(new Rect(470,306,440,26),T("Experience ","Опыт ")+progress.xp+" / "+shop.Gate(viewing),18,white,true);
-        }
-        Label(new Rect(50,396,418,24),Facts(mine?progress.Tuned(shop,g,viewing):g).Replace("     ","   "),14,white);
-        Label(new Rect(50,420,418,26),mine?Handling(g):T("Looking only: the weapon is not opened yet","Только просмотр: оружие ещё не открыто"),15,mine?cyan:orange);
-        if(mine&&Btn(new Rect(470,346,215,42),T("Improvements","Улучшения"),Affords(viewing))){OpenShop(Page.Workshop);return;}
-        if(mine&&Btn(new Rect(695,346,215,42),T("Paints","Раскраски"))){OpenShop(Page.Paint);return;}
-        if(mine&&Btn(new Rect(470,398,265,49),viewing==weapon?T("Chosen","Выбрано"):T("Choose","Выбрать"),viewing!=weapon)&&viewing!=weapon)Take(viewing);
-        Back();
-    }
     string Called(int gun)=>gun==Emitter.Swatter?T("Fly Swatter","Мухобойка"):config.weapons[gun].title;
     string Task(Mission m)=>Say(m.quest.goal=="hunt"?T("Flies ","Мухи "):m.quest.Waves?T("Waves ","Волны "):m.quest.goal=="source"?T("Sources ","Источники "):m.quest.goal=="nests"?T("Nests ","Гнёзда "):T("Phase ","Фаза "),
         m.quest.goal=="boss"?Mathf.Min(3,m.phase+1):m.Progress,Of(m.Total));
     void MissionHud(){
         var m=mission;
         if(m.boss!=null){
-            Gauge(new Rect(330,79,300,8),(float)Mathf.Max(0,m.boss.hp)/m.boss.full,m.boss.open?cyan:orange);
-            string trick=Trick(m);Shade(new Rect(330,90,300,18),trick??(m.boss.open?T("The shell is open: strike!","Панцирь раскрыт: бей!"):Task(m)),13,m.act==Mission.Flank||m.spits.Count>0?orange:m.boss.open?cyan:white);
+            Gauge(new Rect(Mid-150,Under+2,300,7),(float)Mathf.Max(0,m.boss.hp)/m.boss.full,m.boss.open?cyan:orange);
+            string trick=Trick(m);Shade(new Rect(Mid-150,Under+10,300,18),trick??(m.boss.open?T("The shell is open: strike!","Панцирь раскрыт: бей!"):Task(m)),13,m.act==Mission.Flank||m.spits.Count>0?orange:m.boss.open?cyan:white);
         }else{
-            if(!m.Endless)Gauge(new Rect(400,79,160,6),(float)m.Progress/m.Total,cyan);
-            Shade(new Rect(340,86,280,18),m.Endless?Minutes(m.tick/Match.Rate):Task(m),m.Endless?16:13,white);
+            if(!m.Endless)Gauge(new Rect(Mid-80,Under+3,160,5),(float)m.Progress/m.Total,cyan);
+            Shade(new Rect(Mid-140,Under+(m.Endless?3:9),280,18),m.Endless?Say(T("Wave ","Волна "),m.wave):Task(m),14,white);
         }
         // Beside a living boss the swarm is only its help: without it there is nothing to count.
         // How many are left is told when it changes and at the end; the rest of the time the line is not there.
         if(m.Left!=toldLeft||m.stage!=toldStage){toldLeft=m.Left;toldStage=m.stage;toldAt=Time.time;}
         float t=Time.time-levelAt;bool wave=sign>1&&t>=0&&t<=Opening;
-        if(!wave&&(m.Left<=3||Time.time-toldAt<4)&&(m.boss==null||m.boss.hp<=0||m.Left>0))Shade(new Rect(330,m.boss!=null?108:104,300,18),Say(T("Left here: ","Осталось здесь: "),m.Left)+(m.Rooms>1?Say(T("     Room ","     Комната "),m.stage,Of(m.Rooms)):""),12,m.Left<=1?cyan:white);
+        if(!wave&&(m.Left<=3||Time.time-toldAt<4)&&(m.boss==null||m.boss.hp<=0||m.Left>0))Shade(new Rect(Mid-150,Under+(m.boss!=null?28:26),300,18),Say(T("Left here: ","Осталось здесь: "),m.Left)+(m.Rooms>1?Say(T("     Room ","     Комната "),m.stage,Of(m.Rooms)):""),12,m.Left<=1?cyan:white);
         CakeHud();
         if(m.Away){
             var z=m.zones.active;Pic(new Rect(230,140,500,70),bar,new Color(ink.r,ink.g,ink.b,.55f));
@@ -188,8 +172,8 @@ public partial class Arena {
         // The next wave comes in the middle of a fight: a small line under the goal, never over the reticle.
         if(wave){
             var name=white;name.a=show;var why=cyan;why.a=show;
-            Shade(new Rect(280,110,400,34),m.quest.Waves?Say(T("Wave ","Волна "),sign):Say(T("Phase ","Фаза "),sign),24,name,true);
-            Shade(new Rect(280,144,400,22),m.quest.goal=="boss"?m.quest.mutant?T("It becomes faster","Он становится быстрее"):T("She calls the swarm","Она зовёт рой"):T("They come again","Они возвращаются"),14,why);return;
+            Shade(new Rect(Mid-200,Under+28,400,34),m.quest.Waves?Say(T("Wave ","Волна "),sign):Say(T("Phase ","Фаза "),sign),24,name,true);
+            Shade(new Rect(Mid-200,Under+60,400,22),m.quest.goal=="boss"?m.quest.mutant?T("It becomes faster","Он становится быстрее"):T("She calls the swarm","Она зовёт рой"):T("They come again","Они возвращаются"),14,why);return;
         }
         Pic(new Rect(480-330*show,136,660*show,122),bar,new Color(ink.r,ink.g,ink.b,.34f*show));
         var head=white;head.a=show;var low=cyan;low.a=show;
@@ -216,25 +200,5 @@ public partial class Arena {
         if(p.z>0&&Mathf.Abs(p.x)<p.z*.35f){Shade(new Rect(464,p.y>0?112:300,32,30),p.y>0?"▲":"▼",24,danger?orange:cyan);return;}
         bool right=p.x>0;float x=right?Mathf.Min(925,480+half-44):Mathf.Max(3,480-half+8);
         Shade(new Rect(x,205,36,44),right?"►":"◄",danger?34:27,danger?orange:cyan);
-    }
-    void MissionResult(){
-        var m=mission;bool won=result>0;
-        Header(won?T("Mission complete","Задание выполнено"):m.Endless&&m.wave>1?T("You held out ","Ты продержался ")+Minutes(m.tick/Match.Rate):"GAME OVER");ClipButton();
-        Label(new Rect(50,134,500,40),Name(m.quest)+(m.quest.Extra?"":"     "+Dots(m.Stars))+"     "+Named(m.grade),20,won?cyan:white);
-        if(newBest)Title(new Rect(560,134,350,40),T("New record!","Новый рекорд!"),26,orange,false);
-        Fact(0,T("SCORE","ОЧКИ"),Say(score),white);
-        Fact(1,T("BEST RESULT","ЛУЧШИЙ РЕЗУЛЬТАТ"),Say(record),white);
-        Fact(2,T("EXPERIENCE","ОПЫТ"),Say("+",income!=null?income.total:0),white);
-        Label(new Rect(50,170,860,22),News(),15,orange);
-        if(m.Endless)Fact(3,T("WAVE","ВОЛНА"),Say(m.wave),white);else Fact(3,T("GOAL","ЦЕЛЬ"),m.Progress+" / "+m.Total,white);
-        Fact(4,T("ACCURACY","ТОЧНОСТЬ"),100*hits/Mathf.Max(shots,1)+"%",white);
-        {var n=shop.Next(progress.xp);Fact(5,T("NEXT WEAPON","СЛЕДУЮЩЕЕ ОРУЖИЕ"),n==null?"—":progress.xp+" / "+n.xp,white);}
-        Label(new Rect(50,344,860,28),Paid(),16,cyan);
-        int at=System.Array.IndexOf(story.quests,m.quest);bool next=won&&at>=0&&at+1<story.quests.Length;
-        if(reward>=0){if(Btn(new Rect(50,378,540,56),T("New weapon: ","Новое оружие: ")+config.weapons[reward].title,true))ShowReward();return;}
-        if(next){if(Btn(new Rect(50,378,255,56),T("Next mission","Следующее задание"),true)){ClearUnits();chosen=at+1;quest=story.quests[chosen];Calibrate(true);return;}}
-        if(Btn(new Rect(next?315:50,378,next?190:255,56),T("Play again","Играть заново"),!next)){ClearUnits();Calibrate(true);return;}
-        if(Btn(new Rect(next?515:315,378,next?135:250,56),m.quest.Extra?T("Modes","Режимы"):T("Missions","Задания"))){ExitGame();return;}
-        Offer(new Rect(660,378,250,56));
     }
 }

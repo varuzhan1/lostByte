@@ -58,6 +58,7 @@ public partial class Arena {
             var q=modes.quests[i];bool open=Unlocked(q);var r=new Rect(50,142+i*52,400,45);
             if(Btn(r,open?Name(q):Name(q)+"   ("+T("locked","закрыто")+")",i==mode))mode=i;
         }
+        if(HuntReady&&Btn(new Rect(50,142+modes.quests.Length*52,400,45),T("Duel: two rooms, one hunt","Дуэль: две комнаты, одна охота"))){OpenHunt();return;}
         var c=modes.quests[mode];var best=progress.Of(c.mode,false);
         Title(new Rect(480,140,430,40),Name(c),27,white,false);
         Label(new Rect(480,182,430,58),T(c.briefEn,c.briefRu),18,white);
@@ -95,13 +96,17 @@ public partial class Arena {
             Label(new Rect(578,r.y,330,23),(got?"✓  ":i+1+".  ")+Reward(life.week[i]),14,got?cyan:white);
         }
         if(can){if(Btn(new Rect(570,344,342,46),T("Take the present","Забрать подарок"),true))TakeGift();}
+        else if(giftToken!=null&&giftCoins>0&&Offers("gift")&&!progress.Granted(giftToken)){if(Btn(new Rect(570,344,342,46),"▶  "+Plus(progress.VideoCoins(shop.economy,"gift",giftCoins))+T(" coins"," монет")))Watch("gift",giftCoins,giftToken,null);}
         else Label(new Rect(570,344,342,46),T("The next one tomorrow. A missed day loses nothing.","Следующий завтра. Пропущенный день ничего не отнимает."),14,white);
-        Label(new Rect(50,364,490,24),T("Coins ","Монеты ")+progress.Points+(progress.pack>0?T("      Medkits in the bag ","      Аптечки в сумке ")+progress.pack:"")+(progress.tickets>0?T("      Free improvements ","      Улучшения даром ")+progress.tickets:""),14,cyan);
+        Label(new Rect(316,398,410,49),T("All three tasks:  ","Все три задания:  ")+(progress.allPaid?"✓":Plus(shop.economy.allDuties)+T(" coins"," монет")),15,progress.allPaid?cyan:white);
+        Label(new Rect(50,364,490,24),T("Coins ","Монеты ")+Sum(progress.Coins)+(progress.pack>0?T("      Medkits in the bag ","      Аптечки в сумке ")+progress.pack:"")+(progress.tickets>0?T("      Free improvements ","      Улучшения даром ")+progress.tickets:""),14,cyan);
         if(Btn(new Rect(50,398,250,49),T("Achievements","Достижения")))page=Page.Honours;
         Back();
     }
+    string giftToken;int giftCoins;      // of the present that has just been taken: a video may add as much, up to its limit
     void TakeGift(){
         var p=progress.Gift(Now,shop);if(p==null)return;
+        giftToken="gift:"+progress.giftDay;giftCoins=p.coins;
         Keep();Sfx(Fx.Level);Feel(Haptic.Victory);Log("gift",progress.giftStep);
     }
     // ---------- honours, the career ----------
@@ -122,7 +127,7 @@ public partial class Arena {
         Header(TitleName);
         // A mark for every step of the career.
         for(int i=0;i<life.titles.Length;i++)Shade(new Rect(480+i*46,136,44,40),i<=n?"★":"☆",32,i==n?orange:i<n?cyan:white);
-        Label(new Rect(50,140,400,24),T("Level ","Уровень ")+progress.Rank+T("     Experience ","     Опыт ")+progress.xp+T("     Coins ","     Монеты ")+progress.Points,16,cyan);
+        Label(new Rect(50,140,400,24),T("Level ","Уровень ")+progress.Rank+T("     Experience ","     Опыт ")+Sum(progress.xp)+T("     Coins ","     Монеты ")+Sum(progress.Coins),16,cyan);
         Gauge(new Rect(50,167,400,7),(float)progress.RankPart,cyan);
         int hits=progress.Count("hits"),shots=progress.Count("shots");
         Label(new Rect(50,182,400,210),
@@ -131,7 +136,7 @@ public partial class Arena {
             T("\nMissions   ","\nЗадания   ")+progress.Count("missions")+" / "+story.quests.Length+T("     Stars ","     Звёзды ")+progress.AllStars+
             T("\nBosses   ","\nБоссы   ")+progress.Count("bosses")+T("     Wins without a bite ","     Победы без укусов ")+progress.Count("clean")+
             T("\nLongest survival   ","\nДольше всего в «Выживании»   ")+Minutes(progress.Count("survive"))+
-            T("\nWeapons   ","\nОружие   ")+progress.Arsenal(story,config.weapons.Length)+" / "+config.weapons.Length+T("     Paints ","     Раскраски ")+Paints()+" / "+shop.skins.Length+
+            T("\nWeapons   ","\nОружие   ")+progress.Arsenal(story,config.weapons.Length)+" / "+config.weapons.Length+T("     Skins of the chosen one ","     Скины выбранного ")+Paints()+" / "+shop.skins.Length+
             T("\nFly swarm: record   ","\n«Атака мух»: рекорд   ")+PlayerPrefs.GetInt("record1")+T(", level ",", уровень ")+PlayerPrefs.GetInt("level")+" / "+config.balance.levels.Length+
             T("\nTraining: record   ","\nТренировка: рекорд   ")+PlayerPrefs.GetInt("record0"),17,white);
         if(n+1<life.titles.Length){
@@ -143,9 +148,10 @@ public partial class Arena {
         Label(new Rect(480,284,430,96),marks==""?T("The records of the modes will be here","Здесь будут рекорды режимов"):marks,16,white);
         if(Btn(new Rect(50,398,250,49),T("Achievements","Достижения")))page=Page.Honours;
         if(config.diagnostics&&Btn(new Rect(310,398,250,49),T("Diagnostics","Диагностика"))){if(stats==null)CaptureStats();page=Page.Diagnostics;}
+        if(Btn(new Rect(570,398,165,49),T("History","История")))OpenHistory();
         Back();
     }
-    int Paints(){int n=0;foreach(var s in shop.skins)if(progress.Earned(s))n++;return n;}
+    int Paints(){int n=0;foreach(var s in shop.skins)if(progress.Owns(s,weapon))n++;return n;}
     // The news of a finished game in one line, above its numbers.
     string News(){
         if(income==null)return "";
@@ -154,7 +160,6 @@ public partial class Arena {
         foreach(var d in income.duties){var e=life.Find(d.id);Add(T("Task of the day done  +","Задание дня выполнено  +")+e.coins);}
         if(income.honours.Count==1)Add(T("Achievement: ","Достижение: ")+T(income.honours[0].en,income.honours[0].ru));
         else if(income.honours.Count>1)Add(T("Achievements: +","Достижений: +")+income.honours.Count);
-        if(income.coins>0)Add(T("Event  +","Событие  +")+income.coins+T(" coins"," монет"));
         return s;
     }
     // ---------- the game itself ----------
@@ -180,10 +185,9 @@ public partial class Arena {
     }
     void CakeHud(){
         var m=mission;
-        if(m.SecondsLeft>=0){float left=(float)m.SecondsLeft;Shade(new Rect(410,m.boss!=null?126:122,140,26),Minutes(Mathf.CeilToInt(left)),left<20?22:18,left<20?orange:white,true);}
         if(m.cake==null)return;
-        float part=(float)m.cake.hp/m.cake.full;
-        Shade(new Rect(330,122,300,18),Say(T("Cake ","Торт "),Mathf.CeilToInt(part*100),"%"),14,part<.4f?orange:white);Gauge(new Rect(400,142,160,7),part,part<.4f?orange:cyan);
+        float part=(float)m.cake.hp/m.cake.full,t=Time.time-levelAt;
+        if(sign<2||t>Opening){Shade(new Rect(Mid-150,Under+43,300,18),Say(T("Cake ","Торт "),Mathf.CeilToInt(part*100),"%"),14,part<.4f?orange:white);Gauge(new Rect(Mid-80,Under+62,160,6),part,part<.4f?orange:cyan);}
         if(!cakeView||!cakeView.activeSelf)return;
         // The way to the cake when it is out of sight and somebody eats it.
         bool eaten=false;foreach(var u in solo.units)if(u.eats&&u.stage==Stage.Rest)eaten=true;
@@ -203,8 +207,7 @@ public partial class Arena {
         Recorder.Start();
     }
     void ClipStop(){if(Recorder.On){Recorder.Stop();clipReady=true;}}
-    void ClipHud(){if(Recorder.On)Shade(new Rect(806,64,110,18),T("● video","● запись"),12,orange);}
-    void ClipButton(){if(clipReady&&Recorder.Ready&&Btn(new Rect(742,40,170,42),T("Watch the video","Смотреть видео")))Recorder.Preview();}
+    void ClipHud(){if(Recorder.On)Shade(new Rect(pads.pause.CX-60,pads.Y(200)+36,120,18),T("● video","● запись"),12,orange);}
     // ---------- what the phone keeps ----------
     void DataPage(){
         Header(T("Data and video","Данные и видео"));

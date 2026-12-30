@@ -1,27 +1,22 @@
 {
 "duties": [
-  {"id": "kills", "stat": "swarm", "need": 40, "en": "Destroy flies: 40", "ru": "Уничтожь мух: 40", "coins": 50, "xp": 20},
-  {"id": "rare", "stat": "rare", "need": 6, "en": "Destroy rare flies: 6", "ru": "Уничтожь особых мух: 6", "coins": 60, "xp": 25, "after": "2-2"},
-  {"id": "infected", "stat": "infected", "need": 5, "en": "Destroy infected flies: 5", "ru": "Уничтожь заражённых мух: 5", "coins": 50, "xp": 20, "after": "1-2"},
-  {"id": "gold", "stat": "gold", "need": 2, "en": "Catch golden flies: 2", "ru": "Поймай золотых мух: 2", "coins": 80, "xp": 30, "after": "1-1"},
-  {"id": "streak", "stat": "streak", "need": 8, "en": "Hit 8 times in a row", "ru": "Попади 8 раз подряд", "coins": 50, "xp": 20, "most": true},
-  {"id": "clean", "stat": "clean", "need": 1, "en": "Win a mission without a bite", "ru": "Пройди задание без единого укуса", "coins": 70, "xp": 30},
-  {"id": "boss", "stat": "bosses", "need": 1, "en": "Defeat a boss", "ru": "Победи босса", "coins": 90, "xp": 40, "after": "1-5"},
-  {"id": "gun", "stat": "gun", "need": 15, "en": "Destroy 15 flies with: ", "ru": "Уничтожь 15 мух. Оружие: ", "coins": 60, "xp": 25, "gun": true},
-  {"id": "quick", "stat": "quick", "need": 1, "en": "Clear a room in 90 seconds", "ru": "Зачисти комнату за 90 секунд", "coins": 60, "xp": 25},
-  {"id": "survive", "stat": "survive", "need": 120, "en": "Last 120 seconds in Survival", "ru": "Продержись 120 секунд в «Выживании»", "coins": 70, "xp": 30, "most": true, "after": "1-1"},
-  {"id": "wins", "stat": "wins", "need": 2, "en": "Win missions: 2", "ru": "Пройди заданий: 2", "coins": 50, "xp": 20},
-  {"id": "rooms", "stat": "rooms", "need": 3, "en": "Clear rooms: 3", "ru": "Зачисти комнат: 3", "coins": 50, "xp": 20},
-  {"id": "hand", "stat": "handwins", "need": 1, "en": "Win only with the swatter", "ru": "Победи одной мухобойкой", "coins": 70, "xp": 30}
+  {"id": "kills", "stat": "swarm", "need": 20, "en": "Destroy flies: 20", "ru": "Уничтожь мух: 20", "coins": 10, "xp": 20},
+  {"id": "wins", "stat": "wins", "need": 2, "en": "Win missions: 2", "ru": "Пройди заданий: 2", "coins": 15, "xp": 20},
+  {"id": "nests", "stat": "nests", "need": 3, "en": "Destroy nests: 3", "ru": "Уничтожь гнёзд: 3", "coins": 15, "xp": 25, "after": "1-1"},
+  {"id": "hand", "stat": "hand", "need": 10, "en": "Destroy flies with the swatter: 10", "ru": "Уничтожь мухобойкой мух: 10", "coins": 20, "xp": 25},
+  {"id": "boss", "stat": "bosses", "need": 1, "en": "Defeat a boss", "ru": "Победи босса", "coins": 20, "xp": 40, "after": "1-4"},
+  {"id": "clean", "stat": "clean", "need": 1, "en": "Win a mission without a bite", "ru": "Пройди задание без единого укуса", "coins": 25, "xp": 30},
+  {"id": "many", "stat": "swarm", "need": 100, "en": "Destroy flies: 100", "ru": "Уничтожь мух: 100", "coins": 25, "xp": 40},
+  {"id": "duels", "stat": "duels", "need": 2, "en": "Win duels: 2", "ru": "Победи в дуэлях: 2", "coins": 25, "xp": 30, "duel": true}
 ],
 "week": [
-  {"coins": 40},
-  {"kits": 1},
-  {"xp": 40},
-  {"coins": 80},
-  {"kits": 2},
-  {"tickets": 1},
-  {"coins": 150, "skin": 1}
+  {"coins": 5},
+  {"coins": 10},
+  {"coins": 15},
+  {"coins": 20},
+  {"coins": 25},
+  {"coins": 30},
+  {"coins": 75}
 ],
 "honours": [
   {"id": "first", "stat": "kills", "need": 1, "en": "First fly", "ru": "Первая муха", "coins": 20},
@@ -49,9 +44,9 @@
   {"id": "legend", "en": "Legend", "ru": "Легенда", "xp": 10000, "kills": 3000, "bosses": 15}
 ],
 "fests": [
-  {"id": "golden", "en": "Golden fly hunt", "ru": "Охота на золотую муху", "week": [3], "gold": 0.06, "duty": "gold"},
-  {"id": "plague", "en": "Invasion of the infected", "ru": "Нашествие заражённых", "week": [5], "sick": 0.15, "duty": "infected"},
+  {"id": "golden", "en": "Golden fly hunt", "ru": "Охота на золотую муху", "week": [3], "gold": 0.06},
+  {"id": "plague", "en": "Invasion of the infected", "ru": "Нашествие заражённых", "week": [5], "sick": 0.15},
   {"id": "weekend", "en": "Weekend: coins x1.5", "ru": "Выходные: монеты ×1,5", "week": [6, 0], "coins": 1.5},
-  {"id": "winter", "en": "Winter season", "ru": "Зимний сезон", "from": "12-20", "to": "01-10", "gold": 0.02, "duty": "gold"}
+  {"id": "winter", "en": "Winter season", "ru": "Зимний сезон", "from": "12-20", "to": "01-10", "gold": 0.02}
 ]
 }

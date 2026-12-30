@@ -17,7 +17,7 @@ public partial class Arena {
         feed.AllowSpatial=!duel;
         feed.StartFeed();
         if(motion&&!duel&&SystemInfo.supportsGyroscope&&!feed.Spatial)Input.gyro.enabled=true;
-        if(!resume)ClipStart();      // before the battle: the question of iOS does not interrupt it
+        if(!resume&&!hunting)ClipStart();      // before the battle: the question of iOS does not interrupt it
     }
     void StartCalibrated(){
         HapticFeedbackController.Prepare();
@@ -25,6 +25,7 @@ public partial class Arena {
         if(resuming){
             resuming=false;Center();learnAt=0;page=Page.Game;blind=false;lostAt=seenAt=-1;if(!duel)solo.Settle();Screen.sleepTimeout=SleepTimeout.NeverSleep;
         }else if(duel)page=Page.Network;
+        else if(hunting){net.Send("calibrate",weapon,0,nick);page=Page.Lobby;}
         else StartSolo(waveChoice);
     }
     void CameraProblem(){
@@ -84,10 +85,10 @@ public partial class Arena {
         yaw+=delta.x*.12f*sensitivity;
         tilt=Mathf.Clamp(tilt-delta.y*.12f*sensitivity,-62,62);
     }
-    void Recharge(){if(Melee)return;if(duel?DuelReload():solo.Reload())sound.player.Reload(weapon);}
+    void Recharge(){if(Melee)return;if(Early)return;if(duel?DuelReload():solo.Reload()){sound.player.Reload(weapon);Tell("reload");}}
     float stickTap;
     void Push(Vector2 p){
-        var d=new Vector2(p.x-pads.stick.CX,p.y-pads.stick.CY)/(pads.stick.w*.5f);float far=d.magnitude;
+        var d=new Vector2(p.x-pads.stick.CX,p.y-pads.stick.CY)/(pads.stick.look*.5f);float far=d.magnitude;
         stick=far<.10f?Vector2.zero:d/far*Mathf.Min(1,(far-.10f)/.72f);      // y grows downwards, as the tilt of the camera
     }
     bool ControlsInput(){
@@ -106,17 +107,17 @@ public partial class Arena {
                 continue;
             }
             if(t.phase==TouchPhase.Began){
-                if(pads.pause.Hit(p.x,p.y)){Pause();return false;}
+                if(pads.pause.Hit(p.x,p.y)){Push(Key.Pause);Pause();return false;}
                 if(Pressed(p)){if(page!=Page.Game)return false;continue;}
                 if(blind)continue;
                 if(pads.fire.Hit(p.x,p.y)){if(fireFinger<0)fireFinger=id;}
-                else if(pads.aim.Hit(p.x,p.y)){if(!Melee)aim=!aim;}
+                else if(pads.aim.Hit(p.x,p.y)){if(!Melee){Push(Key.Aim);aim=!aim;}}
                 else if(!duel&&!feed.Spatial&&pads.stick.Hit(p.x,p.y)){
                     // Two quick taps bring the view back to the middle.
                     if(stickFinger<0){if(Time.unscaledTime-stickTap<.3f){int pressed=fireFinger;Center();fireFinger=pressed;}stickTap=Time.unscaledTime;stickFinger=id;}
                 }
-                else if(pads.swap.Hit(p.x,p.y))Next();
-                else if(pads.reload.Hit(p.x,p.y))Recharge();
+                else if(pads.swap.Hit(p.x,p.y)){Push(Key.Ammo);Next();}
+                else if(pads.reload.Hit(p.x,p.y)){Push(Key.Reload);Recharge();}
                 else if(!duel&&lookFinger<0)lookFinger=id;
             }
             if(id==fireFinger)fire=true;

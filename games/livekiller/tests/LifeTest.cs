@@ -83,54 +83,55 @@ class LifeTest {
     var sv=New("survival",4);int giants=0;while(sv.wave<11){sv.hp=100;foreach(var u in sv.units.ToArray())if(u.stage!=Stage.Spawn){if(u.kind==4)giants++;u.shell=false;u.hp=1;Hit(sv,u);}sv.Update(1/120.0);}Check(giants==2,"giants "+giants);
  }
  static readonly DateTime day0=new DateTime(2026,12,29,10,0,0);
- static Progress Fresh(){var p=new Progress{version=Progress.Version};p.Settle(story,shop,life);return p;}
+ static Progress Fresh(){var p=new Progress{version=Progress.Version};p.wallet.phone="test";p.Settle(story,shop,life);return p;}
  static Mission Won(string id,int seed=3){var m=New(id,seed);while(!m.done){if(m.resting)m.NextRoom(true);m.hp=100;foreach(var u in m.units.ToArray())if(u.stage!=Stage.Spawn){u.open=true;u.shell=false;u.hp=1;Hit(m,u);if(m.done||m.resting)break;}m.Update(1/120.0);}return m;}
  static void Days(){
     Check(life.duties.Select(d=>d.id).Distinct().Count()==life.duties.Length&&life.duties.All(d=>d.gun||Progress.Facts(New("1-1")).ContainsKey(d.stat)),"names of the tasks");
     // Every day three different tasks; a beginner never gets one that cannot be done.
     var seen=new HashSet<string>();
     for(int i=0;i<200;i++){var p=Fresh();Check(p.Dawn(day0.AddDays(i))&&p.duties.Count==3&&p.duties.Select(d=>d.id).Distinct().Count()==3,"three tasks "+i);foreach(var d in p.duties){var e=life.Find(d.id);seen.Add(d.id);Check(e.after==null&&(d.gun==null||d.gun=="LK-W00"),"impossible task "+d.id);}}
-    var old=Fresh();foreach(var q in story.quests)old.medals.Add(new Medal{id=q.id,stars=1});old.xp=9000;old.Reach(shop);for(int i=0;i<200;i++){old.Dawn(day0.AddDays(i));foreach(var d in old.duties){seen.Add(d.id);Check(d.gun==null||old.Has(story,Story.Gun(d.gun)),"a closed weapon");}}Check(seen.Count==life.duties.Length,"tasks that never come");
+    var old=Fresh();foreach(var q in story.quests)old.medals.Add(new Medal{id=q.id,stars=1});old.xp=9000;for(int i=0;i<10;i++)old.guns.Add(Story.Id(i));for(int i=0;i<200;i++){old.Dawn(day0.AddDays(i));foreach(var d in old.duties){seen.Add(d.id);Check(d.gun==null||old.Has(story,Story.Gun(d.gun)),"a closed weapon");}}Check(seen.Count==life.duties.Count(d=>!d.duel),"tasks that never come");
     var a=Fresh();a.Dawn(day0);string three=string.Join(",",a.duties.Select(d=>d.id));Check(!a.Dawn(day0.AddHours(5))&&!a.Dawn(day0.AddDays(-3))&&three==string.Join(",",a.duties.Select(d=>d.id)),"the same day and a clock put back");
     // A task is paid once, by one game or by several, and survives a restart.
-    a=Fresh();a.Dawn(day0);a.duties.Clear();a.duties.Add(new Duty{id="wins"});a.duties.Add(new Duty{id="gun",gun="LK-W01"});a.duties.Add(new Duty{id="streak"});
+    a=Fresh();a.Dawn(day0);a.duties.Clear();a.duties.Add(new Duty{id="wins"});a.duties.Add(new Duty{id="kills"});a.duties.Add(new Duty{id="nests"});
     var g1=a.Add(Won("1-1",3),shop,day0);Check(!a.duties[0].paid&&a.duties[0].have==1,"half of a task");a=js.Deserialize<Progress>(js.Serialize(a));a.Settle(story,shop,life);
-    int coins=a.bonus;var m2=Won("1-1",4);var g2=a.Add(m2,shop,day0);Check(a.duties[0].paid&&g2.duties.Any(d=>d.id=="wins")&&a.bonus>=coins+life.Find("wins").coins,"the task is paid");coins=a.bonus;Check(!a.Add(m2,shop,day0).fresh&&a.bonus==coins,"the same game");a.Add(Won("1-1",5),shop,day0);Check(a.duties[0].have==2,"more than needed");
-    Check(a.duties[1].have>=12,"kills of one weapon "+a.duties[1].have);
+    int coins=a.Coins;var m2=Won("1-1",4);var g2=a.Add(m2,shop,day0);Check(a.duties[0].paid&&g2.duties.Any(d=>d.id=="wins")&&g2.coins==g2.bill.Total+g2.duties.Sum(d=>life.Find(d.id).coins)&&a.Coins==coins+g2.coins+g2.honours.Sum(o=>o.coins),"the task is paid");coins=a.Coins;Check(!a.Add(m2,shop,day0).fresh&&a.Coins==coins,"the same game");a.Add(Won("1-1",5),shop,day0);Check(a.duties[0].have==2,"more than needed");
+    Check(a.duties[1].have>=12,"flies of three games "+a.duties[1].have);
+    coins=a.Coins;var g3=a.Add(Won("1-2",5),shop,day0);Check(a.duties.All(d=>d.paid)&&g3.all&&a.allPaid&&a.Coins==coins+g3.coins+g3.honours.Sum(o=>o.coins)&&g3.coins==g3.bill.Total+g3.duties.Sum(d=>life.Find(d.id).coins)+shop.economy.allDuties,"all three tasks");Check(!a.Add(Won("1-2",6),shop,day0).all,"all three tasks twice");
     // Presents: one a day, a missed day breaks nothing, a clock put back gives nothing, a whole week opens a paint.
     var p7=Fresh();Check(p7.CanGift(day0),"first present");for(int i=0;i<7;i++){var now=day0.AddDays(i*3);var gift=p7.Next();Check(p7.Gift(now,shop)==gift&&p7.Gift(now.AddHours(3),shop)==null&&p7.Gift(now.AddDays(-1),shop)==null,"present "+i);}
-    Check(p7.giftStep==7&&p7.bonus==life.week.Sum(w=>w.coins)+0&&p7.pack==3&&p7.tickets==1&&p7.Earned(shop.Paint("aurora")),"a week "+p7.bonus);
+    Check(p7.giftStep==7&&p7.Coins==180&&p7.pack==0&&p7.tickets==0,"a week "+p7.Coins);p7.pack=3;
     var kit=New("1-1",1,n.grades[2]);p7.Equip(kit);Check(kit.kits==1&&p7.pack==2,"a medkit from the pack");kit=New("onelife");p7.Equip(kit);Check(p7.pack==2,"no medkit for one life");kit=New("1-1");kit.kits=3;p7.Equip(kit);Check(p7.pack==2,"a full stock");
-    var raw=Emitter.Arsenal();p7.xp=0;p7.bonus=0;p7.spent=0;Check(p7.Buy(story,shop,raw[10],10,"swing",0)&&p7.tickets==0&&p7.spent==0&&!p7.Buy(story,shop,raw[10],10,"swing",1),"a free improvement");
+    var raw=Emitter.Arsenal();p7=Fresh();p7.tickets=1;Check(p7.Buy(story,shop,raw[10],10,"swing",0)&&p7.tickets==0&&p7.Coins==0&&!p7.Buy(story,shop,raw[10],10,"swing",1),"a free improvement");
     // Honours and titles.
     var h=Fresh();h.kills=99;var got=h.Add(Won("1-1",6),shop,day0);Check(got.honours.Any(o=>o.id=="k100")&&got.honours.Any(o=>o.id=="first")&&!h.Add(Won("1-1",7),shop,day0).honours.Any(o=>o.id=="k100"),"honours once");
     h=Fresh();Check(life.titles.Length==6&&h.Career()==0,"novice");h.xp=300;Check(h.Career()==0,"a hunter without flies");h.kills=60;Check(h.Career()==1,"hunter");h.xp=99999;h.kills=99999;Check(h.Career()==1,"a legend without bosses");h.tally.Add(new Tally{id="bosses",n=20});Check(h.Career()==5,"legend");
     // Events.
     Check(life.Today(new DateTime(2027,3,3)).gold>0&&life.Today(new DateTime(2027,3,1))==null&&life.Today(new DateTime(2027,3,6)).coins==1.5,"days of the week");
     Check(life.Today(new DateTime(2026,12,28)).id=="winter"&&life.Today(new DateTime(2027,1,4)).id=="winter"&&life.Today(new DateTime(2027,1,11))==null,"a season over the new year");
-    var we=Fresh();var pay=we.Add(Won("1-1",8),shop,new DateTime(2027,3,6));Check(pay.coins==(int)Math.Round((pay.total-pay.tasks)*.5),"coins of a weekend");
+    var we=Fresh();var pay=we.Add(Won("1-1",8),shop,new DateTime(2027,3,6));Check(pay.bill.factor==1.5&&pay.bill.Usual==Economy.Round(pay.bill.Raw*1.5)&&pay.bill.first==shop.economy.first,"coins of a weekend");
     int golden=0;for(int seed=0;seed<20;seed++){var f=New("1-4",seed);f.fest=new Fest{gold=.5};for(int i=0;i<120*20;i++){f.hp=100;f.Update(1/120.0);}golden+=f.units.Count(u=>u.mood==Unit.Gold);}Check(golden>5,"golden flies of an event");
     // Records of the modes stand apart from the stars of the campaign.
     var r=Fresh();var sv=StoryTest.Play(Q("survival"),1,.6,.6);var inc=r.Add(sv,shop,day0);Check(inc.record&&r.AllStars==0&&r.medals.Count==0&&r.Of("survival",false).waves==sv.wave&&r.Count("survive")==sv.tick/120,"a record of survival");
  }
  static void Money(){
-    var p=Fresh();Check(p.Grant("run1:double",30)&&!p.Grant("run1:double",30)&&p.bonus==30&&!p.Grant("",5)&&!p.Grant("x",-5),"a video is paid once");p=js.Deserialize<Progress>(js.Serialize(p));p.Settle(story,shop,life);Check(!p.Grant("run1:double",30),"after a restart");
+    var e=shop.economy;var p=Fresh();Check(p.Grant(e,"match","run1:double",25,day0)&&!p.Grant(e,"match","run1:double",25,day0)&&p.Coins==25&&!p.Grant(e,"match","",5,day0)&&!p.Grant(e,"match","x",-5,day0)&&!p.Grant(e,"match","y",26,day0)&&!p.Grant(e,"other","z",1,day0),"a video is paid once");p=js.Deserialize<Progress>(js.Serialize(p));p.Settle(story,shop,life);Check(!p.Grant(e,"match","run1:double",25,day0),"after a restart");
     var buy=new Deal{id="1000",product="skin.pack"};Check(p.Settle(buy)&&!p.Settle(buy)&&p.Bought("skin.pack")&&p.deals.Count==1,"a purchase once");Check(!p.Settle(new Deal{id="1000",product="other"})&&!p.Settle((Deal)null),"another product under the same number");
     Check(p.Settle(new Deal{id="1000",product="skin.pack",refunded=true})&&!p.Bought("skin.pack")&&!p.Settle(buy)&&!p.Bought("skin.pack"),"a refund stays");
     var none=new NoShop();bool called=false,yes=true;none.Show("t",ok=>{called=true;yes=ok;});Check(!none.Ready&&called&&!yes,"no video, no reward");
  }
  static void Saves(){
     // Two phones of one player: nothing earned or bought is lost, nothing is doubled, the order does not matter.
-    Func<Progress> one=()=>{var p=Fresh();p.xp=1200;p.kills=50;for(int i=1;i<6;i++)p.guns.Add("LK-W0"+i);p.spent=250;p.bonus=100;p.tunes.Add(new Tune{gun="LK-W01",part="power",level=2});p.medals.Add(new Medal{id="1-1",stars=3,best=10});p.deals.Add(new Deal{id="7",product="a"});p.today=5;return p;};
-    Func<Progress> two=()=>{var p=Fresh();p.xp=500;p.kills=90;p.guns.Add("LK-W09");p.spent=80;p.tunes.Add(new Tune{gun="LK-W01",part="power",level=1});p.tunes.Add(new Tune{gun="LK-W09",part="reload",level=1});p.medals.Add(new Medal{id="1-1",stars=1,best=900});p.deals.Add(new Deal{id="7",product="a",refunded=true});p.giftStep=3;p.pack=2;return p;};
-    foreach(var m in new[]{Progress.Merge(one(),two()),Progress.Merge(two(),one())}){Check(m.xp==1200&&m.kills==90&&m.guns.Contains("LK-W09")&&m.guns.Contains("LK-W05")&&m.Level(0,"power")==2&&m.Level(8,"reload")==1&&m.Stars("1-1")==3&&m.Of("1-1").best==900&&m.deals.Count==1&&!m.Bought("a")&&m.spent<=m.xp+m.bonus&&m.pack==2&&m.guns.Distinct().Count()==m.guns.Count,"two saves");}
-    var same=Progress.Merge(one(),one());Check(js.Serialize(same)==js.Serialize(one()),"a save with itself");
+    Func<Progress> one=()=>{var p=Fresh();p.xp=1200;p.kills=50;for(int i=1;i<6;i++)p.guns.Add("LK-W0"+i);p.wallet.phone="one";p.wallet.Move(Wallet.Enemy,900,"t",null,null,false,day0,1);p.wallet.Move(Wallet.Weapon,-150,"shop","LK-W01",null,true,day0,1);p.tunes.Add(new Tune{gun="LK-W01",part="power",level=2});p.medals.Add(new Medal{id="1-1",stars=3,best=10});p.deals.Add(new Deal{id="7",product="a"});p.today=5;return p;};
+    Func<Progress> two=()=>{var p=Fresh();p.xp=500;p.kills=90;p.guns.Add("LK-W09");p.wallet.phone="two";p.wallet.Move(Wallet.Enemy,500,"t",null,null,false,day0,1);p.wallet.Move(Wallet.Weapon,-150,"shop","LK-W01",null,true,day0,1);p.tunes.Add(new Tune{gun="LK-W01",part="power",level=1});p.tunes.Add(new Tune{gun="LK-W09",part="reload",level=1});p.medals.Add(new Medal{id="1-1",stars=1,best=900});p.deals.Add(new Deal{id="7",product="a",refunded=true});p.giftStep=3;p.pack=2;return p;};
+    foreach(var m in new[]{Progress.Merge(one(),two()),Progress.Merge(two(),one())}){Check(m.xp==1200&&m.kills==90&&m.guns.Contains("LK-W09")&&m.guns.Contains("LK-W05")&&m.Level(0,"power")==2&&m.Level(8,"reload")==1&&m.Stars("1-1")==3&&m.Of("1-1").best==900&&m.deals.Count==1&&!m.Bought("a")&&m.Coins==1250&&m.wallet.Purchases().Count==2&&m.pack==2&&m.guns.Distinct().Count()==m.guns.Count,"two saves");}
+    Func<Progress,Progress> copy=x=>{var c=js.Deserialize<Progress>(js.Serialize(x));Check(c.Sound,"a copy");return c;};var alone=one();var same=Progress.Merge(copy(alone),copy(alone));alone.wallet.Join(copy(alone).wallet);Check(js.Serialize(same)==js.Serialize(alone)&&same.Coins==one().Coins,"a save with itself");
     // From version 3: everything stays, the old file stays beside the new one for a way back.
     string path=Path.Combine(Path.GetTempPath(),"lk-life-"+System.Diagnostics.Process.GetCurrentProcess().Id+".json");Action clean=()=>{foreach(string f in Directory.GetFiles(Path.GetTempPath(),Path.GetFileName(path)+"*"))File.Delete(f);};clean();
     string v3="{\"version\":3,\"xp\":1100,\"spent\":300,\"kills\":120,\"sick\":4,\"hard\":1,\"gun\":\"LK-W02\",\"guns\":[\"LK-W01\",\"LK-W02\",\"LK-W03\",\"LK-W04\",\"LK-W05\"],\"medals\":[{\"id\":\"1-1\",\"stars\":2,\"best\":5,\"plays\":1}],\"tunes\":[{\"gun\":\"LK-W01\",\"part\":\"recoil\",\"level\":2}],\"looks\":[{\"gun\":\"LK-W01\",\"skin\":\"sand\"}]}";
     File.WriteAllText(path,v3);var o=Progress.Load(path,x=>js.Deserialize<Progress>(x));o.Settle(story,shop,life);
-    Check(o.version==4&&o.xp==1100&&o.kills==120&&o.Arsenal(story,11)==6&&o.Level(0,"recoil")==2&&o.Skin(shop,0)=="sand"&&o.honours.Contains("k100")&&o.Points==800+o.bonus&&o.duties.Count==0,"from version 3");
-    Check(o.Save(path,x=>js.Serialize(x))&&File.ReadAllText(path+".v3")==v3,"the way back");o=Progress.Load(path,x=>js.Deserialize<Progress>(x));int b=o.bonus;o.Settle(story,shop,life);Check(o.version==4&&o.bonus==b,"honours twice");clean();
+    Check(o.version==5&&o.xp==1100&&o.kills==120&&o.Arsenal(story,11)==6&&o.Level(0,"recoil")==2&&o.Skin(shop,0)=="sand"&&o.honours.Contains("k100")&&o.Owns(shop.Paint("sand"),0)&&o.Owns(shop.Paint("sand"),5)&&!o.Owns(shop.Paint("moss"),0)&&o.Coins==800+life.honours.Where(h=>o.honours.Contains(h.id)).Sum(h=>h.coins)&&o.duties.Count==0,"from version 3");
+    Check(o.Save(path,x=>js.Serialize(x))&&File.ReadAllText(path+".v3")==v3,"the way back");o=Progress.Load(path,x=>js.Deserialize<Progress>(x));int b=o.Coins;o.Settle(story,shop,life);Check(o.version==5&&o.Coins==b,"honours or the moving twice");clean();
  }
  static void Notes(){
     var j=new Journal();Check(!j.Write("game",day0)&&j.notes.Count==0,"without a permission");j.Allow(true);Check(j.Write("game",day0,3,"1-1")&&!j.Write("photo",day0)&&j.notes.Count==1,"only known names");for(int i=0;i<900;i++)j.Write("win",day0);Check(j.notes.Count==Journal.Most&&j.notes.Select(x=>x.id).Distinct().Count()==Journal.Most,"a border");j.Allow(false);Check(j.notes.Count==0,"taken back");

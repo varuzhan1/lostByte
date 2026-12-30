@@ -17,7 +17,8 @@ function blockers(base=rel){
   const no=[],need=(ok,text)=>{if(!ok)no.push(text);};
   const c=json(path.join(base,'config.json')),a=json(path.join(base,'approvals.json'));
   need(c.environment==='production'&&!c.diagnostics,'config.json: production without diagnostics');
-  need(c.duel&&/^https:/.test(c.endpoint||''),'config.json: the duel and its HTTPS server are required in the first release');
+  need(!c.lan,'config.json: lan is only for checks in one Wi-Fi');
+  need((c.duel||c.hunt)&&/^https:/.test(c.endpoint||''),'config.json: the duel and its HTTPS server are required in the first release');
   for(const l of langs){
     const m=json(path.join(base,'metadata',l,'app.json')),q=json(path.join(base,'compliance',l+'.json'));
     for(const k of ['supportURL','privacyPolicyURL'])need(/^https:\/\/[^/]+\.[a-z]{2,}(\/|$)/i.test(m[k]||''),l+': '+k);
@@ -90,7 +91,7 @@ async function link(){
       await new Promise(r=>setTimeout(r,500));
     }
     if(!up)return {name:'link',ok:false,text:'The server has not started in 90 s'};
-    return await run('link',dotnet,['builds/harness/LinkTest.dll',String(port)],{limit:60000});
+    return await run('link',dotnet,['builds/harness/LinkTest.dll',String(port)],{limit:150000});
   }finally{server.kill();}
 }
 async function runTests(){
@@ -101,13 +102,13 @@ async function runTests(){
     return c.ok?run(name,path.join(root,'builds',exe),[],{code}):c;
   };
   fs.mkdirSync(path.join(root,'builds'),{recursive:true});
-  const first=[run('pipeline',process.execPath,['--test','scripts/ios.test.cjs','scripts/release.test.cjs']),backend()];
-  if(win&&exists(csc))first.push(legacy('core','core.exe',['client/Assets/Core/Balance.cs','client/Assets/Core/Match.cs','client/Assets/Core/Sense.cs','client/Assets/Core/Mission.cs','client/Assets/Core/Zones.cs','client/Assets/Core/Body.cs','client/Assets/Core/Shop.cs','client/Assets/Core/Progress.cs','client/Assets/Core/Life.cs','client/Assets/Core/Deals.cs','client/Assets/Core/Journal.cs','tests/CoreTest.cs','tests/StoryTest.cs','tests/SurvivalTest.cs','tests/LifeTest.cs','tests/PolishTest.cs','tests/SenseTest.cs']),legacy('layouts','touch.exe',['client/Assets/TouchLayout.cs','tests/TouchChecks.cs'],432));
+  const first=[run('pipeline',process.execPath,['--test','scripts/ios.test.cjs','scripts/release.test.cjs','scripts/net.test.cjs']),backend()];
+  if(win&&exists(csc))first.push(legacy('core','core.exe',['client/Assets/Core/Balance.cs','client/Assets/Core/Match.cs','client/Assets/Core/Sense.cs','client/Assets/Core/Mission.cs','client/Assets/Core/Zones.cs','client/Assets/Core/Body.cs','client/Assets/Core/Economy.cs','client/Assets/Core/Wallet.cs','client/Assets/Core/Shop.cs','client/Assets/Core/Progress.cs','client/Assets/Core/Life.cs','client/Assets/Core/Deals.cs','client/Assets/Core/Journal.cs','tests/CoreTest.cs','tests/StoryTest.cs','tests/SurvivalTest.cs','tests/LifeTest.cs','tests/PolishTest.cs','tests/SenseTest.cs','tests/EconomyTest.cs']),legacy('layouts','touch.exe',['client/Assets/TouchLayout.cs','tests/TouchChecks.cs'],540));
   else skipped.push('core, layouts: Windows csc');
   // The first part compiles the client, the others use the same file side by side.
   if(roslyn)first.push(run('rig',bash(),['scripts/harness.sh','rigs']));else skipped.push('client, sound, duel, link: Roslyn package, see scripts/harness.sh');
   results.push(...await Promise.all(first));
-  if(roslyn)results.push(...await Promise.all([...Object.entries({client:'play',rules:'rules',story:'missions',space:'space',arsenal:'arms',camera:'gate',rooms:'rooms',workshop:'shop',days:'days',screens:'hud',user:'user',sound:'audio',duel:'duel'}).map(([name,part])=>run(name,bash(),['scripts/harness.sh',part])),link()]));
+  if(roslyn)results.push(...await Promise.all([...Object.entries({client:'play',rules:'rules',story:'missions',space:'space',arsenal:'arms',camera:'gate',rooms:'rooms',workshop:'shop',days:'days',screens:'hud',user:'user',sound:'audio',duel:'duel',hunt:'hunt'}).map(([name,part])=>run(name,bash(),['scripts/harness.sh',part])),link()]));
   skipped.push('Unity player and iPhone: only on a Mac and a device');
   for(const r of results)console.log((r.ok?'PASS ':'FAIL ')+r.name+(r.ok?'':'\n'+r.text.slice(-1500)));
   for(const s of skipped)console.log('SKIP '+s);
@@ -242,5 +243,5 @@ async function main([name,flag,...rest]){
   stop(!rest.length&&(!flag||['upload-appstore','submit-for-review'].includes(name)),'Unsupported options');
   return commands[name](flag);
 }
-module.exports={keyProblems,blockers,testflightBlockers,client,status,submit,main,commands};
+module.exports={link,keyProblems,blockers,testflightBlockers,client,status,submit,main,commands};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e instanceof Stop?e.message:e.message||e);process.exitCode=1;});

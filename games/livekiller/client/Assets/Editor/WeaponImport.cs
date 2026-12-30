@@ -79,7 +79,7 @@ public class WeaponImport : AssetPostprocessor
     }
     void OnPreprocessTexture()
     {
-        if(assetPath.Contains("/Resources/Hud/")) { Hud(); return; }
+        if(assetPath.Contains("/Resources/Hud/")||assetPath.Contains("/Resources/Menu/")) { Hud(); return; }
         if(Insect&&System.IO.Path.GetFileName(assetPath).StartsWith("Wing"))
         {
             var w=(TextureImporter)assetImporter;

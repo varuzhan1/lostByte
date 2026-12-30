@@ -68,7 +68,7 @@ public partial class Arena {
             return true;
         }
         if(solo==null||duel)return false;
-        if(solo.campaign&&Aid.Contains(p)){UseKit();return true;}
+        if(solo.campaign&&pads.kit.Hit(p.x,p.y)){Push(Key.Kit);UseKit();return true;}
         var m=mission;
         if(m!=null&&m.resting){
             if(Onward.Contains(p)){Between(Walk.Rest);return true;}
@@ -80,22 +80,11 @@ public partial class Arena {
         return false;
     }
     // ---------- first aid ----------
-    static readonly Rect Aid=new Rect(22,130,150,46), Onward=new Rect(355,330,250,54);
+    static readonly Rect Onward=new Rect(355,330,250,54);
     void UseKit(){
         if(!solo.Heal())return;
         hp=previousHp=solo.hp;Sfx(Fx.Heal);Feel(Haptic.Event);
     }
-    void AidHud(){
-        bool can=solo.CanHeal;var c=can?white:new Color(white.r,white.g,white.b,.55f);
-        Nine(Aid,can&&solo.Low?plateHot:plate,can?1:opacity*.6f);
-        var k=can&&solo.Low?ink:c;
-        Cross(new Rect(Aid.x+13,Aid.y+12,22,22),k);
-        // One line while it cannot be used, two when it can: nothing of it ever touches the frame.
-        Label(new Rect(Aid.x+42,can?Aid.y+4:Aid.y+10,96,can?20:26),solo.kits==0?T("No medkits","Аптечек нет"):Say(T("Medkits ","Аптечки "),solo.kits),13,k);
-        if(can)Label(new Rect(Aid.x+42,Aid.y+22,96,18),Say(T("health +","здоровье +"),solo.rules.kitHeal),11,k);
-        if(!Application.isMobilePlatform&&Input.touchCount==0&&GUI.Button(Aid,GUIContent.none,GUIStyle.none))UseKit();
-    }
-    void Cross(Rect r,Color c){Box(new Rect(r.x+r.width*.34f,r.y,r.width*.32f,r.height),c,c.a);Box(new Rect(r.x,r.y+r.height*.34f,r.width,r.height*.32f),c,c.a);}
     // ---------- the signal of a bite: one side, one moment ----------
     int feltBites;float biteAt=-9;Vector3 biteFrom;
     void BiteSide(){

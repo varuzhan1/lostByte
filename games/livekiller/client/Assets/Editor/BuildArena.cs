@@ -41,7 +41,7 @@ public static class BuildArena {
         var root=new GameObject("Arena Camera",typeof(Camera),typeof(AudioListener));
         root.tag="MainCamera";
         root.AddComponent<Arena>().config=config;
-        foreach(string shader in new[]{"OrbitAlloy","OrbitGlow","OrbitVeil","ArenaBackdrop","WeaponSurface","ArenaHall"}){
+        foreach(string shader in new[]{"OrbitAlloy","OrbitGlow","OrbitVeil","ArenaBackdrop","WeaponSurface","HandSurface","HandHair","ArenaHall"}){
             Shader s=Resources.Load<Shader>(shader);
             if(!s||ShaderUtil.ShaderHasError(s)) throw new BuildFailedException(shader);
         }
@@ -63,7 +63,7 @@ public static class BuildArena {
     static void Desktop(string file,bool full,params string[] defines){
         Prepare();
         var config=AssetDatabase.LoadAssetAtPath<GameConfig>(Preset);
-        config.duel=config.diagnostics=full;config.environment=full?"local":"production";EditorUtility.SetDirty(config);
+        config.duel=config.diagnostics=config.hunt=config.lan=full;config.environment=full?"local":"production";EditorUtility.SetDirty(config);
         var settings=new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]);
         settings.FindProperty("activeInputHandler").intValue=2;settings.ApplyModifiedPropertiesWithoutUndo();
         AssetDatabase.SaveAssets();

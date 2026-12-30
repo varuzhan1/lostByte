@@ -14,7 +14,7 @@ using UnityEditor.iOS.Xcode;
 [Serializable]
 internal class AppleRelease {
     public string title,company,bundleId,version,minimumIOS,environment,endpoint;
-    public bool duel,diagnostics;
+    public bool duel,diagnostics,hunt,lan;
     public int build;
     internal static string Folder=>Path.GetFullPath(Path.Combine(Application.dataPath,"../../release/ios"));
     internal static AppleRelease Read(){
@@ -23,7 +23,7 @@ internal class AppleRelease {
         if(!string.IsNullOrEmpty(overrideNumber))c.build=int.Parse(overrideNumber);
         if(c.build<1||string.IsNullOrWhiteSpace(c.bundleId)||string.IsNullOrWhiteSpace(c.version)
             ||(c.environment!="test"&&c.environment!="production"))throw new BuildFailedException("Invalid iOS configuration");
-        if(c.duel&&(!Uri.TryCreate(c.endpoint,UriKind.Absolute,out var uri)||uri.Scheme!="https"||uri.IsLoopback
+        if((c.duel||c.hunt&&!c.lan||!string.IsNullOrEmpty(c.endpoint))&&(!Uri.TryCreate(c.endpoint,UriKind.Absolute,out var uri)||uri.Scheme!="https"||uri.IsLoopback
             ||uri.UserInfo!=""||uri.Query!=""||uri.Fragment!=""||uri.AbsolutePath!="/"||uri.HostNameType!=UriHostNameType.Dns))
             throw new BuildFailedException("Expected HTTPS origin");
         return c;
@@ -31,7 +31,7 @@ internal class AppleRelease {
     internal void Configure(GameConfig game){
         bool ios=EditorUserBuildSettings.activeBuildTarget==BuildTarget.iOS;
         game.title=title;game.environment=ios?environment:"local";
-        game.duel=!ios||duel;game.endpoint=ios?endpoint:"";
+        game.duel=!ios||duel;game.hunt=!ios||hunt;game.lan=!ios||hunt&&lan;game.endpoint=ios?endpoint:"";
         game.diagnostics=!ios||(environment=="test"&&diagnostics);
         game.build=build.ToString();
         EditorUtility.SetDirty(game);
@@ -111,13 +111,17 @@ internal class AppleRelease {
         p.SetString("NSCameraUsageDescription",PlayerSettings.iOS.cameraUsageDescription);
         p.SetString("NSMotionUsageDescription","Device rotation controls the view during solo games.");
         foreach(var k in new[]{"NSMicrophoneUsageDescription","NSLocalNetworkUsageDescription","NSAppTransportSecurity","NSBonjourServices","UILaunchImages","UILaunchStoryboardName~iphone"})p.values.Remove(k);
+        if(c.hunt&&c.lan)p.SetString("NSLocalNetworkUsageDescription","The duel connects to a test server on a computer in your Wi-Fi.");
         p.SetString("UILaunchStoryboardName","OrbitLaunch");
         var languages=p.CreateArray("CFBundleLocalizations");
         foreach(string lang in new[]{"en","ru"}){
             languages.AddString(lang);
             var sub=lang+".lproj";
             Directory.CreateDirectory(Path.Combine(path,sub));
-            File.WriteAllText(Path.Combine(path,sub,"InfoPlist.strings"),File.ReadAllText(Path.Combine(Folder,sub,"InfoPlist.strings")).Replace("Shot Zone",c.title));
+            string words=File.ReadAllText(Path.Combine(Folder,sub,"InfoPlist.strings")).Replace("Shot Zone",c.title);
+            // Only a build for a check in one Wi-Fi asks for the local network. It is reached over sockets, so the rules for web addresses stay as strict as they are.
+            if(c.hunt&&c.lan)words+="\n\"NSLocalNetworkUsageDescription\" = \""+(lang=="ru"?"Дуэль подключается к тестовому серверу на компьютере в вашей Wi-Fi.":"The duel connects to a test server on a computer in your Wi-Fi.")+"\";\n";
+            File.WriteAllText(Path.Combine(path,sub,"InfoPlist.strings"),words);
             project.AddFileToBuild(app,project.AddFolderReference(sub,sub,PBXSourceTree.Source));
         }
         plist.WriteToFile(file);

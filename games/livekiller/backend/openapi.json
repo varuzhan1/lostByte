@@ -73,7 +73,33 @@
           "default": {
             "description": "400 invalid request, 401 invalid session, 403 Origin denied, 404 room not found, 409 invalid membership, 429 rate limited"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "hunt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Fly Hunter: the same flies in two rooms, see backend/README.md"
+          },
+          {
+            "name": "seconds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                60,
+                90,
+                120
+              ]
+            },
+            "description": "Length of a hunt"
+          }
+        ]
       }
     },
     "/join/{code}": {
@@ -203,7 +229,7 @@
     },
     "/metrics": {
       "get": {
-        "summary": "Process counters",
+        "summary": "Numbers of the process. Only with X-Admin, or without a key from the same computer in the local profile; otherwise 404",
         "responses": {
           "200": {
             "description": "Success",
@@ -219,7 +245,17 @@
             "description": "400 invalid request, 401 invalid session, 403 Origin denied, 404 room not found, 409 invalid membership, 429 rate limited"
           }
         },
-        "security": []
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Admin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/v1/player": {
@@ -643,6 +679,9 @@
       "Metrics": {
         "type": "object",
         "properties": {
+          "connections": {
+            "type": "integer"
+          },
           "rooms": {
             "type": "integer"
           },
@@ -651,13 +690,44 @@
           },
           "matches": {
             "type": "integer"
+          },
+          "pingMean": {
+            "type": "integer"
+          },
+          "pingP95": {
+            "type": "integer"
+          },
+          "reconnects": {
+            "type": "integer"
+          },
+          "errors": {
+            "type": "integer"
+          },
+          "events": {
+            "type": "integer"
+          },
+          "refused": {
+            "type": "integer"
+          },
+          "bytesIn": {
+            "type": "integer"
+          },
+          "bytesOut": {
+            "type": "integer"
+          },
+          "cpuMs": {
+            "type": "integer"
+          },
+          "heapMb": {
+            "type": "integer"
+          },
+          "committedMb": {
+            "type": "integer"
+          },
+          "upMs": {
+            "type": "integer"
           }
-        },
-        "required": [
-          "rooms",
-          "guests",
-          "matches"
-        ]
+        }
       }
     }
   }

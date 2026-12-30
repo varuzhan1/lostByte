@@ -106,9 +106,9 @@ public partial class Arena {
     void Mend(){
         if(net.Online){retries=0;return;}
         if(net.error==null||snap==null||Lost||Time.unscaledTime<retryAt)return;
-        retries++;retryAt=Time.unscaledTime+2;net.Reconnect();
+        retries++;retryAt=Time.unscaledTime+(hunting&&retries<4?.7f:2);net.Reconnect();
     }
-    bool Lost=>net.error!=null&&(snap==null||net.error=="CLOSED"||retries>6);
+    bool Lost=>net.error!=null&&(snap==null||net.error=="CLOSED"||retries>(hunting?9:6));
     bool DuelReload(){
         if(!Fighting||Reloading||ammo>=config.weapons[weapon].magazine)return false;
         net.Send("reload",weapon);reloadUntil=Time.time+WeaponAudioController.ReloadTime+.02f;readyAt=reloadUntil;chargeAt=-1;return true;
@@ -184,24 +184,21 @@ public partial class Arena {
         Box(new Rect(mirrored?r.x+r.width*(1-part):r.x,r.y+23,r.width*part,6),value*100<=most*30?orange:c);
     }
     void DuelHud(){
-        Health(Mine,hp,snap.maxHp);
-        Nine(new Rect(636,12,218,44),plate,opacity);
-        Bar(new Rect(650,18,190,30),Theirs,snap.enemyHp,snap.maxHp,orange,true);
-        Nine(new Rect(330,10,300,66),plate,opacity);
-        bool last=snap.phase=="PLAY"&&seconds<=10;
-        Label(new Rect(420,15,120,36),snap.phase!="PLAY"?"–":Say(Mathf.CeilToInt(seconds)),last?32:28,last?orange:white,true);
-        Label(new Rect(330,47,300,24),snap.overtime?T("EXTRA ROUND","ДОП. РАУНД"):Say(T("ROUND ","РАУНД "),snap.roundNumber),14,cyan,true);
+        Health(hp,snap.maxHp);
+        Bar(new Rect(pads.R(1330),pads.Y(100),pads.k*190,30),Theirs,snap.enemyHp,snap.maxHp,orange,true);
+        Clock(snap.phase!="PLAY"?60:Mathf.CeilToInt(seconds),snap.phase=="PLAY");
+        Shade(new Rect(Mid-150,Under+2,300,20),snap.overtime?T("EXTRA ROUND","ДОП. РАУНД"):Say(T("ROUND ","РАУНД "),snap.roundNumber),14,cyan);
         for(int i=0;i<snap.targetWins;i++){
-            Box(new Rect(394-i*28,27,20,12),i<snap.wins?cyan:white,i<snap.wins?1:.22f);
-            Box(new Rect(546+i*28,27,20,12),i<snap.enemyWins?orange:white,i<snap.enemyWins?1:.22f);
+            Box(new Rect(Mid-90-i*26,Under+6,20,10),i<snap.wins?cyan:white,i<snap.wins?1:.22f);
+            Box(new Rect(Mid+70+i*26,Under+6,20,10),i<snap.enemyWins?orange:white,i<snap.enemyWins?1:.22f);
         }
         bool weak=net.Age>.45f;
         string line=!net.Online?T("NO CONNECTION","НЕТ СВЯЗИ"):!feed.Live?T("NO CAMERA","НЕТ КАМЕРЫ"):!feed.Calibrated?Say(T("FIND TAG ","НАЙДИ МЕТКУ "),feed.Opponent):feed.Locked?T("TAG IN SIGHT","МЕТКА В ПРИЦЕЛЕ"):feed.Visible?T("TAG SEEN","МЕТКА ВИДНА"):T("TAG LOST","МЕТКА ПОТЕРЯНА");
-        Box(new Rect(642,59,206,24),ink,.62f);
-        Box(new Rect(645,67,8,8),!net.Online?orange:weak?Color.yellow:cyan);
-        Label(new Rect(660,59,180,24),line,13,feed.Visible&&net.Online?white:orange);
-        if(feed.Simulated)Box(new Rect(330,78,300,24),ink,.72f);
-        if(feed.Simulated)Label(new Rect(300,80,360,22),T("PREVIEW: SIMULATED TAG","ПРОСМОТР: МЕТКА ИМИТИРУЕТСЯ"),12,white,true);
+        Box(new Rect(Mid-103,Under+24,206,22),ink,.62f);
+        Box(new Rect(Mid-98,Under+31,8,8),!net.Online?orange:weak?Color.yellow:cyan);
+        Label(new Rect(Mid-84,Under+24,184,22),line,13,feed.Visible&&net.Online?white:orange);
+        if(feed.Simulated)Box(new Rect(Mid-150,Under+48,300,22),ink,.72f);
+        if(feed.Simulated)Label(new Rect(Mid-180,Under+48,360,22),T("PREVIEW: SIMULATED TAG","ПРОСМОТР: МЕТКА ИМИТИРУЕТСЯ"),12,white,true);
     }
     void Big(string s,Color c,float grow,float alpha,float y=215){
         var saved=GUI.matrix;float k=scale*grow;

@@ -1,0 +1,9 @@
+# HTTPS with a free certificate of Let's Encrypt. ARENA_HOST is the name of the server; the numbers for the owner stay inside.
+{$ARENA_HOST} {
+	@inside path /metrics /v1/report
+	respond @inside 404
+	request_body {
+		max_size 128KB
+	}
+	reverse_proxy arena:8787
+}

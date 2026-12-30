@@ -1,7 +1,37 @@
+# On a computer: docker compose up. On an approved test server: ARENA_PROFILE=test ARENA_HOST=... docker compose --profile web up -d
 services:
   arena:
     build: .
+    image: arena:${ARENA_VERSION:-local}
     environment:
       ARENA_BIND: 0.0.0.0
+      ARENA_ADMIN: ${ARENA_ADMIN:-}
+      SPRING_PROFILES_ACTIVE: ${ARENA_PROFILE:-local}
+      JAVA_TOOL_OPTIONS: -Xmx256m -XX:+UseSerialGC
     ports:
       - "${ARENA_BIND:-127.0.0.1}:${ARENA_PORT:-8787}:8787"
+    restart: unless-stopped
+    cpus: 1
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8787"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+    logging: &log
+      driver: json-file
+      options: { max-size: 5m, max-file: "3" }
+  web:
+    image: caddy:2
+    profiles: [web]
+    environment:
+      ARENA_HOST: ${ARENA_HOST:-localhost}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: *log
+volumes:
+  caddy:

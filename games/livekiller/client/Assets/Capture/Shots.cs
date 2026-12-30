@@ -24,6 +24,8 @@ public partial class Arena {
         foreach(bool russian in new[]{true,false}){
             if(only>=0&&args[only+1]!=(russian?"ru":"en-US"))continue;
             ru=russian;lang=ru?"ru":"en-US";taken.Clear();feed.Stand=true;weapon=0;Directory.CreateDirectory(Path.Combine(folder,lang));
+            if(Array.IndexOf(args,"-bench")>=0){yield return Bench();yield break;}
+            if(Array.IndexOf(args,"-long")>=0){yield return Long(float.Parse(args[Array.IndexOf(args,"-long")+1]));yield break;}
             if(Array.IndexOf(args,"-rooms")>=0){OwnAll();yield return Rooms(args[Array.IndexOf(args,"-rooms")+1]);continue;}
             if(Array.IndexOf(args,"-story")>=0){yield return Chapter();continue;}
             if(Array.IndexOf(args,"-moods")>=0){quest=story.quests[0];weapon=viewing=Emitter.Swatter;StartSolo(true);bare=true;yield return new WaitForSeconds(3);levelAt=-99;yield return Moods();bare=false;ExitGame();continue;}
@@ -81,7 +83,7 @@ public partial class Arena {
         for(int k=0;k<7;k++){
             float s=(float)new Unit(k,solo.rules).size;
             if(k!=5){Clear();Hang(k,-s*.8f,.02f,s*2.4f,.55f,.05f,-.5f);var o=Hang(k,s*.8f,.02f,s*2.4f,-.6f,0,.1f);o.open=k==6;yield return Hold(1.2f);yield return Picture("b1-air"+k);}
-            else{Clear();var n=new Unit(k,solo.rules){x=0,y=0,z=Surface.Half,age=300,stage=Stage.Rest,on=mission.room[1],brood=9};solo.units.Add(n);yield return Hold(1);yield return Picture("b1-nest");}
+            else{Clear();var n=new Unit(k,solo.rules){x=0,y=0,z=Surface.Half,age=300,stage=Stage.Rest,on=mission.room[1],brood=9,skin=Mission.NestWet};solo.units.Add(n);yield return Hold(1);yield return Picture("b1-nest");}
         }
         Clear();for(int k=0;k<5;k++)Sit(k,-.6+.3*k,-.05,Surface.Half,1);yield return Hold(1.5f);yield return Picture("b2-wall");
         Clear();tilt=55;transform.rotation=Quaternion.Euler(55,0,0);for(int k=0;k<5;k++)Sit(k,-.4+.2*k,Surface.Floor,.95,0);yield return Hold(1.5f);yield return Picture("b2-floor");tilt=0;transform.rotation=Quaternion.identity;
@@ -113,10 +115,17 @@ public partial class Arena {
         page=Page.Controls;yield return new WaitForSeconds(.3f);yield return Picture("t3-controls");if(!ru)yield break;
         quest=story.quests[2];weapon=2;StartSolo(true);yield return new WaitForSeconds(3);levelAt=-99;bare=true;
         void Clear(){ClearUnits();solo.units.Clear();}
-        Unit Nest(int wall,double x,double y,double z,int hp){var n=new Unit(Mission.Nest,solo.rules){x=x,y=y,z=z,age=300,stage=Stage.Rest,on=mission.room[wall],brood=9};n.full=100;n.hp=hp;solo.units.Add(n);return n;}
-        Clear();yaw=0;tilt=0;Nest(1,-1.1,.2,Surface.Half,100);Nest(1,0,.2,Surface.Half,60);Nest(1,1.0,.2,Surface.Half,15);yield return Hold(.8f);yield return Picture("t4-wall");
+        Unit Nest(int wall,double x,double y,double z,int hp,int skin=Mission.NestWet){var n=new Unit(Mission.Nest,solo.rules){x=x,y=y,z=z,age=300,stage=Stage.Rest,on=mission.room[wall],brood=9,skin=skin};n.full=100;n.hp=hp;solo.units.Add(n);return n;}
+        Clear();yaw=0;tilt=0;Nest(1,-1.0,.25,Surface.Half,100);Nest(1,0,.25,Surface.Half,100,Mission.NestPear);Nest(1,1.0,.25,Surface.Half,100,Mission.NestLeaf);yield return Hold(.8f);yield return Picture("t4-wall");
         Clear();yaw=62;Nest(1,2.2,.1,Surface.Half,100);yield return Hold(.8f);yield return Picture("t5-side");
-        Clear();yaw=0;tilt=48;Nest(0,-.35,Surface.Floor,1.5,100);Nest(0,.35,Surface.Floor,1.4,30);yield return Hold(.8f);yield return Picture("t6-floor");
+        // Near the wall: every model whole, lightly, badly and almost broken, and the end.
+        yaw=0;tilt=0;transform.rotation=Quaternion.identity;double close=1.05;var wallAt=mission.room[1].z;mission.room[1].z=close;
+        for(int k=Mission.NestWet;k<=Mission.NestLeaf;k++){
+            Clear();var four=new[]{Nest(1,-.54,.12,close,100,k),Nest(1,-.18,.12,close,75,k),Nest(1,.18,.12,close,45,k),Nest(1,.54,.12,close,12,k)};yield return Hold(1.4f);yield return Picture("t5-stages"+(k-6));
+            four[3].stage=four[2].stage=Stage.Down;solo.units.Remove(four[3]);solo.units.Remove(four[2]);yield return Hold(.7f);yield return Picture("t5-break"+(k-6));yield return Hold(1.2f);yield return Picture("t5-broken"+(k-6));
+        }
+        mission.room[1].z=wallAt;
+        Clear();yaw=0;tilt=48;transform.rotation=Quaternion.Euler(48,0,0);Nest(0,-.35,Surface.Floor,1.5,100);Nest(0,.35,Surface.Floor,1.4,30,Mission.NestLeaf);yield return Hold(.8f);yield return Picture("t6-floor");tilt=0;transform.rotation=Quaternion.identity;
         Clear();tilt=0;var hurt=Nest(1,0,.05,Surface.Half,100);yield return Hold(.6f);hurt.hp=60;Wound(hurt,new Vector3(0,.05f,(float)Surface.Half),20,false);yield return Hold(.12f);yield return Picture("t7-hit");
         Clear();Hang(0,-.4f,.1f,1.1f,.4f,0,-.5f,Stage.Warn).hp=8;Hang(1,.1f,.2f,1.2f,-.4f,0,-.5f);yield return Hold(.6f);yield return Picture("t8-clean");
         bare=false;ExitGame();quest=null;

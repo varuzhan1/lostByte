@@ -27,7 +27,7 @@ public partial class Arena {
     // A spit was hit in the air.
     void Splat(){
         var at=new Vector3((float)solo.parryX,(float)solo.parryY,(float)solo.parryZ);
-        Forge.Bleed(at,at-transform.position,.12f,false,Effects);sound.Play(Fx.Hit,at);
+        Forge.Bleed(at,at-transform.position,.12f,false,Effects);sound.Play(Fx.Burst,at);
     }
     // What the boss does now and what helps against it.
     string Trick(Mission m){

@@ -29,6 +29,7 @@ public partial class Arena {
             if(Array.IndexOf(args,"-rooms")>=0){OwnAll();yield return Rooms(args[Array.IndexOf(args,"-rooms")+1]);continue;}
             if(Array.IndexOf(args,"-story")>=0){yield return Chapter();continue;}
             if(Array.IndexOf(args,"-moods")>=0){quest=story.quests[0];weapon=viewing=Emitter.Swatter;StartSolo(true);bare=true;yield return new WaitForSeconds(3);levelAt=-99;yield return Moods();bare=false;ExitGame();continue;}
+            if(Array.IndexOf(args,"-detail")>=0){yield return Detail();continue;}
             if(Array.IndexOf(args,"-new")>=0){yield return Fresh();continue;}
             if(Array.IndexOf(args,"-boss")>=0){yield return Bosses();continue;}
             if(Array.IndexOf(args,"-touch")>=0){yield return Clay();continue;}
@@ -73,6 +74,17 @@ public partial class Arena {
             Clear();for(int k=0;k<3;k++){var f=Hang(k==2?1:0,-.62f+k*.31f,.08f,.80f,.4f,0,n==2?.9f:-.5f,n==1?Stage.Warn:Stage.Patrol);f.mood=k;f.since=f.age-60;}
             yield return Hold(1);yield return Picture(new[]{"moods","moods-attack","moods-back"}[n]);
         }
+    }
+    // The same flies with the detail that iPhone had in build 15 (thresholds .30/.10 at a bias of .7 equal .13/.045 at .305) and with the detail of now.
+    IEnumerator Detail(){
+        quest=story.quests[0];weapon=viewing=Emitter.Swatter;StartSolo(true);bare=true;yield return new WaitForSeconds(3);levelAt=-99;
+        float now=QualitySettings.lodBias;Debug.Log("DETAIL bias "+now+", level "+effective);
+        foreach(float far in new[]{.6f,.8f,1.2f,1.8f,2.4f})foreach(bool old in new[]{true,false}){
+            ClearUnits();solo.units.Clear();QualitySettings.lodBias=old?.305f:now;
+            for(int k=0;k<7;k++)Hang(k,(k-3)*.26f*far,k>3?.05f:.12f*far,far,.4f,0,-.5f);
+            yield return Hold(1.3f);yield return Picture("d"+Mathf.RoundToInt(far*100).ToString("000")+(old?"-15":"-now"));
+        }
+        QualitySettings.lodBias=now;bare=false;ExitGame();
     }
     // Every kind in the air, landing, sitting and killed, the nest, a dark and a bright room, the attacks of the bosses, the first page.
     IEnumerator Bosses(){

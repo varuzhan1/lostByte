@@ -5,7 +5,7 @@ using Cue=EquipmentSound.Cue;
 
 public enum Bus { Master, Player, Opponent, Environment, Interface, Fly, Notice, Victory, Defeat }
 public enum Chamber { Neutral, SmallRoom, LargeRoom, OpenSpace }
-public enum Fx { Click, Tick, Go, Hit, Hurt, Slap, Bite, Level, Warn, RoundWon, RoundLost, Draw, Victory, Defeat, Joined, Bed, Unlock, Heal, Thud }
+public enum Fx { Click, Tick, Go, Hit, Hurt, Slap, Bite, Level, Warn, RoundWon, RoundLost, Draw, Victory, Defeat, Joined, Bed, Unlock, Heal, Thud, Husk, Burst }
 
 // Volumes of the categories. The microphone is never used: the room is chosen by the player.
 public static class SoundSettings {
@@ -160,7 +160,8 @@ public sealed class WeaponAudioController {
 public sealed class GameAudioManager:MonoBehaviour {
     AudioSourcePool pool;
     readonly WeaponAudioProfile[] profiles=new WeaponAudioProfile[EquipmentSound.Count];
-    readonly AudioClip[] effects=new AudioClip[Enum.GetValues(typeof(Fx)).Length];
+    readonly AudioClip[][] effects=new AudioClip[Enum.GetValues(typeof(Fx)).Length][];
+    readonly int[] played=new int[Enum.GetValues(typeof(Fx)).Length];
     readonly System.Random random=new System.Random(20261228);
     AudioSource bed;
     public WeaponAudioController player,opponent;
@@ -178,10 +179,10 @@ public sealed class GameAudioManager:MonoBehaviour {
         player=new WeaponAudioController(this,false);opponent=new WeaponAudioController(this,true);
         for(int i=0;i<profiles.Length;i++)profiles[i]=new WeaponAudioProfile(i);
         for(int i=0;i<effects.Length;i++){
-            var data=EffectSound.Generate((Fx)i);
-            effects[i]=AudioClip.Create("fx "+(Fx)i,data.Length,1,EquipmentSound.Rate,false);effects[i].SetData(data,0);
+            effects[i]=new AudioClip[EffectSound.Takes((Fx)i)];
+            for(int k=0;k<effects[i].Length;k++){var data=EffectSound.Generate((Fx)i,k);effects[i][k]=AudioClip.Create("fx "+(Fx)i,data.Length,1,EquipmentSound.Rate,false);effects[i][k].SetData(data,0);}
         }
-        bed=place.AddComponent<AudioSource>();bed.playOnAwake=false;bed.loop=true;bed.clip=effects[(int)Fx.Bed];
+        bed=place.AddComponent<AudioSource>();bed.playOnAwake=false;bed.loop=true;bed.clip=effects[(int)Fx.Bed][0];
         environment.Apply(SoundSettings.space);
     }
     void Update(){player.Tick();opponent.Tick();environment.Apply(SoundSettings.space);}
@@ -208,8 +209,12 @@ public sealed class GameAudioManager:MonoBehaviour {
         if(!rival)Emit(profile.Get(Cue.Mechanical),bus,.16f,1,null,false,1,.03f,Cue.Mechanical,true);
         if(environment.Echo>0)Emit(clip,bus,gain*environment.Echo,1,at,true,pitch*.99f,environment.Delay,cue,true);
     }
-    static Bus Of(Fx fx)=>fx==Fx.Click?Bus.Interface:fx==Fx.Bite?Bus.Fly:fx==Fx.Slap||fx==Fx.Thud?Bus.Player:fx==Fx.Unlock||fx==Fx.Level||fx==Fx.Victory||fx==Fx.RoundWon?Bus.Victory:fx==Fx.Defeat||fx==Fx.RoundLost?Bus.Defeat:Bus.Notice;
-    public void Play(Fx fx,Vector3? at=null)=>Emit(effects[(int)fx],Of(fx),fx==Fx.Thud?.45f:.8f,fx==Fx.Thud?1:4,at);
+    static Bus Of(Fx fx)=>fx==Fx.Click?Bus.Interface:fx==Fx.Bite?Bus.Fly:fx==Fx.Slap||fx==Fx.Thud||fx==Fx.Husk||fx==Fx.Burst?Bus.Player:fx==Fx.Unlock||fx==Fx.Level||fx==Fx.Victory||fx==Fx.RoundWon?Bus.Victory:fx==Fx.Defeat||fx==Fx.RoundLost?Bus.Defeat:Bus.Notice;
+    public void Play(Fx fx,Vector3? at=null){
+        var takes=effects[(int)fx];int k=0;float pitch=1;
+        if(takes.Length>1){k=played[(int)fx]=(played[(int)fx]+1+random.Next(takes.Length-1))%takes.Length;pitch=.93f+.14f*(float)random.NextDouble();}
+        Emit(takes[k],Of(fx),fx==Fx.Thud?.45f:fx==Fx.Husk||fx==Fx.Burst?.9f:.8f,fx==Fx.Thud?1:4,at,false,pitch);
+    }
     public void Silence(bool rival)=>pool.Stop(v=>v.gun&&v.cue!=Cue.Fire&&v.cue!=Cue.Mechanical&&v.bus==(rival?Bus.Opponent:Bus.Player));
     public void Bed(bool on){
         bed.volume=SoundSettings.Gain(Bus.Environment);
@@ -217,7 +222,7 @@ public sealed class GameAudioManager:MonoBehaviour {
         if(!on&&bed.isPlaying)bed.Stop();
     }
     void OnDestroy(){
-        foreach(var clip in effects)if(clip)Destroy(clip);
+        foreach(var takes in effects)if(takes!=null)foreach(var clip in takes)if(clip)Destroy(clip);
         foreach(var profile in profiles)if(profile!=null)profile.Release();
     }
 }
@@ -239,8 +244,42 @@ public static class EffectSound {
         {Fx.Draw,new[]{new[]{0,520,.16f,.7f},new[]{.18f,520,.28f,.7f}}},
         {Fx.Victory,new[]{new[]{0,523,.22f,.7f},new[]{.13f,659,.22f,.7f},new[]{.26f,784,.24f,.75f},new[]{.40f,1047,.75f,.9f},new[]{.40f,784,.70f,.4f}}},
         {Fx.Defeat,new[]{new[]{0,392,.30f,.8f},new[]{.22f,330,.32f,.75f},new[]{.46f,262,.75f,.8f}}}};
-    public static float[] Generate(Fx fx){
-        const int rate=EquipmentSound.Rate;var random=new System.Random(41+(int)fx);float[] data;
+    // How many different takes a sound has: what is heard again and again must not repeat itself.
+    public static int Takes(Fx fx)=>fx==Fx.Slap||fx==Fx.Husk||fx==Fx.Burst?4:1;
+    // A body of an insect: the shell cracks in several tiny breaks, the light body gives a dull knock, then something wet moves and drips.
+    // No held tone anywhere: a clear note is what makes such a sound electronic.
+    static float[] Insect(Fx fx,System.Random random){
+        const int rate=EquipmentSound.Rate;bool slap=fx==Fx.Slap,burst=fx==Fx.Burst;double Any(double a,double b)=>a+(b-a)*random.NextDouble();
+        var data=new float[(int)((burst?.46:slap?.26:.22)*rate)];
+        // Every small break is noise through two short resonances of a thin shell.
+        void Crack(double at,double power,double low,double high){
+            double f1=Any(low,high),f2=f1*Any(1.5,2.1),k1=2*Math.Cos(2*Math.PI*f1/rate),k2=2*Math.Cos(2*Math.PI*f2/rate),q=Any(.976,.986),a=0,b=0,c=0,d=0;int from=(int)(at*rate);
+            for(int i=0;i<rate/60&&from+i<data.Length;i++){double hit=(random.NextDouble()*2-1)*Math.Exp(-i/(.0011*rate)),x=hit+k1*q*a-q*q*b,y=hit+k2*q*c-q*q*d;b=a;a=x;d=c;c=y;data[from+i]+=(float)(power*(x*.30+y*.16+hit*.5));}
+        }
+        // A bubble in something thick: a very short note that slides up and is gone.
+        void Bubble(double at,double power){
+            double f=Any(420,1050),up=Any(1.5,2.6),life=Any(.005,.013),phase=0;int from=(int)(at*rate);
+            for(int i=0;i<life*6*rate&&from+i<data.Length;i++){double t=(double)i/rate;phase+=2*Math.PI*f*(1+(up-1)*Math.Min(1,t/(life*3)))/rate;data[from+i]+=(float)(power*Math.Sin(phase)*Math.Min(1,t/.0012)*Math.Exp(-t/life));}
+        }
+        int breaks=burst?9:slap?4:6;for(int i=0;i<breaks;i++)Crack(i==0?0:Any(.001,burst?.040:.018),(i==0?1:Any(.25,.7))*(slap?.55:.85),1500,3600);
+        double knock=burst?210:270,fall=burst?.034:.022,body=0,smooth=0,deep=0,thick=0,wobble=Any(38,55);
+        for(int i=0;i<data.Length;i++){
+            double t=(double)i/rate,n=random.NextDouble()*2-1;smooth+=(n-smooth)*.34;deep+=(smooth-deep)*.07;thick+=(smooth-deep-thick)*.22;
+            body+=2*Math.PI*knock*(1-.45*Math.Min(1,t/.05))/rate;
+            double v=(burst?.42:.30)*Math.Sin(body)*Math.Min(1,t/.0015)*Math.Exp(-t/fall);
+            // The squash: thick noise that opens after the crack and closes slowly, never evenly.
+            double late=t-.006;if(late>0)v+=(burst?6.2:4.6)*thick*(1-Math.Exp(-late/.004))*Math.Exp(-late/(burst?.075:.036))*(.72+.28*Math.Sin(2*Math.PI*wobble*t));
+            // The net: a slap of air and thin plastic in front of everything.
+            if(slap)v+=(smooth*1.5+(n-smooth)*.35)*Math.Exp(-t/.0065)+deep*1.9*Math.Exp(-t/.016);
+            data[i]+=(float)v;
+        }
+        int drops=burst?15:slap?4:5;for(int i=0;i<drops;i++){double at=burst&&i>9?Any(.13,.36):Any(.008,burst?.11:.06);Bubble(at,(burst&&i>9?.13:.30)*Any(.5,1)*Math.Exp(-at*4));}
+        // The speaker of a phone gives nothing below 300 Hz: soft limiting keeps the quiet wet part near the crack in loudness.
+        for(int i=0;i<data.Length;i++)data[i]=(float)Math.Tanh(data[i]*1.7);
+        return data;
+    }
+    public static float[] Generate(Fx fx,int take=0){
+        const int rate=EquipmentSound.Rate;var random=new System.Random(41+(int)fx+take*997);float[] data;
         if(tunes.TryGetValue(fx,out var notes)){
             float end=0;foreach(var n in notes)end=Mathf.Max(end,n[0]+n[2]);
             data=new float[(int)(end*rate)];
@@ -256,14 +295,8 @@ public static class EffectSound {
             data=new float[rate];
             for(int i=0;i<rate;i++){double p=2*Math.PI*i/rate;data[i]=(float)(.05*Math.Sin(55*p)*(1+.3*Math.Sin(p))+.03*Math.Sin(82*p)+.012*Math.Sin(165*p)*(1+.5*Math.Sin(2*p)));}
             return data;
-        }else if(fx==Fx.Slap){
-            // The net on a body: a dry smack of thin plastic, then something small and wet.
-            data=new float[(int)(.24f*rate)];double low=0,wet=0,ring=0;
-            for(int i=0;i<data.Length;i++){
-                double s=(double)i/rate,n=random.NextDouble()*2-1;low+=(n-low)*.55;wet+=(low-wet)*.10;ring+=2*Math.PI*(640-900*s)/rate;
-                double late=Math.Max(0,s-.018);
-                data[i]=(float)(low*1.6*Math.Exp(-s*150)+.55*Math.Sin(ring)*Math.Exp(-s*70)+.25*Math.Sin(ring*2.71)*Math.Exp(-s*110)+wet*6*(1-Math.Exp(-late*900))*Math.Exp(-late*42)*(.7+.3*Math.Sin(2*Math.PI*61*s)));
-            }
+        }else if(fx==Fx.Slap||fx==Fx.Husk||fx==Fx.Burst){
+            data=Insect(fx,random);
         }else if(fx==Fx.Thud){
             // A bullet in plaster: a short dull knock and some crumbs.
             data=new float[(int)(.30f*rate)];double low=0,dust=0;

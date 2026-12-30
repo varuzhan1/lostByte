@@ -291,6 +291,8 @@ public partial class Arena:MonoBehaviour {
             if(!dead&&actors.TryGetValue(u,out var clay))clay.GetComponent<Fly>().Struck();
             return;
         }
+        // The body itself is heard from where it is; the net of the swatter has its own slap.
+        if(dead)sound.Play(Fx.Burst,at);else if(!Melee)sound.Play(Fx.Husk,at);
         Forge.Bleed(at,at-transform.position,(float)u.size,dead,Effects);
         if(dead)Splash(at,(float)u.size);else if(actors.TryGetValue(u,out var go))go.GetComponent<Fly>().Struck();
     }
@@ -398,7 +400,7 @@ public partial class Arena:MonoBehaviour {
             }
             if(duel)DamageFeedback();
             if(page==Page.Game&&shotFrame==Time.frameCount)Feel(weapon==1||weapon>=6?Haptic.Heavy:Haptic.Light);
-            if(hits>previousHits){flashAt=Time.time+.17f;if(!Melee){Sfx(Fx.Hit);Feel(Haptic.Event);}}
+            if(hits>previousHits){flashAt=Time.time+.17f;if(!Melee){if(duel)Sfx(Fx.Hit);Feel(Haptic.Event);}}
             if(wasReloading&&!Reloading)Feel(Haptic.Reload);
             wasReloading=Reloading;
             // Hands do not freeze: a quiet player looks at the weapon.

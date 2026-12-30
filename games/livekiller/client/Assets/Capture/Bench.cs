@@ -1,5 +1,5 @@
 #if LK_CAPTURE
-// Measuring on a computer: Shots.exe -shots FOLDER -lang ru -bench | -long MINUTES. Writes bench.txt. Never a part of the game for players.
+// Measuring on a computer: Shots.exe -shots FOLDER -lang ru -bench | -long MINUTES [-game SECONDS]. Writes bench.txt. Never a part of the game for players.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -37,12 +37,13 @@ public partial class Arena {
         yield return Measure("arsenal",7,n=>{if(n%60==59)viewing=(viewing+1)%config.weapons.Length;});
         page=Page.Home;Application.Quit();
     }
-    // Survival played by a bot again and again; memory once a minute.
+    // Survival played by a bot again and again; memory once a minute. Short games go through all weapons quickly: after the eleventh nothing new is loaded.
     IEnumerator Long(float minutes){
+        var args=Environment.GetCommandLineArgs();int at=Array.IndexOf(args,"-game");float length=at<0?150:float.Parse(args[at+1]);
         OwnAll();progress.Settle(story,shop,life);float end=Time.realtimeSinceStartup+minutes*60,next=0,worst=0;int games=0,frames=0,slow=0;
         while(Time.realtimeSinceStartup<end){
             quest=modes.quests.First(q=>q.id=="survival");weapon=games%config.weapons.Length;StartSolo(true);games++;float began=Time.realtimeSinceStartup;
-            while(page!=Page.Result&&Time.realtimeSinceStartup-began<150&&Time.realtimeSinceStartup<end){
+            while(page!=Page.Result&&Time.realtimeSinceStartup-began<length&&Time.realtimeSinceStartup<end){
                 if(page==Page.Pause)page=Page.Game;
                 solo.hp=Math.Max(solo.hp,60);
                 var u=solo.units.Where(q=>q.stage!=Stage.Spawn&&q.stage!=Stage.Down).OrderBy(q=>q.stage==Stage.Attack?0:1).FirstOrDefault();

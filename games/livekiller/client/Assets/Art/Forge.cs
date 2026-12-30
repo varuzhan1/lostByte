@@ -19,7 +19,7 @@ public static class Forge
     static readonly string[] Models={ "FLY-01","FLY-02","FLY-03","FLY-04","FLY-05","FLY-07","FLY-06","N01","N02","N03" };
     public const int Kinds=10;
     static readonly Material[] skins=new Material[Kinds], films=new Material[Kinds];
-    static readonly float[] Detail={ .30f,.10f,.004f };      // the part of the screen height below which the next model is taken
+    static readonly float[] Detail={ .13f,.045f,.004f };      // the part of the screen height below which the next model is taken; the scale of a device is set in Handset.cs
     public static GameObject Insect(int kind)
     {
         var root=new GameObject("Fly "+kind);

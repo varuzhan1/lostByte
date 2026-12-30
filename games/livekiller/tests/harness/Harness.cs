@@ -288,9 +288,22 @@ static class Harness {
         haptics=Get<HapticFeedbackController>("haptics");m=Get<Match>("solo");m.hp=5;for(int i=0;i<60*120&&Page=="Game";i++)Stub.Frame(1/60f);Check(Page=="Result","the end");felt=haptics.Count;Run(2);Check(haptics.Count==felt,"vibration after the end");
         Console.WriteLine(checks+" checks passed");
     }
+    static void Wave(string file,float[] d){
+        using(var w=new BinaryWriter(File.Create(file))){int r=EquipmentSound.Rate;w.Write("RIFF".ToCharArray());w.Write(36+d.Length*2);w.Write("WAVEfmt ".ToCharArray());w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(r);w.Write(r*2);w.Write((short)2);w.Write((short)16);w.Write("data".ToCharArray());w.Write(d.Length*2);foreach(float x in d)w.Write((short)(Mathf.Clamp(x,-1,1)*32767));}
+    }
     static void Audio(string folder){
         Boot();var manager=arena.GetComponent<GameAudioManager>();
-        foreach(var c in (AudioClip[])typeof(GameAudioManager).GetField("effects",F).GetValue(manager)){float peak=c.data.Max(Math.Abs);Check(c.data.All(float.IsFinite)&&peak<=.95f&&peak>.05f,"clip "+c.name);if(!c.name.Contains("Bed"))Check(Math.Abs(c.data[0])<.05f&&Math.Abs(c.data[^1])<.05f,"click at the edge of "+c.name);}
+        foreach(var c in ((AudioClip[][])typeof(GameAudioManager).GetField("effects",F).GetValue(manager)).SelectMany(t=>t)){float peak=c.data.Max(Math.Abs);Check(c.data.All(float.IsFinite)&&peak<=.95f&&peak>.05f,"clip "+c.name);if(!c.name.Contains("Bed"))Check(Math.Abs(c.data[0])<.05f&&Math.Abs(c.data[^1])<.05f,"click at the edge of "+c.name);}
+        // A hit on a fly: four takes, never the same twice in a row, and no note in it: the strongest tone carries a small part of the whole.
+        foreach(var fx in new[]{Fx.Husk,Fx.Burst,Fx.Slap}){
+            for(int k=0;k<EffectSound.Takes(fx);k++){
+                var d=EffectSound.Generate(fx,k);double all=0,top=0;foreach(float x in d)all+=x*x;
+                for(double hz=500;hz<6000;hz*=1.015){double a=0,b=0;for(int i=0;i<d.Length;i++){double w=2*Math.PI*hz*i/EquipmentSound.Rate;a+=d[i]*Math.Cos(w);b+=d[i]*Math.Sin(w);}top=Math.Max(top,2*(a*a+b*b)/d.Length/all);}
+                Check(top<.20,$"a note in {fx} {k}: {top:F2}");Console.WriteLine($"{fx} {k}: {d.Length*1000/EquipmentSound.Rate} ms, strongest tone {top:F3}");
+                if(!string.IsNullOrEmpty(folder)&&Directory.Exists(folder))Wave(Path.Combine(folder,fx+"-"+k+".wav"),d);
+                for(int j=0;j<k;j++)Check(!d.SequenceEqual(EffectSound.Generate(fx,j)),"the same take of "+fx);
+            }
+        }
         for(int k=0;k<3;k++){var d=Buzz.Loop(k);double step=0;for(int i=1;i<d.Length;i++)step=Math.Max(step,Math.Abs(d[i]-d[i-1]));Check(d.All(float.IsFinite)&&Math.Abs(d[0]-d[^1])<=step,"the loop of the wings "+k+" has a seam");}
         // Recordings: ten weapons, three takes, no clipping, no click at the ends, every one different.
         var prints=new List<double[]>();

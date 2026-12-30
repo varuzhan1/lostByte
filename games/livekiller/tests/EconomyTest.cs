@@ -63,6 +63,12 @@ static class EconomyTest {
     {var m=End("1-1",-1);m.byMood[0]=500;Check(Bill.Of(m,Fresh(),e,story.quests,1).Total==30,"the most for flies");m=End("1-5",-1);m.bossKills=1;Check(Bill.Of(m,Fresh(),e,story.quests,1).Total==20,"a boss");m=End("3-5",-1);m.bossKills=1;Check(Bill.Of(m,Fresh(),e,story.quests,1).Total==35,"the last boss");}
     // Chapters and the campaign: once, whichever mission is the last one.
     p=Fresh();int chapters=0,whole=0;foreach(var q in story.quests.Reverse()){got=p.Add(End(q.id),shop,day0);chapters+=got.bill.chapter;whole+=got.bill.campaign;}Check(chapters==75*3&&whole==200,"chapters "+chapters+" "+whole);foreach(var q in story.quests){got=p.Add(End(q.id),shop,day0);Check(got.bill.Fixed==0,"a chapter twice");}
+    // The promise before a game is exactly what a plain victory pays: every mission, every difficulty, the first time and later, on a long day too.
+    foreach(var q in story.quests)foreach(int g in new[]{0,1,2})foreach(int old in new[]{0,1,2}){
+        p=Fresh();if(old>0)p.Add(End(q.id,1,g,2,20,5),shop,day0);if(old>1)p.dayCoins=e.dayMost+5;
+        var sure=Bill.Promise(q,p,e,story.quests,e.grades[g],day0);var plain=End(q.id,1,g,2,20,5);int coinsWere=p.Coins;var paid=p.Add(plain,shop,day0).bill;
+        Check(sure.Total==paid.Total&&sure.first==paid.first&&sure.again==paid.again&&p.Coins-coinsWere==sure.Total,"promise of "+q.id+" "+g+" "+old+": "+sure.Total+" and "+paid.Total);}
+    p=Fresh();foreach(var q in story.quests){var sure=Bill.Promise(q,p,e,story.quests,1,day0);got=p.Add(End(q.id,1,1,2,20,5),shop,day0);Check(sure.chapter==got.bill.chapter&&sure.campaign==got.bill.campaign&&sure.chapter==(q.number==5?75:0),"the end of a chapter "+q.id);}
     // Endless games: waves have a price that grows slowly and a border.
     int before=0;for(int wave=1;wave<60;wave++){var m=End("survival",-1);m.wave=wave;m.byMood[0]=999;m.bossKills=wave/5;var b=Bill.Of(m,Fresh(),e,story.quests,1);Check(b.Total>=before&&b.Total<=e.flyMost+e.waveMost&&b.first==0,"wave "+wave+" "+b.Total);before=b.Total;}
     // A real game: every kill is counted in exactly one line; the same game pays once.

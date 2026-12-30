@@ -6,7 +6,7 @@ public class WeaponImport : AssetPostprocessor
 {
     bool Ours => assetPath.Contains("/Resources/Weapons/");
     bool Insect => assetPath.Contains("/Resources/Insects/");
-    public override uint GetVersion() => 8;
+    public override uint GetVersion() => 9;
     // Flies: only a skeleton, Art/Fly.cs moves it.
     void OnPreprocessModel()
     {
@@ -80,6 +80,12 @@ public class WeaponImport : AssetPostprocessor
     void OnPreprocessTexture()
     {
         if(assetPath.Contains("/Resources/Hud/")||assetPath.Contains("/Resources/Menu/")) { Hud(); return; }
+        if(assetPath.Contains("/Resources/Missions/"))
+        {
+            Hud(); var c=(TextureImporter)assetImporter; c.alphaSource=TextureImporterAlphaSource.None; c.alphaIsTransparency=false;
+            c.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name="iPhone",overridden=true,maxTextureSize=1024,format=TextureImporterFormat.ASTC_5x5 });
+            return;
+        }
         if(Insect&&System.IO.Path.GetFileName(assetPath).StartsWith("Wing"))
         {
             var w=(TextureImporter)assetImporter;

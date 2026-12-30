@@ -44,6 +44,7 @@ function blood(){
   }
   return out+'</g>';
 }
+const FRAME=`<path fill="#0b0f0e" fill-rule="evenodd" d="M 0 0 H 96 V 96 H 0 Z M 20 3 H 76 Q 93 3 93 20 V 76 Q 93 93 76 93 H 20 Q 3 93 3 76 V 20 Q 3 3 20 3 Z"/><rect x="3" y="3" width="90" height="90" rx="17" fill="none" stroke="#4fae48" stroke-width="2.2"/>`;
 const list={
  Fire:[512,512,'-58 -58 116 116',disk(131,`<circle r="62.5" fill="none" stroke="#fff" stroke-width="9"/>${cross(0,87,36,9.6,14.5)}`)],
  FireOn:[512,512,'-58 -58 116 116',`<circle r="45" fill="none" stroke="#7af060" stroke-width="2.6"/>`],
@@ -97,8 +98,14 @@ const list={
  Hand:sign(`<path d="M -12 24 L -20 4 C -21 0 -16 -2 -14 2 L -10 8 V -15 A 3 3 0 0 1 -4 -15 V -2 V -20 A 3 3 0 0 1 2 -20 V -2 V -17 A 3 3 0 0 1 8 -17 V -1 V -11 A 3 3 0 0 1 14 -11 V 10 L 9 24 Z" fill="#fff"/>`),
  Brace:[96,768,'0 0 48 384',`<path d="M 3 3 H 10 Q 22 3 22 16 V 176 Q 22 192 38 192 H 46 H 38 Q 22 192 22 208 V 368 Q 22 381 10 381 H 3" fill="none" stroke="#fff" stroke-width="3.4"/>`],
  // the picture of a card is square, this frame rounds its corners: outside is the colour of the page
- Frame:[192,192,'0 0 96 96',`<path fill="#0b0f0e" fill-rule="evenodd" d="M 0 0 H 96 V 96 H 0 Z M 20 3 H 76 Q 93 3 93 20 V 76 Q 93 93 76 93 H 20 Q 3 93 3 76 V 20 Q 3 3 20 3 Z"/><rect x="3" y="3" width="90" height="90" rx="17" fill="none" stroke="#4fae48" stroke-width="2.2"/>`],
+ Frame:[192,192,'0 0 96 96',FRAME],
  Ring:[192,192,'0 0 96 96',`<rect x="3" y="3" width="90" height="90" rx="17" fill="none" stroke="#6fe05c" stroke-width="4"/>`],      // the chosen one
+ FrameOff:[192,192,'0 0 96 96',FRAME.replace(FRAME.match(/stroke="[^"]+"/)[0],'stroke="#5d6660"')],      // a closed mission
+ Chosen:[192,192,'0 0 96 96',`<rect x="4" y="4" width="88" height="88" rx="16" fill="none" stroke="#62d84f" stroke-width="7"/>`],      // the chosen mission
+ Fade:[16,256,'0 0 16 256',`<defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050807"/><stop offset=".45" stop-color="#050807" stop-opacity=".62"/><stop offset="1" stop-color="#050807" stop-opacity="0"/></linearGradient></defs><rect width="16" height="256" fill="url(#f)"/>`],
+ Locked:sign(`<path d="M -10.5 -3 V -11 A 10.5 10.5 0 0 1 10.5 -11 V -3" fill="none" stroke="#fff" stroke-width="4.6"/><path fill="#fff" fill-rule="evenodd" d="M -17 -4 H 17 Q 19 -4 19 -2 V 20 Q 19 23 16 23 H -16 Q -19 23 -19 20 V -2 Q -19 -4 -17 -4 Z M 0 4 A 3.6 3.6 0 0 0 -1.7 10.8 V 16 H 1.7 V 10.8 A 3.6 3.6 0 0 0 0 4 Z"/>`),
+ StarO:sign(`<path fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round" d="${Array.from({length:10},(_,i)=>{const r=i%2?9:22,a=(i*36-90)*Math.PI/180;return (i?'L ':'M ')+(r*Math.cos(a)).toFixed(2)+' '+(r*Math.sin(a)).toFixed(2);}).join(' ')} Z"/>`),
+ Info:sign(`<circle r="20" fill="none" stroke="#fff" stroke-width="3.4"/><circle cy="-9" r="2.8" fill="#fff"/><path d="M 0 -3 V 11" stroke="#fff" stroke-width="4.4"/>`),
  // the coin for 16..40 pixels: the same parts, without the small ones
  CoinS:[128,128,'-32 -32 64 64',`<circle r="30" fill="#17191a" stroke="#b9bdbe" stroke-width="4"/>${[45,135,225,315].map(a=>`<path transform="rotate(${a})" d="M -14 -20.2 A 24.6 24.6 0 0 1 14 -20.2" fill="none" stroke="#35c02c" stroke-width="4.2"/>`).join('')}${bio(35,'#e6e9e9')}`],
  Logo:[1860,240,'0 0 372 48',`<g transform="translate(24 24)">${bio(46,green)}</g><g transform="translate(62 11.5) skewX(-14)"><g>${word('SHOT ZONE',white,0)}</g><g>${word('AR',green,238)}</g></g>`],

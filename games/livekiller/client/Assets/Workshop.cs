@@ -32,7 +32,7 @@ public partial class Arena {
     void EndGame(){
         Settled();if(mission==null)return;
         newBest=income!=null&&income.record;record=mission.quest.Extra?progress.Of(mission.quest.mode,true).score:progress.Of(mission.quest.id).best;
-        if(result>0&&chosen+1<story.quests.Length&&story.quests[chosen]==quest)chosen++;
+        if(result>0&&chosen+1<story.quests.Length&&story.quests[chosen]==quest)Choose(chosen+1);
     }
     // Every source by its name: nothing is hidden behind one number.
     string Paid(){

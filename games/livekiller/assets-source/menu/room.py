@@ -2,21 +2,6 @@
 import os,sys; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from insect import *
 clean()
-def wall(name,color,rough,slime):
-    m=bpy.data.materials.new(name); m.use_nodes=True; t=m.node_tree; N=t.nodes; L=t.links; b=N['Principled BSDF']; b.inputs['Roughness'].default_value=rough
-    c=N.new('ShaderNodeTexCoord'); a=N.new('ShaderNodeTexNoise'); a.inputs['Scale'].default_value=1.3; a.inputs['Detail'].default_value=12; a.inputs['Roughness'].default_value=.7; L.new(c.outputs['Object'],a.inputs['Vector'])
-    r=N.new('ShaderNodeValToRGB'); r.color_ramp.elements[0].position=.32; r.color_ramp.elements[0].color=(*[x*.28 for x in color],1); r.color_ramp.elements[1].position=.68; r.color_ramp.elements[1].color=(*color,1); L.new(a.outputs['Fac'],r.inputs['Fac'])
-    # Streaks that run down.
-    sc=N.new('ShaderNodeMapping'); sc.inputs['Scale'].default_value=(6,6,.35); L.new(c.outputs['Object'],sc.inputs['Vector']); s2=N.new('ShaderNodeTexNoise'); s2.inputs['Scale'].default_value=1.6; s2.inputs['Detail'].default_value=6; L.new(sc.outputs[0],s2.inputs['Vector'])
-    r2=N.new('ShaderNodeValToRGB'); r2.color_ramp.elements[0].position=.42; r2.color_ramp.elements[0].color=(.16,.13,.09,1); r2.color_ramp.elements[1].position=.60; r2.color_ramp.elements[1].color=(1,1,1,1); L.new(s2.outputs['Fac'],r2.inputs['Fac'])
-    mx=N.new('ShaderNodeMix'); mx.data_type='RGBA'; mx.blend_type='MULTIPLY'; mx.inputs['Factor'].default_value=.75; L.new(r.outputs[0],mx.inputs['A']); L.new(r2.outputs[0],mx.inputs['B'])
-    # Green infection: patches with veins.
-    v=N.new('ShaderNodeTexVoronoi'); v.feature='DISTANCE_TO_EDGE'; v.inputs['Scale'].default_value=3.2; w=N.new('ShaderNodeVectorMath'); w.operation='MULTIPLY_ADD'; w.inputs[1].default_value=(.35,.35,.35); L.new(a.outputs['Color'],w.inputs[0]); L.new(c.outputs['Object'],w.inputs[2]); L.new(w.outputs[0],v.inputs['Vector'])
-    ve=N.new('ShaderNodeMapRange'); ve.inputs['From Min'].default_value=.0; ve.inputs['From Max'].default_value=.05; ve.inputs['To Min'].default_value=1; ve.inputs['To Max'].default_value=0; L.new(v.outputs['Distance'],ve.inputs['Value'])
-    pa=N.new('ShaderNodeTexNoise'); pa.inputs['Scale'].default_value=.55; pa.inputs['Detail'].default_value=5; L.new(c.outputs['Object'],pa.inputs['Vector']); pr=N.new('ShaderNodeMapRange'); pr.inputs['From Min'].default_value=.56; pr.inputs['From Max'].default_value=.68; L.new(pa.outputs['Fac'],pr.inputs['Value'])
-    g=N.new('ShaderNodeMath'); g.operation='MULTIPLY'; L.new(ve.outputs[0],g.inputs[0]); L.new(pr.outputs[0],g.inputs[1]); e=N.new('ShaderNodeMath'); e.operation='MULTIPLY'; e.inputs[1].default_value=slime; L.new(g.outputs[0],e.inputs[0]); L.new(e.outputs[0],b.inputs['Emission Strength']); b.inputs['Emission Color'].default_value=(.05,.55,.03,1)
-    gm=N.new('ShaderNodeMix'); gm.data_type='RGBA'; L.new(pr.outputs[0],gm.inputs['Factor']); L.new(mx.outputs['Result'],gm.inputs['A']); gm.inputs['B'].default_value=(.025,.055,.02,1); L.new(gm.outputs['Result'],b.inputs['Base Color'])
-    u=N.new('ShaderNodeBump'); u.inputs['Strength'].default_value=.5; u.inputs['Distance'].default_value=.03; L.new(a.outputs['Fac'],u.inputs['Height']); L.new(u.outputs[0],b.inputs['Normal']); return m
 con=wall('concrete',(.21,.235,.23),.8,.7); flo=wall('floor',(.10,.115,.115),.32,.25); pan=wall('panel',(.12,.145,.145),.55,.5)
 steel=metal('steel',(.09,.10,.10),.5,.8,.4,20); hole=metal('hole',(.004,.005,.005),.9,.0)
 def box(at,size,m,bevel=.012):

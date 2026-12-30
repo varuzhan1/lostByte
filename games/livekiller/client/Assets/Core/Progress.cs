@@ -137,11 +137,13 @@ public class Progress {
         if(life!=null){got.honours=Honours();int t=Career();if(t>title){title=t;got.title=t;}}
         return got;
     }
+    // Ordinary coins become fewer after a long day.
+    public double PartOf(Economy e,DateTime now){return now==DateTime.MinValue||Life.Day(now)>payDay?1:Math.Pow(e.dayLess,dayCoins/e.dayMost);}
     // The coins of a game: an entry for the enemies, one for the bosses, one for the mission, and one for everything that happens once in a life.
     void Earn(Match m,Shop shop,DateTime now,Income got){
         var e=shop.economy;Fest f=life==null?null:life.Today(now);
         var b=Bill.Of(m,this,e,campaign,f==null?1:f.coins);
-        if(now!=DateTime.MinValue){int day=Life.Day(now);if(day>payDay){payDay=day;dayCoins=0;}b.part=Math.Pow(e.dayLess,dayCoins/e.dayMost);}
+        if(now!=DateTime.MinValue){b.part=PartOf(e,now);int day=Life.Day(now);if(day>payDay){payDay=day;dayCoins=0;}}
         var q=m as Mission;string id=q!=null?q.quest.id:"swarm";
         Action<string,int> pay=(kind,n)=>{if(n>0)wallet.Move(kind,n,id,null,m.run,false,now,e.version);};
         pay(Wallet.Enemy,b.Enemy);pay(Wallet.Boss,b.Boss);pay(Wallet.Goal,b.Usual-b.Enemy-b.Boss);

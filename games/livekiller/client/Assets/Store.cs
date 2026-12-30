@@ -25,7 +25,7 @@ public partial class Arena {
     void CloseShop(){
         order=null;
         if(page==Page.Store&&shopBack==Page.Gear){int was=viewing;OpenArsenal();viewing=was;}
-        else{viewing=weapon;page=Page.Home;}
+        else{viewing=weapon;page=page==Page.Store&&shopBack==Page.Story?Page.Story:Page.Home;}
     }
     // An improvement that can be bought now for this weapon.
     bool Affords(int gun){

@@ -126,7 +126,7 @@ public partial class Arena {
         Title(new Rect(48,72,750,56),name,42,white,false);
         Box(new Rect(50,127,150,2),cyan,.8f);
     }
-    void Back(){if(Btn(new Rect(745,398,167,49),T("BACK","НАЗАД")))ExitGame();}
+    void Back(){if(Btn(new Rect(745,398,167,49),T("BACK","НАЗАД"))&&Time.unscaledTime-playedAt>.45f)ExitGame();}      // the second tap of a quick finger on PLAY falls here
     void OnGUI(){
         if(text==null){
             text=new GUIStyle(GUI.skin.label){font=HudTheme.Plain,fontStyle=FontStyle.Normal,wordWrap=true};
@@ -135,7 +135,7 @@ public partial class Arena {
         }
         GUI.matrix=Matrix4x4.TRS(origin,Quaternion.identity,Vector3.one*scale);
         Cover();
-        if(page!=seenPage){seenPage=page;pageAt=Time.unscaledTime;order=null;}
+        if(page!=seenPage){seenPage=page;pageAt=Time.unscaledTime;order=null;sheet=Sheet.None;}
         if(page!=Page.Game&&page!=Page.Gear&&page!=Page.Store)Box(new Rect(-2000,-1000,5000,3000),ink,page==Page.Lobby||page==Page.Calibration||page==Page.Zone&&walk!=Walk.Move ? .50f:page==Page.Gloves ? .22f:page==Page.Reward?.30f:.93f);
         if(page==Page.Game){Hud();return;}
         if((duel||hunting&&snap!=null)&&Lost){
@@ -145,7 +145,7 @@ public partial class Arena {
             if(snap==null&&Row(1,T("Try again","Повторить"),true))net.error=null;
             Back();return;
         }
-        if(page!=Page.Intro&&page!=Page.Lobby&&page!=Page.Result&&page!=Page.Reward&&page!=Page.Home&&page!=Page.Gear&&page!=Page.Store&&Btn(new Rect(812,40,100,42),ru?"EN":"RU")){ru=!ru;Save();}
+        if(page!=Page.Intro&&page!=Page.Lobby&&page!=Page.Result&&page!=Page.Reward&&page!=Page.Home&&page!=Page.Gear&&page!=Page.Store&&page!=Page.Story&&Btn(new Rect(812,40,100,42),ru?"EN":"RU")){ru=!ru;Save();}
         switch(page){
         case Page.Intro:
             if(launchIcon)GUI.DrawTexture(new Rect(411,55,138,138),launchIcon);

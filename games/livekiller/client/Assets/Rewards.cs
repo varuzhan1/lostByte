@@ -85,7 +85,7 @@ public partial class Arena {
         }
         int at=m==null?-1:Array.IndexOf(story.quests,m.quest);bool next=result>0&&at>=0&&at+1<story.quests.Length,can=solo.campaign&&Affords(weapon);
         int count=2+(next?1:0)+(solo.campaign?1:0),i=0;float w=(1562-20*(count-1))/count;Rect Place()=>At(55+i++*(w+20),765,w,120);
-        if(next&&Tile(Place(),T("Next mission","Следующее задание"),36,true)){ClearUnits();chosen=at+1;quest=story.quests[chosen];Calibrate(true);return;}
+        if(next&&Tile(Place(),T("Next mission","Следующее задание"),36,true)){ClearUnits();Choose(at+1);quest=story.quests[chosen];Calibrate(true);return;}
         if(Tile(Place(),T("Play again","Играть заново"),36,!next)){ClearUnits();Calibrate(solo.campaign);return;}
         if(Tile(Place(),m==null?T("Main menu","Главное меню"):m.quest.Extra?T("Modes","Режимы"):T("Missions","Задания"),36)){ExitGame();return;}
         if(solo.campaign&&Tile(Place(),can?T("Improvement ready","Доступно улучшение"):T("Shop","Магазин"),32)){viewing=weapon;var s=can?Shelf.Parts:Shelf.Guns;ExitGame();OpenStore(s,Page.Home);}

@@ -42,6 +42,7 @@ public class Bill {
     public int Raw { get { return flies+nests+bosses+waves+again+clean+sharp; } }
     public int Usual { get { return Economy.Round(Raw*factor*part); } }
     public int Fixed { get { return first+stars+chapter+campaign; } }
+    public int Scaled(int n){return Economy.Round(n*factor*part);}           // one ordinary line alone
     public int Total { get { return Usual+Fixed; } }
     public int Extra { get { return Usual-Raw; } }                         // what the factor has added or taken
     // The parts for the history of the wallet; together they are exactly the total.
@@ -68,11 +69,20 @@ public class Bill {
         if(m.shots>=10&&m.hits*100>e.sharpPercent*m.shots)b.sharp=e.sharp;
         if(q==null||q.quest.Extra)return b;
         if(q.Stars==3&&!p.Paid("stars",id))b.stars=e.stars;
-        if(campaign==null)return b;
-        int left=0,all=0;foreach(Quest o in campaign)if(o.id!=id&&p.Stars(o.id)==0){all++;if(o.chapter==q.quest.chapter)left++;}
-        if(left==0&&!p.Paid("chapter",q.quest.chapter.ToString()))b.chapter=e.chapter;
-        if(all==0&&!p.Paid("campaign","1"))b.campaign=e.campaign;
-        return b;
+        b.Close(q.quest,p,e,campaign);return b;
+    }
+    // Does this victory finish the chapter or the whole campaign?
+    void Close(Quest q,Progress p,Economy e,Quest[] all){
+        if(all==null)return;
+        int left=0,rest=0;foreach(Quest o in all)if(o.id!=q.id&&p.Stars(o.id)==0){rest++;if(o.chapter==q.chapter)left++;}
+        if(left==0&&!p.Paid("chapter",q.chapter.ToString()))chapter=e.chapter;
+        if(rest==0&&!p.Paid("campaign","1"))campaign=e.campaign;
+    }
+    // What a victory in this mission gives for certain, before the game: nothing is promised for flies, accuracy or stars.
+    public static Bill Promise(Quest q,Progress p,Economy e,Quest[] campaign,double factor,DateTime now){
+        var b=new Bill();b.factor=factor;b.part=p.PartOf(e,now);
+        if(!p.Paid("first",q.id))b.first=e.first;else b.again=e.again;
+        b.Close(q,p,e,campaign);return b;
     }
 }
 // What videos have given today. The day is that of the player, it never goes back.

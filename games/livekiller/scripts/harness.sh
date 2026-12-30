@@ -46,7 +46,7 @@ if [ "${1:-}" = user ]; then
   for word in set_Stand set_Simulated ArenaHall; do
     if grep -aq "$word" "$out/user.txt"; then echo "The user build still has $word"; exit 1; fi
   done
-  tr -d '\0' < "$out/Harness.dll" | grep -aq ArenaHall || { echo "The check of the user build cannot see texts"; exit 1; }
+  tr -d '\0' < "$out/Harness.dll" | grep -a ArenaHall > /dev/null || { echo "The check of the user build cannot see texts"; exit 1; }
   grep -aq set_Stand "$out/Harness.dll" || { echo "The check of the user build looks for a wrong name"; exit 1; }
   grep -rn "без камеры\|without camera\|without the camera" client/Assets --include=*.cs | grep -v "^client/Assets/\(Capture\|Preview\)" | grep '"' && { echo "A text about playing without the camera"; exit 1; }
   echo "user build: no camera-free mode"; exit 0

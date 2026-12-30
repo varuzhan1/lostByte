@@ -21,7 +21,7 @@ public partial class Arena {
         if(string.IsNullOrEmpty(progress.gun))progress.gun=Story.Id(Mathf.Clamp(PlayerPrefs.GetInt("gun",Emitter.Swatter),0,Emitter.Swatter));
         weapon=viewing=progress.Chosen(story);
         rig.paint=Painted;
-        while(chosen+1<story.quests.Length&&progress.Open(story.quests,chosen+1))chosen++;
+        Recall();
     }
     string Name(Quest q)=>T(q.en,q.ru);
     string Aim(Quest q)=>q.goal=="hunt"?T("Destroy the flies: ","Уничтожь мух: ")+(solo!=null&&mission!=null&&mission.quest==q?solo.grade:Hard).Count(q.level.flies):
@@ -30,33 +30,6 @@ public partial class Arena {
         q.goal=="endless"?T("Hold out as long as you can","Продержись как можно дольше"):q.goal=="defend"?T("Save the cake. Waves: ","Сохрани торт. Волны: ")+q.waves.Length:
         q.goal=="waves"?T("Survive the waves: ","Отрази волны: ")+q.waves.Length:q.Extra?T("Bring down the Queen in time","Победи Королеву, пока есть время"):T("Defeat: ","Победи: ")+Name(q);
     static string Dots(int stars)=>stars>=3?"★★★":stars==2?"★★☆":stars==1?"★☆☆":"☆☆☆";
-    void StoryPage(){
-        int chapter=story.quests[chosen].chapter,row=0;
-        Header(T("Chapter ","Глава ")+chapter+". "+(ru?story.chaptersRu:story.chaptersEn)[chapter-1]);
-        for(int i=0;i<story.quests.Length;i++){
-            var q=story.quests[i];if(q.chapter!=chapter)continue;
-            bool open=progress.Open(story.quests,i);
-            var r=new Rect(50,142+row++*49,400,43);
-            if(Btn(r,open?q.id+".  "+Name(q)+"   "+Dots(progress.Stars(q.id)):q.id+".  "+T("Locked","Закрыто"),i==chosen)&&open)chosen=i;
-        }
-        for(int n=1;n<=story.chaptersEn.Length;n++){
-            int first=System.Array.FindIndex(story.quests,q=>q.chapter==n);
-            if(Btn(new Rect(50+(n-1)*135,398,130,49),T("Chapter ","Глава ")+n,n==chapter)&&n!=chapter){
-                if(progress.Open(story.quests,first)){chosen=first;while(chosen+1<story.quests.Length&&story.quests[chosen+1].chapter==n&&progress.Open(story.quests,chosen+1))chosen++;}
-                else note=Time.unscaledTime+2.5f;
-            }
-        }
-        var c=story.quests[chosen];var best=progress.Of(c.id);
-        Title(new Rect(480,140,430,40),Name(c),27,white,false);
-        Label(new Rect(480,182,430,58),T(c.briefEn,c.briefRu),18,white);
-        Label(new Rect(480,236,430,26),Aim(c),18,cyan);
-        Label(new Rect(480,262,430,40),T("Stars: victory, half of the health, accuracy ","Звёзды: победа, половина здоровья, точность ")+c.accuracy+"%",15,white);
-        if(Time.unscaledTime<note)Label(new Rect(480,298,430,24),T("Win the chapter before to open this one","Пройди предыдущую главу, чтобы открыть эту"),15,orange);
-        else Label(new Rect(480,298,430,24),T("Stars ","Звёзды ")+progress.AllStars+" / "+3*story.quests.Length+(best!=null?"     "+T("Best ","Рекорд ")+best.best:"")+(c.Rooms>1?"     "+T("Rooms or stages: ","Комнат или этапов: ")+c.Rooms:""),15,cyan);
-        for(int i=0;i<config.balance.grades.Length;i++)if(Btn(new Rect(480+i*145,354,140,38),Named(config.balance.grades[i]),i==grade))Grade(i);
-        if(Btn(new Rect(480,398,250,49),T("Start","Начать"),true)){quest=c;Calibrate(true);}
-        Back();
-    }
     void StartMission(){
         solo=new Mission(quest,tuned,config.balance,null,++games*7919+System.Environment.TickCount,Hard,weapon);
         mission.zones.Confirm(0,0,0);      // the place where the player stands now is the first room

@@ -108,7 +108,7 @@ async function runTests(){
   // The first part compiles the client, the others use the same file side by side.
   if(roslyn)first.push(run('rig',bash(),['scripts/harness.sh','rigs']));else skipped.push('client, sound, duel, link: Roslyn package, see scripts/harness.sh');
   results.push(...await Promise.all(first));
-  if(roslyn)results.push(...await Promise.all([...Object.entries({client:'play',rules:'rules',story:'missions',space:'space',arsenal:'arms',camera:'gate',rooms:'rooms',workshop:'shop',days:'days',screens:'hud',user:'user',sound:'audio',duel:'duel',hunt:'hunt'}).map(([name,part])=>run(name,bash(),['scripts/harness.sh',part])),link()]));
+  if(roslyn)results.push(...await Promise.all([...Object.entries({client:'play',rules:'rules',story:'missions',campaign:'levels',space:'space',arsenal:'arms',camera:'gate',rooms:'rooms',workshop:'shop',days:'days',screens:'hud',user:'user',sound:'audio',duel:'duel',hunt:'hunt'}).map(([name,part])=>run(name,bash(),['scripts/harness.sh',part])),link()]));
   skipped.push('Unity player and iPhone: only on a Mac and a device');
   for(const r of results)console.log((r.ok?'PASS ':'FAIL ')+r.name+(r.ok?'':'\n'+r.text.slice(-1500)));
   for(const s of skipped)console.log('SKIP '+s);

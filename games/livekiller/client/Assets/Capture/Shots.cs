@@ -36,6 +36,7 @@ public partial class Arena {
             if(Array.IndexOf(args,"-hud")>=0){yield return Screens();continue;}
             if(Array.IndexOf(args,"-thumbs")>=0){yield return Thumbs();break;}
             if(Array.IndexOf(args,"-menu")>=0){yield return Pages();continue;}
+            if(Array.IndexOf(args,"-levels")>=0){yield return Levels();continue;}
             if(Array.IndexOf(args,"-hunt")>=0){yield return Match2();continue;}
             if(Array.IndexOf(args,"-touch")>=0){yield return Clay();continue;}
             if(Array.IndexOf(args,"-hands")>=0){yield return Palms();continue;}
@@ -233,6 +234,27 @@ public partial class Arena {
         rig.bare=false;
     }
     // The menu, the shop, the arsenal and the way of the coins, with a save of the camera man.
+    // The campaign: three chapters, the small windows, a closed card, new stars and an opening lock.
+    IEnumerator Levels(){
+        clock=new DateTime(2026,12,30,12,0,0);Calm=false;contrast=false;
+        void Player(int won){progress=new Progress{version=Progress.Version,frozen=true,xp=1150};for(int i=0;i<won;i++)progress.medals.Add(new Medal{id=story.quests[i].id,stars=i%5==1?2:i%5==3?1:3,best=8200+i*730});progress.Settle(story,shop,life);for(int i=0;i<won;i++)progress.wallet.Mark(Wallet.Goal,"first",story.quests[i].id);progress.wallet.Move(Wallet.Gift,1250,"day",null,null,false,Now,1);progress.Dawn(Now);shownCoins=-1;chosen=Mathf.Min(won,14);Remember();}
+        IEnumerator On(string name,float wait=.8f){yield return new WaitForSeconds(wait);yield return Picture(name);}
+        weapon=viewing=0;quest=null;page=Page.Home;yield return On("c0-home",1.5f);
+        Player(2);page=Page.Story;yield return On("c1-chapter",1.4f);
+        Advise(T("Win the mission «","Пройди задание «")+Name(story.quests[2])+T("» first","», чтобы открыть это"));yield return On("c2-closed",.4f);hintTill=0;
+        trying=grade=1;sheet=Sheet.Grade;yield return On("c3-grade",.4f);sheet=Sheet.Coins;yield return On("c4-coins",.4f);sheet=Sheet.Mission;yield return On("c5-about",.4f);sheet=Sheet.None;
+        progress.medals.Add(new Medal{id="1-3",stars=3,best=9100});Choose(3);yield return On("c6-opening",.62f);yield return On("c7-open",1.6f);
+        Player(8);yield return On("c8-siege");Player(15);yield return On("c9-mutation");Choose(12);yield return On("c9-chosen");
+        // How long a change of a chapter takes, and what stays in the memory after fifty rounds.
+        var log=new System.Text.StringBuilder();var clockwork=new System.Diagnostics.Stopwatch();double most=0,all=0;int n=0;long before=0;
+        for(int i=0;i<50;i++){
+            for(int c=1;c<=3;c++){clockwork.Restart();ShowChapter(c);yield return null;yield return null;double ms=clockwork.Elapsed.TotalMilliseconds;most=Math.Max(most,ms);all+=ms;n++;yield return new WaitForSeconds(.03f);}
+            page=Page.Home;yield return null;clockwork.Restart();page=Page.Story;yield return null;yield return null;if(i==0)log.AppendLine("open "+clockwork.Elapsed.TotalMilliseconds.ToString("0.0")+" ms");
+            if(i==4||i==49){GC.Collect();yield return null;long now=UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();log.AppendLine("round "+(i+1)+": memory "+now/1048576+" MB, textures "+Resources.FindObjectsOfTypeAll<Texture2D>().Length);before=now;}
+        }
+        log.AppendLine("change of a chapter with two frames: mean "+(all/n).ToString("0.0")+" ms, most "+most.ToString("0.0")+" ms, "+n+" times");System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"levels.txt"),log.ToString());
+        page=Page.Home;
+    }
     IEnumerator Pages(){
         clock=new DateTime(2026,12,30,12,0,0);Calm=false;contrast=false;
         progress=new Progress{version=Progress.Version,frozen=true,xp=1150,kills=212};foreach(string g in new[]{"LK-W01","LK-W02","LK-W04"})progress.guns.Add(g);

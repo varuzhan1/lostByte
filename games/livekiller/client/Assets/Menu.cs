@@ -16,9 +16,21 @@ public partial class Arena {
         public static Texture2D Turning=>Take(ref Spin,"CoinSpin");
         public static Texture2D Gun(int i)=>Take(ref guns[i],"Gun-"+i.ToString("00"));
         public static Texture2D Sign(string n){if(!signs.TryGetValue(n,out var t))signs[n]=t=Resources.Load<Texture2D>("Hud/"+n);return t;}
+        // The pictures of the missions: the chapter on the screen, then one more in every frame while the player looks at it.
+        static readonly Dictionary<int,Texture2D> missions=new Dictionary<int,Texture2D>();
+        static int kept=-1;
+        public static Texture2D Mission(int i){if(!missions.TryGetValue(i,out var t)||!t)missions[i]=t=Resources.Load<Texture2D>("Missions/"+(i/5+1)+"-"+(i%5+1));return t;}
+        public static void Near(int first,int count,int all){
+            if(kept!=first){
+                kept=first;var old=new List<int>();foreach(var m in missions)if(m.Key<first-count||m.Key>=first+2*count)old.Add(m.Key);
+                foreach(int i in old){var t=missions[i];Drop(ref t);missions.Remove(i);}
+            }
+            if(Event.current.type!=EventType.Repaint)return;
+            for(int i=first+count;i<Mathf.Min(all,first+2*count);i++)if(!missions.ContainsKey(i)){Mission(i);return;}
+        }
         static void Drop(ref Texture2D t){if(t)Resources.UnloadAsset(t);t=null;}
         // A fight needs the memory: the large pictures are read again when the player comes back.
-        public static void Leave(){Drop(ref Room);Drop(ref Flies);Drop(ref Coin);Drop(ref Spin);for(int i=0;i<guns.Length;i++)Drop(ref guns[i]);}
+        public static void Leave(){Drop(ref Room);Drop(ref Flies);Drop(ref Coin);Drop(ref Spin);for(int i=0;i<guns.Length;i++)Drop(ref guns[i]);foreach(var m in missions){var t=m.Value;Drop(ref t);}missions.Clear();kept=-1;}
     }
     static readonly Color night=new Color(11/255f,15/255f,14/255f);
     float wide=960,tall=540;              // the safe part of the screen in units
@@ -61,7 +73,7 @@ public partial class Arena {
         if(Input.touchCount>0){var t=Input.GetTouch(0);p=Virtual(t.position);down=t.phase!=TouchPhase.Ended&&t.phase!=TouchPhase.Canceled;}
         else{p=Virtual(Input.mousePosition);down=Input.GetMouseButton(0);}
         pull=Vector2.zero;
-        if(!down)grab=false;
+        if(!down){if(grab)Swiped(grabLast-grabAt);grab=false;}
         else if(!grab){grab=true;grabAt=grabLast=p;travel=0;}
         else{pull=p-grabLast;grabLast=p;travel=Mathf.Max(travel,(p-grabAt).magnitude);}
         float dt=Mathf.Clamp(Time.unscaledDeltaTime,.001f,.1f);
@@ -90,13 +102,13 @@ public partial class Arena {
     // ---------- cards and buttons ----------
     bool onQuestion;                          // the question over the page is being drawn: only its own buttons work
     bool Press(Rect r){
-        if(order!=null&&!onQuestion)return false;
+        if((order!=null||sheet!=Sheet.None)&&!onQuestion)return false;
         if(!GUI.Button(r,GUIContent.none,GUIStyle.none)||travel>9)return false;
         Sfx(Fx.Click);return true;
     }
     // A pressed card goes in a little. The place of the touch stays.
     Rect Deep(Rect r){
-        if(!grab||travel>9||order!=null&&!onQuestion||!r.Contains(Event.current.mousePosition))return r;
+        if(!grab||travel>9||(order!=null||sheet!=Sheet.None)&&!onQuestion||!r.Contains(Event.current.mousePosition))return r;
         return Middle(r,r.width*.972f,r.height*.972f);
     }
     void Card(Rect r,bool chosen=false,float alpha=1){Nine(r,plate,alpha);if(chosen)Nine(r,MenuArt.Sign("Ring"),alpha);}

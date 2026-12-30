@@ -12,6 +12,7 @@ public class Surface {
     public double nx,ny,nz;      // across it, length 1
     public double[] edge;        // the outline that the phone has really seen: pairs of metres along the two sides; null is the whole piece
     double la,lb;
+    public bool patch;           // a small piece of the relief under one fly, not a plane
     public bool guess;           // not found by the phone: the floor goes on beyond what has been seen, or the plain room of the tests
     public Surface(Place kind,double[] middle,double[] a,double[] b){
         place=kind;x=middle[0];y=middle[1];z=middle[2];ax=a[0];ay=a[1];az=a[2];bx=b[0];by=b[1];bz=b[2];
@@ -325,6 +326,27 @@ public class Mission : Match {
             Replace(n);
         }
     }
+    // The place of a fly on the new map: the same surface, a little moved or grown. Then `to` is the new one and the place lies on it.
+    bool Same(Unit u,Surface was){
+        Surface own=null;double best=.15,ox=0,oy=0,oz=0;
+        foreach(Surface s in room){
+            if(s.guess!=was.guess||Math.Abs(s.nx*was.nx+s.ny*was.ny+s.nz*was.nz)<.9)continue;
+            double d=s.Side(u.gx,u.gy,u.gz);if(Math.Abs(d)>=best)continue;
+            double x=u.gx-s.nx*d,y=u.gy-s.ny*d,z=u.gz-s.nz*d;if(!s.Pull(ref x,ref y,ref z,.10))continue;
+            best=Math.Abs(d);own=s;ox=x;oy=y;oz=z;
+        }
+        if(own==null)return false;
+        u.gx=ox;u.gy=oy;u.gz=oz;u.to=own;return true;
+    }
+    // The same for a fly that sits: it moves with its surface, and it flies up when the surface is gone, a chair that has been taken away.
+    void Cling(){
+        if(!real)return;
+        foreach(Unit u in units){
+            if(u.kind>=Nest||u.stage!=Stage.Rest||u.eats||u.on==null||u.on.guess||u.on.patch)continue;
+            if(Same(u,u.on)){u.on=u.to;u.lostAt=-1;}
+            else if(u.lostAt<0)u.lostAt=u.age;else if(u.age-u.lostAt>Ticks(1.5))u.until=u.age;
+        }
+    }
     // The nest goes to the place that has just been found. It stays the same one: health, brood, its flies, its voice and its model.
     void Replace(Unit old){
         Unit n=units[units.Count-1];units.RemoveAt(units.Count-1);
@@ -344,7 +366,12 @@ public class Mission : Match {
         room.Clear();room.AddRange(list);
         Fasten();
         if(cake!=null&&!cake.sure&&real&&!units.Exists(u=>u.eats&&u.stage==Stage.Rest))Serve();
-        foreach(Unit u in units)if(u.kind<Nest&&u.Lands&&u.stage!=Stage.Rest){u.Up();base.Aim(u);}
+        // Whoever is on the way down goes on when its place is still there: the phone answers every two seconds, a landing takes as long.
+        foreach(Unit u in units)if(u.kind<Nest&&u.Lands&&u.stage!=Stage.Rest){
+            if(u.to!=null&&(u.to.patch&&probe!=null||Same(u,u.to))){if(!u.to.patch)u.place=room.IndexOf(u.to);continue;}
+            u.Up();base.Aim(u);
+        }
+        Cling();
     }
     // The camera has found real surfaces: everybody moves over to them.
     public void Refit(List<Surface> real){
@@ -417,8 +444,8 @@ public class Mission : Match {
             else if(u.stage==Stage.Rest)Sit(u);
             else{
                 Fly(u,l);
-                if(u.stage==Stage.Patrol&&u.eats&&Near(u,.12)){u.stage=Stage.Rest;u.on=cake.top;u.since=u.age;u.vx=u.vy=u.vz=0;u.until=u.age+Ticks(Next(5,8));}
-                else if(u.stage==Stage.Patrol&&u.place>=0&&Near(u,.10)){u.stage=Stage.Rest;u.on=room[u.place];u.since=u.age;u.vx=u.vy=u.vz=0;u.until=u.age+Ticks(Next(1.4,3.4));}
+                if(u.stage==Stage.Patrol&&u.eats&&Near(u,.12)){Alight(u,cake.top);u.since=u.age;u.vx=u.vy=u.vz=0;u.until=u.age+Ticks(Next(5,8));}
+                else if(u.stage==Stage.Patrol&&u.to!=null&&Near(u,.10)){Alight(u,u.to);u.since=u.age;u.vx=u.vy=u.vz=0;u.until=u.age+Ticks(Next(1.4,3.4));}
             }
             if(done)return;
         }
@@ -429,14 +456,79 @@ public class Mission : Match {
         if(dry.Count>0){foreach(Unit u in dry){u.stage=Stage.Down;units.Remove(u);Nested();if(done||resting)break;}dry.Clear();}
     }
     static bool Near(Unit u,double r){double x=u.gx-u.x,y=u.gy-u.y,z=u.gz-u.z;return x*x+y*y+z*z<r*r;}
+    // The feet touch: the head keeps the direction of the flight.
+    void Alight(Unit u,Surface s){
+        u.stage=Stage.Rest;u.on=s;u.creep=0;u.stepAt=u.age+Ticks(Pick(.3,.9));u.lostAt=-1;u.near=false;
+        Along(u,u.vx,u.vy,u.vz);
+    }
+    // A direction laid down on the surface under the fly.
+    void Along(Unit u,double x,double y,double z){
+        Surface s=u.on;double k=x*s.nx+y*s.ny+z*s.nz;x-=s.nx*k;y-=s.ny*k;z-=s.nz*k;double n=Math.Sqrt(x*x+y*y+z*z);
+        if(n<.05){double a=Pick(0,2*Math.PI),la=Math.Sqrt(s.ax*s.ax+s.ay*s.ay+s.az*s.az);double tx=s.ax/la,ty=s.ay/la,tz=s.az/la,c=Math.Cos(a),q=Math.Sin(a);x=tx*c+(s.ny*tz-s.nz*ty)*q;y=ty*c+(s.nz*tx-s.nx*tz)*q;z=tz*c+(s.nx*ty-s.ny*tx)*q;n=1;}
+        u.hx=x/n;u.hy=y/n;u.hz=z/n;
+    }
+    // On its feet: a few steps, a stop, a turn, a few steps again. Never over the edge that the phone has seen.
+    void Walk(Unit u){
+        if(u.eats||u.on==null||u.age-u.since<20)return;
+        if(u.age>=u.stepAt){
+            bool rests=u.creep>0;u.creep=rests?0:Pick(.045,.10)*Math.Min(1.6,u.size/.12);u.stepAt=u.age+Ticks(rests?Pick(.35,1.3):Pick(.35,1.1));
+            if(!rests){double a=Pick(-1.1,1.1),c=Math.Cos(a),q=Math.Sin(a);Surface s=u.on;Along(u,u.hx*c+(s.ny*u.hz-s.nz*u.hy)*q,u.hy*c+(s.nz*u.hx-s.nx*u.hz)*q,u.hz*c+(s.nx*u.hy-s.ny*u.hx)*q);}
+        }
+        if(u.on.patch&&probe!=null&&(u.age+u.turn)%senseEvery==0){
+            // On the relief it feels the place under its feet; when there is nothing any more, it flies up.
+            double nx,ny,nz;Out(u.on,out nx,out ny,out nz);double ahead=u.creep>0?.03:0,x=u.gx+u.hx*ahead+nx*.07,y=u.gy+u.hy*ahead+ny*.07,z=u.gz+u.hz*ahead+nz*.07;
+            double t=probe(x,y,z,-nx,-ny,-nz,.16,0,felt);
+            if(t<0||felt[0]*nx+felt[1]*ny+felt[2]*nz<.75){
+                if(u.creep>0){u.creep=0;u.hx=-u.hx;u.hy=-u.hy;u.hz=-u.hz;u.stepAt=u.age+Ticks(.4);}else if(t<0){if(u.lostAt<0)u.lostAt=u.age;else if(u.age-u.lostAt>Ticks(.8))u.until=u.age;}
+            }else{
+                u.lostAt=-1;double k=t-.07;u.gx-=nx*k;u.gy-=ny*k;u.gz-=nz*k;
+                if(felt[0]*nx+felt[1]*ny+felt[2]*nz<.995){u.on=Patch(u.gx,u.gy,u.gz,felt[0],felt[1],felt[2]);Along(u,u.hx,u.hy,u.hz);}
+            }
+        }
+        if(u.creep<=0)return;
+        double go=u.creep*Step120,ex=u.gx+u.hx*go,ey=u.gy+u.hy*go,ez=u.gz+u.hz*go;
+        if(!u.on.patch&&!u.on.Holds(ex+u.hx*u.size*.4,ey+u.hy*u.size*.4,ez+u.hz*u.size*.4)){u.creep=0;u.hx=-u.hx;u.hy=-u.hy;u.hz=-u.hz;u.stepAt=u.age+Ticks(Pick(.3,.8));return;}
+        u.gx=ex;u.gy=ey;u.gz=ez;
+    }
+    readonly double[] felt=new double[3];
+    // A small flat piece of the relief as a surface: the back of a sofa, a lamp, a chair.
+    static Surface Patch(double x,double y,double z,double nx,double ny,double nz){
+        double ax=nz,ay=0,az=-nx,n=Math.Sqrt(ax*ax+az*az);if(n<.05){ax=1;az=0;double k=nx;ax-=nx*k;ay-=ny*k;az-=nz*k;n=Math.Sqrt(ax*ax+ay*ay+az*az);}
+        const double h=.09;ax*=h/n;ay*=h/n;az*=h/n;
+        return new Surface(ny>.7?Place.Table:ny<-.7?Place.Ceiling:Place.Wall,new[]{x,y,z},new[]{ax,ay,az},new[]{ny*az-nz*ay,nz*ax-nx*az,nx*ay-ny*ax}){patch=true};
+    }
+    // A place to sit on the relief itself: seen from the player, flat enough for six feet.
+    bool Seat(Unit u){
+        if(probe==null||!real)return false;
+        for(int i=0;i<5;i++){
+            double a=Pick(-1,1)*Around(Now),e=Pick(-.75,.35),c=Math.Cos(e),dx=Math.Sin(a)*c,dy=Math.Sin(e),dz=Math.Cos(a)*c,t=probe(px,py,pz,dx,dy,dz,4,0,felt);
+            if(t<.9)continue;
+            double nx=felt[0],ny=felt[1],nz=felt[2],x=px+dx*t,y=py+dy*t,z=pz+dz*t;if(-(nx*dx+ny*dy+nz*dz)<.2)continue;
+            var s=Patch(x,y,z,nx,ny,nz);bool flat=true;
+            for(int k=0;k<4&&flat;k++){
+                double p=k==0?.6:k==1?-.6:0,q=k==2?.6:k==3?-.6:0,ex=x+s.ax*p+s.bx*q+nx*.06,ey=y+s.ay*p+s.by*q+ny*.06,ez=z+s.az*p+s.bz*q+nz*.06,d=probe(ex,ey,ez,-nx,-ny,-nz,.12,0,felt);
+                flat=d>=0&&Math.Abs(d-.06)<.03&&felt[0]*nx+felt[1]*ny+felt[2]*nz>.85;
+            }
+            if(!flat)continue;
+            u.gx=x;u.gy=y;u.gz=z;u.to=s;u.turnAt=u.age;u.aimAt=u.age+Ticks(7);seats++;return true;
+        }
+        return false;
+    }
+    public int seats;
     void Sit(Unit u){
         u.age++;if(u.flinch>0)u.flinch--;Mend(u);
         if(u.eats&&(u.age-u.since)%Rate==0){cake.hp=Math.Max(0,cake.hp-1);if(cake.hp==0){End(-1);return;}}
         if(Frightened(u)){Leave(u);return;}
+        Walk(u);
         u.x+=(u.gx-u.x)*.1;u.y+=(u.gy-u.y)*.1;u.z+=(u.gz-u.z)*.1;      // a soft touch
         if(u.age>=u.until)Leave(u);
     }
-    void Leave(Unit u){u.Up();u.stage=Stage.Patrol;Dart(u,Now,true);}
+    void Leave(Unit u){
+        Surface s=u.on;u.Up();u.creep=0;u.stage=Stage.Patrol;Dart(u,Now,true);u.tookAt=u.age;u.safe=u.near=false;if(s==null)return;
+        // The legs push it off the surface, then the wings carry it away.
+        double nx,ny,nz;Out(s,out nx,out ny,out nz);double k=u.wx*nx+u.wy*ny+u.wz*nz;if(k<.6){u.wx+=nx*(.6-k);u.wy+=ny*(.6-k);u.wz+=nz*(.6-k);}
+        u.vx+=nx*.5;u.vy+=ny*.5;u.vz+=nz*.5;u.ox=u.x+nx*.02;u.oy=u.y+ny*.02;u.oz=u.z+nz*.02;u.safe=true;
+    }
     protected override void Aim(Unit u){
         base.Aim(u);u.Up();
         // A medic keeps near a wounded friend.
@@ -446,12 +538,13 @@ public class Mission : Match {
             if(busy<3){double a=Next(0,2*Math.PI);u.eats=true;u.gx=cake.x+Math.Cos(a)*.09;u.gz=cake.z+Math.Sin(a)*.09;u.gy=cake.y+.13;u.turnAt=u.age;u.aimAt=u.age+Ticks(7);return;}
         }
         if(quest==null||bare||u.kind>=Nest||u.age<120||Swings&&u.nearAt==u.age||random.NextDouble()>=quest.landing)return;
+        if(probe!=null&&own.NextDouble()<.5&&Seat(u))return;
         // Not at arm's length and not in the farthest corner of a hall.
         for(int i=0;i<10;i++){
             int n=random.Next(room.Count);var s=room[n];double a=Next(-.9,.9),b=Next(-.9,.9);
             double x=s.x+s.ax*a+s.bx*b,y=s.y+s.ay*a+s.by*b,z=s.z+s.az*a+s.bz*b,dx=x-px,dy=y-py,dz=z-pz,flat=Math.Sqrt(dx*dx+dz*dz);
             if(flat<.9||flat>4||Math.Abs(dy)>flat*.75||Math.Abs(Math.Atan2(dx,dz))>Around(Now)||!s.Holds(x,y,z)||Covered(x,y,z,s))continue;
-            u.gx=x;u.gy=y;u.gz=z;u.place=n;u.turnAt=u.age;u.aimAt=u.age+Ticks(7);return;
+            u.gx=x;u.gy=y;u.gz=z;u.place=n;u.to=s;u.turnAt=u.age;u.aimAt=u.age+Ticks(7);return;
         }
     }
     // A shot past the target frightens everybody who sits near it.

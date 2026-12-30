@@ -61,6 +61,7 @@ public partial class Arena {
         QualitySettings.vSyncCount=0;QualitySettings.antiAliasing=level==2?4:level==1?2:0;
         // The quality preset of iPhone showed the plainest models from 1.3 m on. Now the detail is the same as on a computer and drops only with heat or slow frames.
         QualitySettings.lodBias=level==2?1.3f:level==1?1:.45f;
+        feed.ease=level==0;
         feed.scanRate=level==0?6:level==1?9:12;
     }
     void Adapt(){

@@ -47,8 +47,24 @@ public class Unit {
     public const int Calm=0,Angry=1,Sick=2,Gold=3,Armour=4,Medic=5,Ghost=6,Diver=7;
     public bool shell;           // of an armoured fly: the first hit only breaks it
     public bool eats;            // flies to the thing that is defended, or sits on it
-    public bool Lands { get { return place>=0||eats; } }
-    public void Up(){place=-1;eats=false;}
+    public bool Lands { get { return place>=0||eats||to!=null; } }
+    public void Up(){place=-1;eats=false;to=null;}
+    public Surface to;           // the surface it flies to, a plane of the room or a small piece of the relief
+    public double hx,hy,hz;      // where its head points while it sits, along the surface
+    public double creep;         // m/s on its feet
+    public int stepAt,tookAt=-999,lostAt=-1;    // the next change of the walk; when it took off; when its surface was lost
+    // How near a hasty player may come: every fly has its own courage, from .75 to 1.25 of the usual one.
+    public double Courage { get { double k=offset*.37+9;return .75+.5*(k-Math.Floor(k)); } }
+    public Perch Perch { get {
+        if(stage==Stage.Rest)return Perch.Resting;
+        if(age-tookAt<30&&(stage==Stage.Evade||stage==Stage.Patrol))return Perch.TakingOff;
+        if(stage!=Stage.Patrol||!Lands)return Perch.Flying;
+        double dx=gx-x,dy=gy-y,dz=gz-z;return dx*dx+dy*dy+dz*dz<.28*.28?Perch.Landing:Perch.Approaching;
+    } }
+    // Its senses, see Sense.cs: the thing before it, the way along it, the last good place.
+    public bool near,solid,safe,hid;
+    public int turn,nearSince,senseAt,markAt,tried;
+    public double sx,sy,sz,bx,by,bz,nx,ny,nz,tx,ty,tz,ox,oy,oz,mx,my,mz;
     public bool cloak;           // a boss that hides like a ghost
     // How much of it cannot be seen, 0 to 1. Always in full view while it threatens and after a hit.
     public double Veil { get {
@@ -80,7 +96,7 @@ public class Unit {
     }
 }
 
-public class Match {
+public partial class Match {
     public readonly List<Unit> units=new List<Unit>();
     public readonly bool campaign;
     public readonly Emitter[] guns;
@@ -124,7 +140,7 @@ public class Match {
     }
     protected double Far(Unit u){double x=u.x-px,y=u.y-py,z=u.z-pz;return Math.Sqrt(x*x+y*y+z*z);}
     public Match(bool waves,Emitter[] config,Balance balance,int seed=1,Grade hard=null) {
-        campaign=waves; guns=config; rules=balance; random=new Random(seed); hp=balance.health;
+        campaign=waves; guns=config; rules=balance; random=new Random(seed);own=new Random(seed^0x5a17); hp=balance.health;
         grade=hard??balance.Middle;levels=new Level[balance.levels.Length];
         for(int i=0;i<levels.Length;i++)levels[i]=balance.levels[i].With(grade);
         rounds=new int[config.Length];
@@ -133,7 +149,7 @@ public class Match {
     }
     // For the missions of the story: the same flies and weapons, another director. Nothing starts by itself.
     protected Match(Emitter[] config,Balance balance,int seed,Grade hard) {
-        campaign=true; guns=config; rules=balance; random=new Random(seed); hp=balance.health;
+        campaign=true; guns=config; rules=balance; random=new Random(seed);own=new Random(seed^0x5a17); hp=balance.health;
         grade=hard??balance.Middle;kits=Math.Min(balance.kitMost,grade.kitStart);
         rounds=new int[config.Length];
         for(int i=0;i<rounds.Length;i++)rounds[i]=config[i].magazine;
@@ -227,7 +243,7 @@ public class Match {
         u.offset=Next(-3,3);
         double a=Entry(l),d=l.far+.5;
         u.gx=px+Math.Sin(a)*d;u.gy=py+Next(-.4,.8);u.gz=pz+Math.Cos(a)*d;Inside(u);
-        u.x=u.gx;u.y=u.gy;u.z=u.gz;
+        u.x=u.gx;u.y=u.gy;u.z=u.gz;u.safe=u.near=false;u.turn=own.Next(120);
         Aim(u);u.dartAt=l.dodgeSeconds>0?Ticks(l.dodgeSeconds*Next(.5,1.3)):int.MaxValue;
     }
     // Now and then a fly is curious and comes near; to a player with a swatter much more often, so nobody has to walk.
@@ -253,15 +269,19 @@ public class Match {
             double want=Math.Sign(a)*Math.Min(gap,Math.Abs(a)*.5)-b;
             u.gx+=s.nx*want;u.gy+=s.ny*want;u.gz+=s.nz*want;
         }
+        Open(u);
     }
     // The body itself: the wall stops it and turns it back.
     protected void Bounce(Unit u){
         double gap=u.Lands?.005:.05+u.size*.5;      // a landing fly may touch the wall
+        if(u.age-u.tookAt<30)gap*=(u.age-u.tookAt)/30.0;      // and one that takes off leaves it without a jump
         foreach(Surface s in walls){
             double a=s.Side(px,py,pz),b=s.Side(u.x,u.y,u.z);if(Math.Abs(a)<.02)continue;
+            // Under a table there is room: a fly stays on its own side of it and is not pushed up through the wood.
+            if(s.place==Place.Table&&a*b<0){if(Math.Abs(b)>=gap||u.Lands&&s==u.to)continue;a=b;}
             double d=a>0?b:-b,sign=a>0?1:-1;
-            if(d>=gap||d<-1.2||!s.Covers(u.x,u.y,u.z,.1))continue;
-            // Behind the wall by a new measurement: it comes back in a moment and does not jump.
+            if(d>=gap||d<(probe!=null?-.15:-1.2)||!s.Covers(u.x,u.y,u.z,.1))continue;
+            // Behind the wall by a new measurement: it comes back in a moment and does not jump. With the relief it can only have come through a door.
             double push=Math.Min(gap-d,3*Step120)*sign;
             u.x+=s.nx*push;u.y+=s.ny*push;u.z+=s.nz*push;
             double v=(u.vx*s.nx+u.vy*s.ny+u.vz*s.nz)*sign;
@@ -315,6 +335,7 @@ public class Match {
     double Will(Unit u){return u.stage==Stage.Patrol&&u.age>150&&u.kind<5&&!Blocked(u)?Of(u).will:0;}
     bool Seen(Unit u){double x=u.x-px,y=u.y-py,z=u.z-pz;return x*look[6]+y*look[7]+z*look[8]>.72*Far(u);}
     public bool Blocked(Unit u){
+        if(u.hid)return true;
         foreach(Surface s in walls){
             double a=s.Side(px,py,pz),b=s.Side(u.x,u.y,u.z);if(a*b>=0||Math.Abs(a)<.02||Math.Abs(b)<.02)continue;
             double k=a/(a-b);if(s.Covers(px+(u.x-px)*k,py+(u.y-py)*k,pz+(u.z-pz)*k,0))return true;
@@ -338,7 +359,7 @@ public class Match {
     // Around the nearest free edge of a table or a cupboard instead of along its surface. Returns false when there is nothing to avoid.
     public int detours;
     bool Detour(Unit u,ref double x,ref double y,ref double z){
-        double k;Surface s=Barrier(u,u.gx,u.gy,u.gz,out k);if(s==null)return false;
+        double k;Surface s=Barrier(u,u.gx,u.gy,u.gz,out k);if(s==null)return Around(u,ref x,ref y,ref z);
         double cx=u.x+x*k-s.x,cy=u.y+y*k-s.y,cz=u.z+z*k-s.z,la=Math.Sqrt(s.ax*s.ax+s.ay*s.ay+s.az*s.az),lb=Math.Sqrt(s.bx*s.bx+s.by*s.by+s.bz*s.bz);
         double p=(cx*s.ax+cy*s.ay+cz*s.az)/la,q=(cx*s.bx+cy*s.by+cz*s.bz)/lb,gap=.18+u.size,best=1e9,tx=0,ty=0,tz=0;
         for(int i=0;i<4;i++){
@@ -352,7 +373,12 @@ public class Match {
     }
     // Straight pieces joined by quick turns, short hovers and small corrections: that is how real flies cross a room.
     void Turn(Unit u,double pace){
-        double x=u.gx-u.x,y=u.gy-u.y,z=u.gz-u.z;bool aside=Detour(u,ref x,ref y,ref z);
+        double x=u.gx-u.x,y=u.gy-u.y,z=u.gz-u.z;
+        if(u.to!=null){
+            // It comes down on a place from above it, not along the wall.
+            double nx,ny,nz;Out(u.to,out nx,out ny,out nz);double k=x*nx+y*ny+z*nz,q=Math.Sqrt(Math.Max(0,x*x+y*y+z*z-k*k)),up=Math.Min(.16,q*.5);x+=nx*up;y+=ny*up;z+=nz*up;
+        }
+        bool aside=Detour(u,ref x,ref y,ref z);
         double d=Math.Max(.001,Math.Sqrt(x*x+y*y+z*z));
         bool landing=u.Lands;
         if(!landing&&random.NextDouble()<.26){u.wx=u.wy=u.wz=0;u.turnAt=u.age+Ticks(Next(.15,1.0));return;}
@@ -365,10 +391,11 @@ public class Match {
     protected const double Reach=.30;      // how near a fly must come to bite, without the half of its body
     protected bool Frightened(Unit u){
         double far=Far(u);
-        if(u.fearAt<0&&u.age>=u.calmAt&&far<1.6&&far>.01){
+        if(u.fearAt<0&&u.age>=u.calmAt&&far<2.4&&far>.01){
             // Only steps of the player count: neither the turn of the phone nor the own flight of the fly.
             double toward=(pvx*(u.x-px)+pvy*(u.y-py)+pvz*(u.z-pz))/far;
-            if(toward>.5&&toward<6)Scare(u,.12,.34);
+            // A slow hand comes nearer than a quick one.
+            if(toward>.5&&toward<6&&far<1.6*u.Courage*Math.Min(1.2,.75+.25*toward))Scare(u,.12,.34);
         }
         if(u.fearAt<0||u.age<u.fearAt)return false;
         u.fearAt=-1;return true;
@@ -404,6 +431,11 @@ public class Match {
                     else Aim(u);
                 }
                 if(u.age>=u.turnAt)Turn(u,pace);
+                if(u.Lands){
+                    // It brakes before it touches the place.
+                    x=u.gx-u.x;y=u.gy-u.y;z=u.gz-u.z;double most=.20+2.1*Math.Sqrt(x*x+y*y+z*z),w=Math.Sqrt(u.wx*u.wx+u.wy*u.wy+u.wz*u.wz);
+                    if(w>most){u.wx*=most/w;u.wy*=most/w;u.wz*=most/w;}
+                }
             }
         }else if(u.stage==Stage.Warn){
             // It hangs in the air opposite the player, comes up to its distance and gathers itself.
@@ -426,6 +458,7 @@ public class Match {
             if(u.age-u.since>Ticks(.9))u.wx=u.wy=u.wz=0;      // away, then it rests in the air
             if(u.age-u.since>Ticks(Of(u).rest)){u.stage=Stage.Patrol;Aim(u);}
         }
+        Unstick(u);
         Move(u,u.stage==Stage.Patrol||u.stage==Stage.Evade?push/Mass(u):push,half);
     }
     // A diver gives its life for one bite. It leaves the list after the round over all the flies.
@@ -454,6 +487,7 @@ public class Match {
         u.wx=tx/n*v;u.wz=tz/n*v;u.wy=Next(-.1,.9);
     }
     protected void Move(Unit u,double push,double half){
+        Sense(u);if(u.stage!=Stage.Attack)Steer(u);
         // Two flies never share one place.
         double sx=0,sy=0,sz=0;
         foreach(Unit o in units){
@@ -470,13 +504,20 @@ public class Match {
         // Never inside the head of the player: the body slides around it.
         double hx=u.x-px,hy=u.y-py,hz=u.z-pz,h=Math.Sqrt(hx*hx+hy*hy+hz*hz),free=.22+half;
         if(h<free){if(h<.001){hz=1;h=1;}double k=free/h;u.x=px+hx*k;u.y=py+hy*k;u.z=pz+hz*k;}
-        Bounce(u);
+        Bounce(u);Stop(u);
     }
     // A sudden jump aside; from fear also away from the player.
     protected void Dart(Unit u,Level l,bool fear){
         double x=u.x-px,z=u.z-pz,d=Math.Max(.05,Math.Sqrt(x*x+z*z)),a=Next(0,2*Math.PI),side=Math.Cos(a),up=Math.Sin(a)*.7,away=fear?Next(.4,1.1):Next(-.2,.3);
         double tx=z/d*side+x/d*away,tz=-x/d*side+z/d*away,n=Math.Sqrt(tx*tx+up*up+tz*tz),v=Math.Min(3.4,Math.Max(1.5,l.speed*Pace(u.kind)*2.3));
-        u.Up();u.wx=tx/n*v;u.wy=up/n*v;u.wz=tz/n*v;u.stage=Stage.Evade;u.since=u.age;
+        u.Up();u.wx=tx/n*v;u.wy=up/n*v;u.wz=tz/n*v;
+        // Not into the wall: of the same jump, its mirror and the way up it takes the freest.
+        double free=Free(u,tx/n,up/n,tz/n,.7);
+        if(free<.5){
+            double mx=-z/d*side+x/d*away,mz=x/d*side+z/d*away,other=Free(u,mx/n,up/n,mz/n,.7),high=Free(u,tx/n*.5,.866,tz/n*.5,.7);
+            if(other>free+.1&&other>=high){u.wx=mx/n*v;u.wz=mz/n*v;}else if(high>free+.1){u.wx=tx/n*.5*v;u.wy=.7*v;u.wz=tz/n*.5*v;}
+        }
+        u.stage=Stage.Evade;u.since=u.age;
         u.dartAt=l.dodgeSeconds>0?u.age+Ticks(l.dodgeSeconds*Next(.7,1.3)):int.MaxValue;
     }
     // ---------- the swing of the hand ----------
@@ -509,7 +550,7 @@ public class Match {
                 // Two bodies sweep the space: the net goes from its last place to the next one, and the stretched arm with the handle
                 // goes with it from the eye to the net. Every target is asked at its true place.
                 if(Gap(cx,cy,cz,ax*lens,ay*lens,az,(bx-ax)*lens,(by-ay)*lens,bz-az)>r
-                    &&(cz<=0||Gap(cx,cy,cz,0,-.04,.04,bx*lens,by*lens+.04,bz-.04)>r))continue;
+                    &&(cz<=0||Gap(cx,cy,cz,0,-.04,.04,bx*lens,by*lens+.04,bz-.04)>r)||Shut(u))continue;
                 if(struck.Count==0&&!swatted)hits++;
                 struck.Add(u);points=0;Land(u);
                 blows.Add(new Blow{unit=u,points=points,dead=u.stage==Stage.Down});

@@ -102,7 +102,7 @@ async function runTests(){
   };
   fs.mkdirSync(path.join(root,'builds'),{recursive:true});
   const first=[run('pipeline',process.execPath,['--test','scripts/ios.test.cjs','scripts/release.test.cjs']),backend()];
-  if(win&&exists(csc))first.push(legacy('core','core.exe',['client/Assets/Core/Balance.cs','client/Assets/Core/Match.cs','client/Assets/Core/Mission.cs','client/Assets/Core/Zones.cs','client/Assets/Core/Body.cs','client/Assets/Core/Shop.cs','client/Assets/Core/Progress.cs','client/Assets/Core/Life.cs','client/Assets/Core/Deals.cs','client/Assets/Core/Journal.cs','tests/CoreTest.cs','tests/StoryTest.cs','tests/SurvivalTest.cs','tests/LifeTest.cs','tests/PolishTest.cs']),legacy('layouts','touch.exe',['client/Assets/TouchLayout.cs','tests/TouchChecks.cs'],432));
+  if(win&&exists(csc))first.push(legacy('core','core.exe',['client/Assets/Core/Balance.cs','client/Assets/Core/Match.cs','client/Assets/Core/Sense.cs','client/Assets/Core/Mission.cs','client/Assets/Core/Zones.cs','client/Assets/Core/Body.cs','client/Assets/Core/Shop.cs','client/Assets/Core/Progress.cs','client/Assets/Core/Life.cs','client/Assets/Core/Deals.cs','client/Assets/Core/Journal.cs','tests/CoreTest.cs','tests/StoryTest.cs','tests/SurvivalTest.cs','tests/LifeTest.cs','tests/PolishTest.cs','tests/SenseTest.cs']),legacy('layouts','touch.exe',['client/Assets/TouchLayout.cs','tests/TouchChecks.cs'],432));
   else skipped.push('core, layouts: Windows csc');
   // The first part compiles the client, the others use the same file side by side.
   if(roslyn)first.push(run('rig',bash(),['scripts/harness.sh','rigs']));else skipped.push('client, sound, duel, link: Roslyn package, see scripts/harness.sh');

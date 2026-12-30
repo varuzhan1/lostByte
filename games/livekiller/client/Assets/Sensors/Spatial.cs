@@ -35,20 +35,59 @@ public sealed partial class Feed {
     ARPlaneManager planes;
     ARAnchorManager anchors;
     ARRaycastManager rays;
-    const int ReliefLayer=29;
     ARMeshManager net;
-    bool Relief=>net&&net.enabled&&net.meshes.Count>0;
+    // What has been measured stays also when the phone is hot and measures no more.
+    public bool Relief=>Spatial&&net&&net.meshes.Count>0;
     void OpenRelief(){
         if(!relief||net)return;
         try{
             var o=new GameObject("Relief");o.SetActive(false);o.transform.SetParent(space.transform,false);
             var piece=new GameObject("Relief piece"){layer=ReliefLayer};piece.transform.SetParent(o.transform,false);
             net=o.AddComponent<ARMeshManager>();net.meshPrefab=piece.AddComponent<MeshFilter>();piece.AddComponent<MeshCollider>();
+            var skin=piece.AddComponent<MeshRenderer>();skin.sharedMaterial=Covers.Nothing;skin.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;skin.receiveShadows=false;
             net.density=.25f;net.normals=net.tangents=net.textureCoordinates=net.colors=false;net.concurrentQueueSize=2;o.SetActive(true);      // without LiDAR it switches itself off
         }catch(System.Exception e){Debug.LogWarning("Relief: "+e.GetType().Name);if(net)Destroy(net.gameObject);net=null;}
     }
-    // Something real stands between two points.
-    public bool Screened(Vector3 from,Vector3 to)=>Relief&&Physics.Linecast(from,to,1<<ReliefLayer);
+    // ---------- the depth of the picture ----------
+    // Only with LiDAR. The background of the camera never writes it into the picture by itself: the flies ask for it and fade softly (RoomDepth.cginc).
+    // It is used only after it has agreed with the relief in several places of the screen: a turned or shifted picture would hide flies at random.
+    AROcclusionManager deep;
+    Matrix4x4 screenToPicture;
+    float agree,differ,askAt;
+    int spot;
+    static readonly Vector2[] spots={new Vector2(.5f,.5f),new Vector2(.22f,.72f),new Vector2(.8f,.35f),new Vector2(.3f,.25f),new Vector2(.72f,.8f)};
+    static readonly int depthId=Shader.PropertyToID("_RoomDepth"),viewId=Shader.PropertyToID("_RoomView"),onId=Shader.PropertyToID("_RoomDepthOn");
+    public bool Deep {get;private set;}
+    void OpenDepth(){
+        if(deep||!net||!net.enabled)return;
+        try{
+            deep=gameObject.AddComponent<AROcclusionManager>();      // after ARCameraBackground, which must not find it
+            deep.requestedHumanDepthMode=HumanSegmentationDepthMode.Disabled;deep.requestedHumanStencilMode=HumanSegmentationStencilMode.Disabled;
+            deep.requestedEnvironmentDepthMode=EnvironmentDepthMode.Fastest;deep.environmentDepthTemporalSmoothingRequested=true;deep.requestedOcclusionPreferenceMode=OcclusionPreferenceMode.NoOcclusion;
+        }catch(System.Exception e){Debug.LogWarning("Depth: "+e.GetType().Name);if(deep)Destroy(deep);deep=null;}
+    }
+    void CloseDepth(){Deep=false;agree=differ=0;Shader.SetGlobalFloat(onId,0);if(deep)deep.enabled=false;}
+    void ReadDepth(){
+        if(!deep||!deep.enabled)return;
+        if(Thermal>=2||ease){CloseDepth();return;}
+        if(Relief&&Tracking&&Time.realtimeSinceStartup>=askAt){askAt=Time.realtimeSinceStartup+.25f;Compare();}
+        Deep=agree>=5&&agree>differ*3&&deep.TryGetEnvironmentDepthTexture(out var picture)&&Bind(picture);
+        Shader.SetGlobalFloat(onId,Deep?1:0);
+    }
+    bool Bind(Texture picture){if(!picture)return false;Shader.SetGlobalTexture(depthId,picture);Shader.SetGlobalMatrix(viewId,screenToPicture);return true;}
+    void Compare(){
+        var at=spots[spot++%spots.Length];var ray=eye.ViewportPointToRay(at);
+        if(!Physics.Raycast(ray,out var solid,4,1<<ReliefLayer)||!deep.TryAcquireEnvironmentDepthCpuImage(out var image))return;
+        using(image){
+            if(image.format!=XRCpuImage.Format.DepthFloat32)return;
+            var uv=screenToPicture.transpose.MultiplyVector(new Vector3(at.x,at.y,1))+(Vector3)screenToPicture.GetRow(3);
+            int x=(int)(uv.x*image.width),y=(int)(uv.y*image.height);if(x<0||y<0||x>=image.width||y>=image.height)return;
+            var plane=image.GetPlane(0);float real=plane.data.ReinterpretLoad<float>(y*plane.rowStride+x*plane.pixelStride),relief=eye.transform.InverseTransformPoint(solid.point).z;
+            agree*=.96f;differ*=.96f;if(Mathf.Abs(real-relief)<.10f+.08f*relief)agree++;else differ++;
+        }
+    }
+    // A slow or hot phone: the room is not measured any more, what is known stays.
+    public bool ease;
     static readonly System.Collections.Generic.List<ARRaycastHit> touched=new System.Collections.Generic.List<ARRaycastHit>();
     ARAnchor centerAnchor;
     Pose pin,link;      // where the anchor stands, and the middle of the game seen from it
@@ -114,7 +153,6 @@ public sealed partial class Feed {
                 capture=gameObject.AddComponent<ARCameraManager>();
                 capture.requestedFacingDirection=CameraFacingDirection.World;
                 capture.requestedLightEstimation=LightEstimation.AmbientIntensity|LightEstimation.AmbientColor;
-                // No AROcclusionManager: with it a phone with LiDAR hides every fly that is farther than the real wall or curtain.
                 backdrop=gameObject.AddComponent<ARCameraBackground>();
                 sessionObject=new GameObject("Arena tracking");
                 sessionObject.SetActive(false);
@@ -125,7 +163,7 @@ public sealed partial class Feed {
             capture.frameReceived+=OnFrame;
             sessionObject.SetActive(true);
             capture.enabled=true;backdrop.enabled=true;
-            planes.enabled=true;anchors.enabled=true;OpenRelief();if(net)net.enabled=true;searchUntil=Time.realtimeSinceStartup+90;
+            planes.enabled=true;anchors.enabled=true;OpenRelief();if(net){net.enabled=true;OpenDepth();if(deep)deep.enabled=net.enabled;}searchUntil=Time.realtimeSinceStartup+90;
             rotation=new InputAction("View",InputActionType.Value,"<HandheldARInputDevice>/deviceRotation");
             position=new InputAction("Position",InputActionType.Value,"<HandheldARInputDevice>/devicePosition");
             rotation.Enable();position.Enable();trackedAt=Time.realtimeSinceStartup;
@@ -137,7 +175,7 @@ public sealed partial class Feed {
     }
     void OnFrame(ARCameraFrameEventArgs frame){
         if(!Spatial)return;
-        lastFrame=Time.realtimeSinceStartup;
+        lastFrame=Time.realtimeSinceStartup;if(frame.displayMatrix.HasValue)screenToPicture=frame.displayMatrix.Value;ReadDepth();
         if(frame.lightEstimation.averageBrightness.HasValue)
             Light=Mathf.Lerp(Light,Mathf.Clamp01(frame.lightEstimation.averageBrightness.Value),.18f);
         if(frame.lightEstimation.averageColorTemperature.HasValue){
@@ -157,10 +195,13 @@ public sealed partial class Feed {
         }
         if(!anchoring&&!centerAnchor&&Time.frameCount%30==0)Pin(run,centerId,pin);
         // The search is stopped when the room is known: it costs battery and heat.
-        if(planes.enabled&&(planes.trackables.count>=known+24||Time.realtimeSinceStartup>searchUntil||Thermal>=2))planes.enabled=false;
-        if(net&&net.enabled&&Thermal>=2)net.enabled=false;
+        if(planes.enabled&&(planes.trackables.count>=known+24||Time.realtimeSinceStartup>searchUntil||Thermal>=2)){planes.enabled=false;searchedAt=now.position;searchedTill=Time.realtimeSinceStartup;}
+        // The room changes and the player goes on: a short new search from time to time, only on a cool phone.
+        else if(!planes.enabled&&Thermal<1&&!ease&&((now.position-searchedAt).sqrMagnitude>2.25f||Time.realtimeSinceStartup-searchedTill>45)){known=planes.trackables.count;searchUntil=Time.realtimeSinceStartup+12;planes.enabled=true;}
+        if(net){bool measure=Thermal<2&&!ease;if(net.enabled!=measure&&Time.realtimeSinceStartup>measureAt){measureAt=Time.realtimeSinceStartup+10;net.enabled=measure;if(measure&&deep)deep.enabled=true;}}
     }
-    float searchUntil;
+    float searchUntil,searchedTill,measureAt;
+    Vector3 searchedAt;
     bool Read(out Pose pose){
         pose=new Pose(Vector3.zero,Quaternion.identity);
         if(rotation==null||position==null)return false;
@@ -216,7 +257,7 @@ public sealed partial class Feed {
         rotation?.Dispose();position?.Dispose();rotation=position=null;
         capture.frameReceived-=OnFrame;
         if(planes)planes.enabled=false;
-        if(net){net.DestroyAllMeshes();net.enabled=false;}
+        CloseDepth();if(net){net.DestroyAllMeshes();net.enabled=false;}
         if(anchors)anchors.enabled=false;
         if(backdrop)backdrop.enabled=false;
         capture.enabled=false;
@@ -227,7 +268,9 @@ public sealed partial class Feed {
     }
 #else
     public int Thermal=>0;
-    public bool Screened(Vector3 from,Vector3 to)=>false;
+    public bool ease;
+    // Without a phone the tests put up colliders of the layer of the relief.
+    public bool Relief;
     public int Surfaces=>stand==null?0:stand.Count;
     // Without a phone the tests move the camera and give the walls themselves.
     public System.Collections.Generic.List<Rift.Surface> stand;

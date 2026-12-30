@@ -122,7 +122,7 @@ public sealed class Fly : MonoBehaviour
     }
     public void Wake(float phase)
     {
-        distant=false; landing=approach=0; wingPhase=phase; legTime=1; seed=phase*1.37f; placed=false; grown=1; rise=face=Vector3.zero; rot=leave=0;
+        distant=false; walk=pacing=0; landing=approach=0; wingPhase=phase; legTime=1; seed=phase*1.37f; placed=false; grown=1; rise=face=Vector3.zero; rot=leave=0;
         if(Nest&&(veil>0||harm>0)) { veil=harm=0; tint=default; Paint(); }
         fall=-1; clock=phase; sitting=open=angry=false; spread=settle=hit=0; speed=last=push=Vector3.zero;
         if(body) { body.localRotation=Quaternion.identity; body.localPosition=Vector3.zero; }
@@ -245,6 +245,8 @@ public sealed class Fly : MonoBehaviour
     readonly Lump[] heap=new Lump[9];
     static readonly float[] Order={ 0,.12f,.20f,.30f,.40f,.44f,.48f,.52f };
     float rot, leave, seed;
+    public float walk;      // m/s on its feet
+    float pacing, step;
     public const float Collapse=1.5f, Stay=2.4f;
     // Whole, a little, badly and almost broken: 0, .3, .65, 1. The steps are seen from across a room.
     public static float Stage(float harm) => harm<.02f?0:harm<.36f?.3f:harm<.70f?.65f:1;
@@ -299,6 +301,8 @@ public sealed class Fly : MonoBehaviour
             left.Turn(twist,-sweep,-rise);
             right.Turn(twist,sweep,rise);
         }
+        // Three feet stand and three go, as all insects walk: the first and the last of one side with the middle one of the other.
+        pacing=Mathf.MoveTowards(pacing,sitting&&walk>0?1:0,dt*7); step=Mathf.Repeat(step+dt*walk/(.42f*Mathf.Max(.05f,length))*6.283f,6.283f);
         legTime+=dt;
         if(distant && legTime<.05f && !angry && !sitting && landing==0) return;
         legTime=0;
@@ -316,8 +320,9 @@ public sealed class Fly : MonoBehaviour
             float sway=3*Mathf.Sin(t*12+i*2)*tuck;
             float rub=pair==0?clean:0, arm=pair==0?focus*m.arm:0;
             float sweep=(pair==0?38:pair==1?31:13)*tuck;
-            hips[i].Turn((10+pace*3)*tuck+10*reach+arm-rub*26,-side*(-sweep+sway+11*reach-rub*(16+7*Mathf.Sin(t*31))),-side*12*tuck);
-            knees[i].Turn(27*tuck-sway+rub*10-(arm!=0?18*focus:0),side*12*tuck,-side*(31*tuck+6*Mathf.Abs(reach)));
+            float foot=step+((pair+(i<3?0:1))%2==0?0:3.1416f), swing=pacing*15*Mathf.Sin(foot), raise=pacing*13*Mathf.Max(0,Mathf.Cos(foot));
+            hips[i].Turn((10+pace*3)*tuck+10*reach+arm-rub*26,-side*(swing-sweep+sway+11*reach-rub*(16+7*Mathf.Sin(t*31))),-side*12*tuck);
+            knees[i].Turn(27*tuck-sway+rub*10-(arm!=0?18*focus:0),side*12*tuck,-side*(31*tuck+raise+6*Mathf.Abs(reach)));
             feet[i].Turn(-24*tuck,-side*(11*tuck+sway),side*(25*tuck+6*Mathf.Abs(reach)));
         }
         // The plates of the Queen open with her weak place and breathe a little in the air.

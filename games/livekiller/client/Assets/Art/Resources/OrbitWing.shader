@@ -14,6 +14,7 @@ Shader "Orbit/Wing"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "RoomDepth.cginc"
             sampler2D _MainTex; float _Veil; half4 _Room;
             struct Film
             {
@@ -21,25 +22,27 @@ Shader "Orbit/Wing"
                 float2 uv : TEXCOORD0;
                 half3 n : TEXCOORD1;
                 half3 v : TEXCOORD2;
+                float4 screen : TEXCOORD3;
             };
             Film vert(appdata_base v)
             {
                 Film o;
                 o.pos=UnityObjectToClipPos(v.vertex);
-                o.uv=v.texcoord.xy;
+                o.uv=v.texcoord.xy; o.screen=ComputeScreenPos(o.pos);
                 o.n=UnityObjectToWorldNormal(v.normal);
                 o.v=WorldSpaceViewDir(v.vertex);
                 return o;
             }
             half4 frag(Film f):SV_Target
             {
+                half seen=1-RoomHides(f.screen);
                 half3 v=normalize(f.v),n=normalize(f.n);
                 if(f.uv.x>1)
                 {
                     // The fan of the beat: densest where the wing turns back, nothing at the root.
                     half s=f.uv.x-1,b=f.uv.y;
                     half ends=exp(-b*9)+exp(-(1-b)*9);
-                    half a=(.050+.085*ends)*smoothstep(0,.22,s)*(1-smoothstep(.80,1,s))*smoothstep(0,.05,b)*smoothstep(0,.05,1-b)*(1-_Veil*.9);
+                    half a=(.050+.085*ends)*smoothstep(0,.22,s)*(1-smoothstep(.80,1,s))*smoothstep(0,.05,b)*smoothstep(0,.05,1-b)*(1-_Veil*.9)*seen;
                     return half4(tex2Dlod(_MainTex,float4(.72,.5,0,3)).rgb*1.15*_Room.rgb,a);
                 }
                 half4 c=tex2D(_MainTex,f.uv);
@@ -50,7 +53,7 @@ Shader "Orbit/Wing"
                 half glint=pow(saturate(abs(dot(n,normalize(v+half3(-.3,.9,-.2))))),24)*still;
                 c.rgb=lerp(c.rgb,c.rgb*.6+play*.5,.18*still)+glint*.35;
                 c.rgb*=_Room.rgb;
-                c.a=saturate(c.a+c.a*(1-nv)*.5+glint*.22*step(.02,c.a))*(1-_Veil*.9);
+                c.a=saturate(c.a+c.a*(1-nv)*.5+glint*.22*step(.02,c.a))*(1-_Veil*.9)*seen;
                 return c;
             }
             ENDCG

@@ -251,7 +251,29 @@ static class Harness {
         float Wall(bool hidden,Stage s,float time){g.walls.Clear();if(hidden)g.walls.Add(screen);Unit u=null;g.units.Clear();u=Put(1,new Vector3(0,0,2));for(int i=0;i<time*60;i++){Hold(u,new Vector3(0,0,2));u.stage=s;g.hp=100;if(!g.units.Contains(u))g.units.Add(u);Stub.Frame(1/60f);}return buzz.Wall(u);}
         Check(Wall(false,Stage.Patrol,.8f)==0,"a free fly is muffled");float little=Wall(true,Stage.Patrol,.18f),whole=Wall(true,Stage.Patrol,.8f);Check(little<whole&&whole>.95f,"behind a screen "+little+" "+whole);
         float alarm=Wall(true,Stage.Attack,.8f);Check(alarm>.1f&&alarm<=.351f,"an attack behind a screen "+alarm);
+        Furniture(f,head,actors,buzz);
         Console.WriteLine(checks+" checks passed");
+    }
+    // A phone with LiDAR: the client asks the relief of the room. Boxes stand for a cupboard before the player and a sofa.
+    static void Furniture(Feed f,Transform head,Dictionary<Unit,GameObject> actors,Buzz buzz){
+        f.stand=new List<Surface>{new Surface(Place.Floor,new[]{0,-1.5,0},new[]{3.0,0,0},new[]{0,0,3.0}),new Surface(Place.Wall,new[]{0,0,2.6},new[]{2.5,0,0},new[]{0,1.4,0})};
+        Physics.boxes.Clear();Physics.boxes.Add((new Vector3(-.4f,-1.5f,1.2f),new Vector3(.4f,.5f,1.6f)));Physics.boxes.Add((new Vector3(-2.2f,-1.5f,.6f),new Vector3(-1.2f,-.8f,1.8f)));Physics.boxes.Add((new Vector3(-2.5f,-1.5f,2.6f),new Vector3(2.5f,1.4f,3)));Physics.boxes.Add((new Vector3(-3,-1.9f,-3),new Vector3(3,-1.5f,3)));
+        f.Relief=true;Call("StartSolo",true);head.position=Vector3.zero;head.rotation=Quaternion.identity;Run(3);var g=Get<Match>("solo");Check(g.probe!=null&&g.senses>0,"the flies do not ask the relief");
+        // A shot stays in the cupboard; beside it and before it the same shot hits.
+        int Shoot(Vector3 at){Call("ClearUnits");g.units.Clear();Run(.7f);g.units.Clear();Set("ammo",9);g.rounds[g.weapon]=9;var u=Put(1,at);Stub.Frame(1/600f);Hold(u,at);head.rotation=Quaternion.LookRotation(at);int had=g.hits;Set("readyAt",0f);g.cooldown=0;Call("DrawUnits");Call("Trigger");int got=g.hits-had;head.rotation=Quaternion.identity;return got;}
+        Check(Shoot(new Vector3(0,.1f,2.1f))==0,"a shot through the cupboard");Check(Shoot(new Vector3(.8f,.1f,2.1f))==1,"a shot beside the cupboard");Check(Shoot(new Vector3(0,.1f,.9f))==1,"a shot before the cupboard");Check(Shoot(new Vector3(0,.1f,1.14f))==1,"a fly that sits on its door");
+        // Nobody is ever inside, the sounds behind it are muffled, the phone moves and loses its place.
+        Set("quest",Get<Story>("story").quests[1]);Call("StartSolo",true);g=Get<Match>("solo");Run(2);int inside=0,rests=0,walks=0;
+        for(int i=0;i<60*240&&(i<60*40||rests<=30||walks<=5);i++){      // four minutes at most: in a short game nobody may want to sit
+            if(Page=="Result"){Call("StartSolo",true);g=Get<Match>("solo");Run(2);}
+            float t=i/60f;g.hp=100;head.position=new Vector3(.3f*Mathf.Sin(t*.5f),.1f*Mathf.Sin(t),.2f*Mathf.Sin(t*.3f));head.rotation=Quaternion.Euler(0,t*(t<20?180:360),0);
+            if(i==60*15||i==60*30)sees=false;if(i==60*17||i==60*32)sees=true;if(i==60*18+30||i==60*33+30)Finger(480,300);Stub.Frame(1/60f);
+            foreach(var u in g.units){if(u.kind>3||u.stage==Stage.Spawn)continue;if(u.stage==Stage.Rest)rests++;if(u.stage==Stage.Rest&&u.creep>0)walks++;foreach(var b in Physics.boxes)if(Math.Min(Math.Min(Math.Min(u.x-b.a.x,b.b.x-u.x),Math.Min(u.y-b.a.y,b.b.y-u.y)),Math.Min(u.z-b.a.z,b.b.z-u.z))>.03)inside++;}
+            if(Page=="Pause"){Click("Продолжить");Run(1.2f);Click("Готов");}
+        }
+        sees=true;Console.WriteLine($"furniture: inside {inside}, resting {rests/60} s, walking {walks/60f:F1} s, questions {f.touches}");Check(inside==0&&rests>30&&walks>5&&f.touches>1000,"a fly inside the furniture, or nobody sits");
+        // Without the relief, a phone of another model or after the game: the planes alone, no question is asked.
+        f.Relief=false;Run(.1f);int asked=f.touches;Run(2);Check(g.probe==null&&f.touches==asked,"the relief is asked although there is none");Check(Get<Covers>("covers")!=null,"nothing hides the flies");Physics.boxes.Clear();Set("quest",null);
     }
     // The swatter, the arsenal, the drops, the wounds.
     static void Arms(){

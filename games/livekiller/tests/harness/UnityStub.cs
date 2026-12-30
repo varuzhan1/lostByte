@@ -14,7 +14,7 @@ public struct Vector2 {
     public static Vector2 ClampMagnitude(Vector2 v,float m)=>v.magnitude>m?v*(m/v.magnitude):v;
     public static implicit operator Vector2(Vector3 v)=>new Vector2(v.x,v.y);public static implicit operator Vector3(Vector2 v)=>new Vector3(v.x,v.y,0);
 }
-public struct Vector3 {public static bool operator==(Vector3 a,Vector3 b)=>(a-b).sqrMagnitude<1e-10f;public static bool operator!=(Vector3 a,Vector3 b)=>!(a==b);public override bool Equals(object o)=>o is Vector3 v&&x==v.x&&y==v.y&&z==v.z;public override int GetHashCode()=>0;
+public struct Vector3 {public static Vector3 ProjectOnPlane(Vector3 v,Vector3 n)=>v-n*(Dot(v,n)/Mathf.Max(1e-9f,Dot(n,n)));public void Normalize(){this=normalized;}public static bool operator==(Vector3 a,Vector3 b)=>(a-b).sqrMagnitude<1e-10f;public static bool operator!=(Vector3 a,Vector3 b)=>!(a==b);public override bool Equals(object o)=>o is Vector3 v&&x==v.x&&y==v.y&&z==v.z;public override int GetHashCode()=>0;
     public float x,y,z;public Vector3(float a,float b,float c=0){x=a;y=b;z=c;}
     public static Vector3 zero=>new Vector3();public static Vector3 one=>new Vector3(1,1,1);public static Vector3 up=>new Vector3(0,1,0);public static Vector3 down=>new Vector3(0,-1,0);
     public static Vector3 right=>new Vector3(1,0,0);public static Vector3 forward=>new Vector3(0,0,1);
@@ -115,7 +115,7 @@ public class AudioListener:Behaviour {public static bool pause;}
 public class AudioClip:Object {public float[] data;public int rate;public static AudioClip Create(string n,int len,int ch,int hz,bool s)=>new AudioClip{name=n,data=new float[len],rate=hz};public float length=>data.Length/(float)rate;public bool SetData(float[] d,int o){data=(float[])d.Clone();return true;}}
 public enum AudioRolloffMode{Logarithmic}public class AudioLowPassFilter:Behaviour {public float cutoffFrequency;}public enum AudioReverbPreset{Livingroom,Auditorium,Plain}public class AudioReverbFilter:Behaviour {public AudioReverbPreset reverbPreset;}
 public class AudioSource:Behaviour {public AudioClip clip;public float volume=1,panStereo,pitch=1,spatialBlend,dopplerLevel,minDistance,maxDistance,spread;public AudioRolloffMode rolloffMode;public bool bypassListenerEffects;public void PlayDelayed(float t)=>Play();public bool loop,isPlaying,playOnAwake;public float time;public void Play(){isPlaying=true;if(!loop)Stub.sounds.Add(clip.name);}public void Stop()=>isPlaying=false;}
-public class Mesh:Object {public void SetUVs(int c,List<Vector2> v){}
+public class Mesh:Object {public void Clear(){}public void SetUVs(int c,List<Vector2> v){}
     public Vector3[] vertices=new Vector3[0];public int[] triangles=new int[0];public Color32[] colors32=new Color32[0];public Vector2[] uv;public Vector3[] normals;
     public void SetVertices(List<Vector3> v)=>vertices=v.ToArray();public void SetColors(List<Color32> v)=>colors32=v.ToArray();public void SetNormals(List<Vector3> v)=>normals=v.ToArray();public void SetTriangles(List<int> v,int s)=>triangles=v.ToArray();
     public void RecalculateNormals(){}public void RecalculateBounds(){}public void MarkDynamic(){}public Rendering.IndexFormat indexFormat;public void UploadMeshData(bool b){}public int vertexCount=>vertices.Length;
@@ -152,6 +152,23 @@ public static class SystemInfo {public static bool supportsGyroscope;public stat
 public enum SystemLanguage{English,Russian}[Flags]public enum UserAuthorization{WebCam}
 public static class Application {public static string persistentDataPath=System.IO.Path.GetFullPath("builds/harness/save-"+System.Environment.ProcessId);public static bool isMobilePlatform=true;public static SystemLanguage systemLanguage=SystemLanguage.Russian;public static string version="1.0.0",identifier="stub";public static int targetFrameRate;public delegate void LowMemoryCallback();public static event LowMemoryCallback lowMemory;public static void RaiseLowMemory()=>lowMemory?.Invoke();
     public static bool HasUserAuthorization(UserAuthorization a)=>false;public static object RequestUserAuthorization(UserAuthorization a)=>null;public static void OpenURL(string s)=>Stub.opened=s;}
+public struct RaycastHit {public float distance;public Vector3 point,normal;}
+public static class Physics {
+    // Balls and rays against boxes: min and max corners.
+    public static readonly System.Collections.Generic.List<(Vector3 a,Vector3 b)> boxes=new System.Collections.Generic.List<(Vector3,Vector3)>();
+    static bool Hit(Vector3 o,Vector3 d,float most,float r,out RaycastHit h){
+        h=default;float best=float.MaxValue;
+        foreach(var s in boxes){float t0=0,t1=most;Vector3 n=Vector3.zero;bool miss=false,outside=false;
+            for(int i=0;i<3&&!miss;i++){float lo=(i==0?s.a.x:i==1?s.a.y:s.a.z)-r,hi=(i==0?s.b.x:i==1?s.b.y:s.b.z)+r,p=i==0?o.x:i==1?o.y:o.z,q=i==0?d.x:i==1?d.y:d.z;
+                if(Mathf.Abs(q)<1e-7f){if(p<=lo||p>=hi)miss=true;continue;}
+                float e=(lo-p)/q,f=(hi-p)/q,sign=-1;if(e>f){var t=e;e=f;f=t;sign=1;}if(e>t0){t0=e;outside=true;n=i==0?new Vector3(sign,0,0):i==1?new Vector3(0,sign,0):new Vector3(0,0,sign);}if(f<t1)t1=f;if(t0>t1)miss=true;}
+            if(miss||!outside||t0>=best)continue;best=t0;h.distance=t0;h.normal=n;h.point=o+d*t0-n*r;}
+        return best<float.MaxValue;
+    }
+    public static bool SphereCast(Vector3 o,float r,Vector3 d,out RaycastHit h,float most,int layers)=>Hit(o,d,most,r,out h);
+    public static bool Raycast(Vector3 o,Vector3 d,out RaycastHit h,float most,int layers)=>Hit(o,d,most,0,out h);
+    public static bool Raycast(Vector3 o,Vector3 d,float most,int layers)=>Hit(o,d,most,0,out _);
+}
 public static class QualitySettings {public static float lodBias=1;public static int vSyncCount,antiAliasing;}public static class RenderSettings {public static Color ambientLight;public static Rendering.DefaultReflectionMode defaultReflectionMode;public static Texture customReflectionTexture;public static float reflectionIntensity;}
 public static class PlayerPrefs {public static Dictionary<string,object> d=new Dictionary<string,object>();static T G<T>(string k,T v)=>d.TryGetValue(k,out var o)?(T)o:v;public static int GetInt(string k,int v=0)=>G(k,v);public static float GetFloat(string k,float v=0)=>G(k,v);public static string GetString(string k,string v="")=>G(k,v);public static void SetString(string k,string v)=>d[k]=v;public static void SetInt(string k,int v)=>d[k]=v;public static void SetFloat(string k,float v)=>d[k]=v;public static bool HasKey(string k)=>d.ContainsKey(k);public static void Save(){}public static void DeleteKey(string k)=>d.Remove(k);}
 public static class Handheld {public static void Vibrate(){}}public static class Debug {public static void LogWarning(object o){}public static void LogError(object o){}public static void LogException(Exception e)=>throw e;public static void Log(object o){}}

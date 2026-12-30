@@ -69,7 +69,7 @@ public sealed class Buzz {
             var d=at-here;float front=d.magnitude>.05f?Vector3.Dot(d.normalized,ear.forward):1;
             // A found wall or a table between the fly and the ear: darker and quieter, in a fifth of a second. Asked eight times a second.
             // An attack stays clear enough to be heard in time.
-            if(Time.time>=w.ask){w.ask=Time.time+.125f;w.hidden=game.Blocked(u)||screened!=null&&screened(at,here);}
+            if(Time.time>=w.ask){w.ask=Time.time+.125f;w.hidden=game.Blocked(u)||screened!=null&&screened(here,at);}
             w.wall=Mathf.MoveTowards(w.wall,w.hidden?angry?.35f:1:0,dt*5);
             w.shade.cutoffFrequency=(front>0?22000:Mathf.Lerp(9000,3600,-front))*Mathf.Pow(front>0?.09f:.4f,w.wall);
             w.source.pitch=w.pitch;w.source.volume=w.volume*(1-.35f*w.wall);

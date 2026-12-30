@@ -112,7 +112,7 @@ public partial class Arena:MonoBehaviour {
         foreach(var pair in actors){pair.Value.SetActive(false);pool[pair.Key.skin].Push(pair.Value);}
         actors.Clear();
         foreach(var fly in falling)fly.Finish();
-        falling.Clear();splats=0;buzz.Silence();if(traces)traces.Clear();if(shades){shades.Begin();shades.End();}DropSpits();
+        falling.Clear();splats=0;buzz.Silence();if(traces)traces.Clear();if(covers)covers.Clear();if(shades){shades.Begin();shades.End();}DropSpits();
     }
     void DrawUnits(){
         removed.Clear();
@@ -143,17 +143,26 @@ public partial class Arena:MonoBehaviour {
                 // Feet on the surface, the back away from it.
                 var s=u.on;
                 var up=Vector3.Cross(new Vector3((float)s.ax,(float)s.ay,(float)s.az),new Vector3((float)s.bx,(float)s.by,(float)s.bz)).normalized;
-                if(Vector3.Dot(up,tr.position-transform.position)>0)up*=-1;
+                if(!s.patch&&Vector3.Dot(up,tr.position-transform.position)>0)up*=-1;
                 var turn=Quaternion.FromToRotation(Vector3.up,up);
                 if(u.kind==Mission.Nest){
                     if(u.brood<fly.brood)fly.Release();fly.brood=u.brood;
                     var at=fly.Follow(tr.position,dt);fly.Grow(up,at,1-(float)u.hp/u.full);tr.rotation=fly.Stick(up,transform.position-at);tr.position=at+up*.2f*(float)u.size;
                 }
-                else{tr.rotation=Quaternion.Slerp(tr.rotation,turn*Quaternion.Euler(0,(float)u.offset*60,0),1-Mathf.Exp(-9*dt));lift=up*.25f*(float)u.size*Mathf.Min(1,(u.age-u.since)/40f);}
+                else{
+                    // It sits as it came and turns only when it walks.
+                    var head=new Vector3((float)u.hx,(float)u.hy,(float)u.hz);fly.walk=(float)u.creep;
+                    tr.rotation=Quaternion.Slerp(tr.rotation,head.sqrMagnitude>.5f?Quaternion.LookRotation(head,up):turn*Quaternion.Euler(0,(float)u.offset*60,0),1-Mathf.Exp(-9*dt));lift=up*.25f*(float)u.size*Mathf.Min(1,(u.age-u.since)/40f);}
             }else{
                 // The head looks where the fly flies; before an attack and during it at the player. The turn is quick, as saccades are.
                 var ahead=fly.angry?transform.position-tr.position:Way(u);
                 if(fly.angry||ahead.magnitude>.12f)tr.rotation=Quaternion.Slerp(tr.rotation,Quaternion.LookRotation(Flat(ahead)),1-Mathf.Exp(-14*Time.deltaTime));
+                // The last hand's breadth: the body turns its feet to the surface before they touch it.
+                if(u.to!=null&&fly.approach>0){
+                    var s=u.to;var up=new Vector3((float)s.nx,(float)s.ny,(float)s.nz);if(!s.patch&&Vector3.Dot(up,tr.position-transform.position)>0)up*=-1;
+                    var along=Vector3.ProjectOnPlane(Way(u),up);if(along.sqrMagnitude<1e-4f)along=Vector3.ProjectOnPlane(tr.forward,up);
+                    if(along.sqrMagnitude>1e-6f)tr.rotation=Quaternion.Slerp(tr.rotation,Quaternion.LookRotation(along,up),1-Mathf.Exp(-16*fly.approach*dt));
+                }
             }
             if(!fly.Nest)tr.position+=fly.Rise(lift,dt);
             tr.localScale=Vector3.one*(float)u.size*fly.Grown*(u.kind==Mission.Nest&&mission!=null&&mission.bare?.001f:Mathf.Min(1,u.age/35f));
@@ -168,13 +177,16 @@ public partial class Arena:MonoBehaviour {
     void CastShades(){
         if(!shades)shades=Shades.Make();
         var found=mission!=null?mission.room:solo.walls;shades.Begin();
-        foreach(var pair in actors){Unit u=pair.Key;if(u.kind!=Mission.Nest&&u.Veil<.5)Cast(found,pair.Value.transform.position,(float)u.size*Mathf.Min(1,u.age/35f));}
+        foreach(var pair in actors){Unit u=pair.Key;if(u.kind!=Mission.Nest&&u.Veil<.5)Cast(found,pair.Value.transform.position,(float)u.size*Mathf.Min(1,u.age/35f),u.stage==Stage.Rest?u.on:u.to);}
         foreach(var fly in falling)if(!fly.Nest)Cast(found,fly.transform.position,fly.transform.localScale.x);
         shades.End();
     }
-    void Cast(List<Surface> found,Vector3 p,float size){
+    void Cast(List<Surface> found,Vector3 p,float size,Surface own=null){
         Surface best=null;double near=ShadeReach,side=0;
-        foreach(var s in found){
+        // A place on the relief is in no list of the room: only its own fly knows it.
+        bool patch=own!=null&&own.patch;
+        if(patch){side=own.Side(p.x,p.y,p.z);near=System.Math.Abs(side);if(near<ShadeReach)best=own;}
+        else foreach(var s in found){
             if(s.guess&&feed.Spatial)continue;
             double d=s.Side(p.x,p.y,p.z),a=System.Math.Abs(d);if(a>=near||!s.Holds(p.x-s.nx*d,p.y-s.ny*d,p.z-s.nz*d))continue;
             near=a;best=s;side=d;
@@ -182,8 +194,8 @@ public partial class Arena:MonoBehaviour {
         if(best==null)return;
         var n=new Vector3((float)best.nx,(float)best.ny,(float)best.nz);var at=p-n*(float)side;float part=(float)near/ShadeReach,r=size*.60f+(float)near*.22f;
         // At the edge of a table the shadow gets smaller instead of hanging in the air.
-        for(int i=0;i<3&&!best.Holds(at.x,at.y,at.z,r);i++)r*=.7f;
-        if(!best.Holds(at.x,at.y,at.z,r))return;
+        for(int i=0;i<3&&!patch&&!best.Holds(at.x,at.y,at.z,r);i++)r*=.7f;
+        if(!patch&&!best.Holds(at.x,at.y,at.z,r))return;
         shades.Add(at,side<0?n*-1:n,r,.62f*(1-part)*(1-part)*Mathf.Clamp(lamp.g,.45f,1));
     }
     static Vector3 Way(Unit u)=>new Vector3((float)u.vx,(float)u.vy,(float)u.vz);
@@ -202,6 +214,8 @@ public partial class Arena:MonoBehaviour {
             // Also right at the lens: a fly that is around the start of the ray is hit.
             float z=Mathf.Max(0,Vector3.Dot(pos,ray.direction));
             if(z<depth&&(pos-ray.direction*z).magnitude<pair.Key.size*BodySize){
+                // Not through a table or a wall: the shot stays in them.
+                if(solo.Shut(ray.origin.x,ray.origin.y,ray.origin.z,ray.direction.x,ray.direction.y,ray.direction.z,z-pair.Key.size*.5-.04))continue;
                 nearest=pair.Key;depth=z;
             }
         }

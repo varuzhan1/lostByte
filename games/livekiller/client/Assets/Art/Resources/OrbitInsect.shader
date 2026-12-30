@@ -23,6 +23,7 @@ Shader "Orbit/Insect"
         #pragma target 3.0
         #include "UnityCG.cginc"
         #include "Lighting.cginc"
+        #include "RoomDepth.cginc"
         half4 _Tint; float _Veil; float4 _Cut;
         half4 _Room;      // brightness and colour of the real room, set by the game every frame
         float _Size, _Dull;
@@ -44,7 +45,7 @@ Shader "Orbit/Insect"
             #pragma fragment frag
             #pragma multi_compile _ LOD_FADE_CROSSFADE
             float _Edge;
-            struct Rim { float4 clip : SV_POSITION; float side : TEXCOORD0; };
+            struct Rim { float4 clip : SV_POSITION; float side : TEXCOORD0; float4 screen : TEXCOORD1; };
             Rim vert(appdata_base v)
             {
                 float4 clip=UnityObjectToClipPos(v.vertex);
@@ -54,9 +55,9 @@ Shader "Orbit/Insect"
                 float seen=_Size*abs(UNITY_MATRIX_P._m11)*.5/max(.02,clip.w);
                 float wide=lerp(1.45,.30,smoothstep(.04,.34,seen))*lerp(.75,1,saturate(_Room.g*1.2-.2));
                 clip.xy+=d*float2(_ScreenParams.y/_ScreenParams.x,1)*_Edge*wide*clip.w/460;
-                Rim o; o.clip=clip; o.side=dot(_Cut,float4(mul(unity_ObjectToWorld,v.vertex).xyz,1)); return o;
+                Rim o; o.clip=clip; o.screen=ComputeScreenPos(clip); o.side=dot(_Cut,float4(mul(unity_ObjectToWorld,v.vertex).xyz,1)); return o;
             }
-            half4 frag(Rim s):SV_Target { clip(s.side); Fade(s.clip,_Veil*.97); return half4(.02,.02,.022,1); }
+            half4 frag(Rim s):SV_Target { clip(s.side); Fade(s.clip,max(_Veil*.97,RoomHides(s.screen))); return half4(.02,.02,.022,1); }
             ENDCG
         }
         Pass
@@ -76,12 +77,13 @@ Shader "Orbit/Insect"
                 half3 b : TEXCOORD2;
                 half3 n : TEXCOORD3;
                 float3 at : TEXCOORD4;
+                float4 screen : TEXCOORD5;
             };
             Skin vert(appdata_tan v)
             {
                 Skin o;
                 o.clip=UnityObjectToClipPos(v.vertex);
-                o.uv=v.texcoord.xy;
+                o.uv=v.texcoord.xy; o.screen=ComputeScreenPos(o.clip);
                 o.at=mul(unity_ObjectToWorld,v.vertex).xyz;
                 o.n=UnityObjectToWorldNormal(v.normal);
                 o.t=UnityObjectToWorldDir(v.tangent.xyz);
@@ -90,7 +92,7 @@ Shader "Orbit/Insect"
             }
             half4 frag(Skin s,fixed face:VFACE):SV_Target
             {
-                Fade(s.clip,_Veil*.88);
+                Fade(s.clip,max(_Veil*.88,RoomHides(s.screen)));
                 clip(dot(_Cut,float4(s.at,1)));
                 half4 m=tex2D(_Mask,s.uv);
                 half3 relief=UnpackNormal(tex2D(_BumpMap,s.uv));

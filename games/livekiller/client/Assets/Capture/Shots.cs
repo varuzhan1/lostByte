@@ -29,6 +29,7 @@ public partial class Arena {
             if(Array.IndexOf(args,"-rooms")>=0){OwnAll();yield return Rooms(args[Array.IndexOf(args,"-rooms")+1]);continue;}
             if(Array.IndexOf(args,"-story")>=0){yield return Chapter();continue;}
             if(Array.IndexOf(args,"-moods")>=0){quest=story.quests[0];weapon=viewing=Emitter.Swatter;StartSolo(true);bare=true;yield return new WaitForSeconds(3);levelAt=-99;yield return Moods();bare=false;ExitGame();continue;}
+            if(Array.IndexOf(args,"-room")>=0){yield return Furnished();continue;}
             if(Array.IndexOf(args,"-detail")>=0){yield return Detail();continue;}
             if(Array.IndexOf(args,"-new")>=0){yield return Fresh();continue;}
             if(Array.IndexOf(args,"-boss")>=0){yield return Bosses();continue;}

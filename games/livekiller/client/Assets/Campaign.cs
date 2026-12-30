@@ -63,6 +63,8 @@ public partial class Arena {
         mission.zones.Confirm(0,0,0);      // the place where the player stands now is the first room
         fitted=!feed.Spatial;mission.bare=feed.Spatial;sign=0;levelAt=Time.time;
     }
+    Covers covers;
+    Probe feel;
     // Called in every frame of a game: the walls of the real room, and the course of a mission.
     void Lead(){
         // The planes grow while the player looks around, so they are read again and again.
@@ -73,8 +75,12 @@ public partial class Arena {
                 if(mission==null)solo.walls=room;
                 else if(!fitted){mission.Refit(room);fitted=true;}
                 else mission.Learn(room);
+                // Real things hide the flies that are behind them: the relief where there is one, otherwise the planes.
+                if(!covers)covers=Covers.Make();if(feed.Relief)covers.Clear();else covers.Show(solo.walls);
             }
         }
+        if(feel==null)feel=feed.Touch;
+        solo.probe=feed.Relief?feel:null;solo.senseEvery=effective==0?18:10;      // a slow phone asks half as often
         var m=mission;if(m==null)return;
         int now=m.quest.Waves?m.wave:m.quest.goal=="boss"?m.phase+1:1;
         if(sign!=now){if(sign>0){Sfx(Fx.Level);Feel(Haptic.Event);}sign=now;levelAt=Time.time;}

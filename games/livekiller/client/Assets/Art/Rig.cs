@@ -17,7 +17,11 @@ public sealed class Rig : MonoBehaviour
         public GameObject gloves;
         public Material skin;
 #if UNITY_5_3_OR_NEWER
-        public readonly List<(Transform joint, Quaternion pose)> grip=new List<(Transform,Quaternion)>();
+        public readonly List<(Transform joint, Quaternion pose, int hand)> grip=new List<(Transform,Quaternion,int)>();
+        public Transform stock, shifted;
+        public Vector3 shift, shiftedTo;
+        public readonly Transform[] hands=new Transform[2];
+        public readonly Vector3[] held=new Vector3[2];
 #endif
         public Transform fore, palm;
         public Quaternion foreRest, palmRest;
@@ -218,39 +222,63 @@ public sealed class Rig : MonoBehaviour
         ready.Add(loading,arms);
     }
 #if UNITY_5_3_OR_NEWER
-    // The three support fingers of the right hand are rigid relative to the palm
-    // in every authored clip. Keep the trigger finger, thumb and left hand animated.
-    static void FitGrip(Arms arms,int model)
+    // Degrees of the three joints of a finger from Idle and its turn aside; "hand": millimetres to the right, up and forward. Found by Editor/PlayCheck.cs: a finger closes until it touches the item, then looked at one by one.
+    static readonly Dictionary<int,(string finger,float a,float b,float c,float d)[]> Fits=new Dictionary<int,(string,float,float,float,float)[]>
     {
-        if(model!=6&&model!=9)return;
+        { 2, new[]{ ("middle_R",14f,54f,34f,-10f),("ring_R",14f,14f,4f,-5f),("pinky_R",4f,0f,0f,0f),("thumb_L",35f,12f,0f,0f) } },
+        { 4, new[]{ ("middle_R",30f,-50f,-38f,0f),("ring_R",28f,-66f,-40f,0f),("pinky_R",-10f,-40f,-25f,0f) } },
+        { 5, new[]{ ("middle_R",10f,50f,30f,-12f),("ring_R",12f,10f,5f,-6f) } },
+        { 6, new[]{ ("hand_R",0f,-6f,10f,0f),("middle_R",23f,-44f,-28f,-12f),("ring_R",-57f,-43f,-31f,-6f),("pinky_R",-58f,80f,55f,0f) } },
+        { 9, new[]{ ("ring_R",8f,37f,30f,0f),("thumb_L",35f,12f,0f,0f) } }
+    };
+    // The axis about which the fingers of one hand bend; taken from the finger that is bent most, so it does not depend on the axes of the file.
+    public static Vector3 Flexion(Transform body,string side)
+    {
+        var bones=body.GetComponentsInChildren<Transform>(true); var best=Vector3.zero;
+        foreach(var finger in new[]{ "middle","ring","pinky","index" })
+        {
+            var j=new Vector3[3]; bool all=true;
+            for(int i=0;i<3;i++) { var t=System.Array.Find(bones,x=>x.name==finger+"_"+(i+1)+side); if(t) j[i]=t.position; else all=false; }
+            if(!all) continue;
+            var axis=Vector3.Cross((j[1]-j[0]).normalized,(j[2]-j[1]).normalized); if(axis.sqrMagnitude>best.sqrMagnitude) best=axis;
+        }
+        return best.normalized;
+    }
+    void FitGrip(Arms arms,int model)
+    {
         var bones=arms.body.GetComponentsInChildren<Transform>(true);
         Transform Bone(string name)=>System.Array.Find(bones,t=>t.name==name);
-        var a=Bone("ring_1_R");var b=Bone("ring_2_R");var c=Bone("ring_3_R");
-        if(!a||!b||!c)return;
-        // Derive the flexion axis from the sampled rig, independent of FBX axis conversion.
-        var axis=Vector3.Cross(b.position-a.position,c.position-b.position);
-        if(model==9){
-            a=Bone("middle_1_R");b=Bone("middle_2_R");c=Bone("middle_3_R");
-            if(!a||!b||!c)return;
-            axis=Vector3.Cross(b.position-a.position,c.position-b.position);
-        }
-        if(axis.sqrMagnitude<1e-10f)return;
-        axis.Normalize();
-        void Fit(string finger,float baseAngle,float middle,float tip){
-            void Joint(int n,float degrees){
-                var joint=Bone(finger+"_"+n+"_R");
-                if(!joint)return;
-                var localAxis=joint.parent.InverseTransformDirection(axis);
-                arms.grip.Add((joint,Quaternion.AngleAxis(degrees,localAxis)*joint.localRotation));
+        arms.stock=Bone("weapon");
+        for(int i=0;i<2;i++) { arms.hands[i]=Bone(i==0?"hand_R":"hand_L"); if(arms.stock&&arms.hands[i]) arms.held[i]=arms.stock.InverseTransformPoint(arms.hands[i].position); }
+        if(!Fits.TryGetValue(model,out var list)||!arms.stock) return;
+        foreach(var f in list)
+        {
+            string side=f.finger.Substring(f.finger.Length-2), name=f.finger.Substring(0,f.finger.Length-2);
+            if(name=="hand") { arms.shifted=Bone("forearm"+side); arms.shift=arms.stock.InverseTransformVector(transform.TransformVector(new Vector3(f.a,f.b,f.c)*.001f)); continue; }
+            // A thumb leans forward along the item, the other fingers bend.
+            var axis=name=="thumb"?transform.right:Flexion(arms.body.transform,side); if(axis==Vector3.zero) continue;
+            for(int n=1;n<4;n++)
+            {
+                var joint=Bone(name+"_"+n+side); if(!joint) continue;
+                var turn=Quaternion.AngleAxis(n==1?f.a:n==2?f.b:f.c,joint.parent.InverseTransformDirection(axis))*joint.localRotation;
+                if(n==1&&f.d!=0) { var next=Bone(name+"_2"+side); turn=Quaternion.AngleAxis(f.d,joint.parent.InverseTransformDirection(Vector3.Cross(axis,(next.position-joint.position).normalized)))*turn; }
+                arms.grip.Add((joint,turn,side=="_R"?0:1));
             }
-            Joint(1,baseAngle);Joint(2,middle);Joint(3,tip);
         }
-        // Offsets in degrees from Idle, fitted against the individual grip surfaces.
-        if(model==6){
-            Fit("middle",76,-49,-48);
-            Fit("ring",-9,3,-39);
-            Fit("pinky",-15,32,20);
-        }else Fit("ring",8,37,30);
+    }
+    // Only a hand that is at its place on the item is corrected: with a magazine in it or in the air it moves as it was animated.
+    void Hold(Arms arms)
+    {
+        if(arms.grip.Count==0) return;
+        float unit=arms.stock.lossyScale.x, right=1, left=1;
+        for(int i=0;i<2;i++) if(arms.hands[i])
+        {
+            float away=(arms.stock.InverseTransformPoint(arms.hands[i].position)-arms.held[i]).magnitude*unit, k=1-Mathf.SmoothStep(0,1,(away-.012f)/.05f);
+            if(i==0) right=k; else left=k;
+        }
+        // A clip that stands still does not write its bones again: the same place is not moved twice.
+        if(arms.shifted&&arms.shifted.localPosition!=arms.shiftedTo) { arms.shifted.position+=arms.stock.TransformVector(arms.shift*right); arms.shiftedTo=arms.shifted.localPosition; }
+        foreach(var item in arms.grip) item.joint.localRotation=Quaternion.Slerp(item.joint.localRotation,item.pose,item.hand==0?right:left);
     }
     // The hand holds the swatter as it was modelled; the forearm turns about the wrist towards the shoulder, so the sleeve never ends in the picture.
     static readonly Vector3 Shoulder=new Vector3(.30f,-.34f,-.12f);
@@ -284,7 +312,7 @@ public sealed class Rig : MonoBehaviour
     {
         Backlight();
         if(equipped<0||stood)return;
-        foreach(var item in ready[equipped].grip)item.joint.localRotation=item.pose;
+        Hold(ready[equipped]);
         if(equipped==Swatter)Reach(ready[equipped]);
     }
 #endif
@@ -420,7 +448,7 @@ public sealed class Rig : MonoBehaviour
         var arms=equipped<0?null:ready[equipped];
         if(arms!=null) Wear(arms,equipped);
         if(stand!=stood) { stood=stand; first=true; if(!stand) draw=0; }
-        if(arms!=null&&arms.gloves.activeSelf==stand) { arms.gloves.SetActive(!stand); arms.skin.SetFloat("_Dim",1); }
+        if(arms!=null&&arms.gloves.activeSelf==stand) { arms.gloves.SetActive(!stand); arms.skin.SetFloat("_Dim",1); arms.skin.SetFloat("_InRoom",stand?0:1); }
         if(stand) { if(arms!=null) Stand(arms,dt); return; }
         if(arms!=null)
         {

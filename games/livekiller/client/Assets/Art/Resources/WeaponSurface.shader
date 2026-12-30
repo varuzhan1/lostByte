@@ -10,6 +10,7 @@ Shader "Arms/Surface"
         _Mask ("Mask", 2D) = "white" {}
         _Exposure ("Exposure", Float) = 1.7
         _Dim ("Brightness", Float) = 1
+        _InRoom ("How much the light of the real room changes it", Range(0,1)) = 1
         _Paint ("Paint, share", Vector) = (1,1,1,0)
         _Gloss ("Gloss of the paint", Float) = 0
         _Grain ("Size of the pattern", Float) = 30
@@ -21,7 +22,8 @@ Shader "Arms/Surface"
         #pragma target 3.0
         #pragma surface surf StandardSpecular finalcolor:show noshadow noforwardadd nolightmap nodynlightmap nodirlightmap nofog nometa exclude_path:deferred exclude_path:prepass
         sampler2D _MainTex, _BumpMap, _Mask;
-        half _Exposure, _Dim, _Gloss;
+        half _Exposure, _Dim, _Gloss, _InRoom;
+        half4 _Room;      // set by the game every frame, see Boss.cs; the menu keeps the light of the studio
         half4 _Paint;
         float _Grain;
         float dot2(float2 p) { return frac(sin(dot(p,float2(41.3,289.1)))*4375.85); }
@@ -61,7 +63,8 @@ Shader "Arms/Surface"
         }
         void show(Input i, SurfaceOutputStandardSpecular o, inout half4 c)
         {
-            half3 light=c.rgb*_Exposure*_Dim;
+            // In the hands of the player the weapon stands in his room: darker and warmer with it, but never lost in the dark.
+            half3 light=c.rgb*_Exposure*_Dim*lerp(half3(1,1,1),max(half3(.52,.52,.52),lerp(half3(1,1,1),_Room.rgb,.85)),_InRoom);
             light=light*(1+light*.12)/(1+light*.42);      // bright spots roll off instead of burning out
             #ifdef UNITY_COLORSPACE_GAMMA
             light=LinearToGammaSpace(light);

@@ -18,14 +18,16 @@ defaults:
   run:
     working-directory: games/livekiller
 jobs:
-  key:      # a wrong secret is found in seconds, not after the whole build
-    if: contains(github.ref_name, '-upload-') || contains(github.ref_name, '-testflight-')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  xcode:
+    runs-on: macos-15-intel      # macos-15 (Apple silicon) compiles three times faster, but GitHub often has none free; the export fits both
+    timeout-minutes: 120
+    permissions:
+      contents: write      # a draft release is visible only with this right; nothing is written
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - name: Check the Apple key
+      - name: Check the Apple key      # a wrong secret is found in seconds, not after the whole build
+        if: contains(github.ref_name, '-upload-') || contains(github.ref_name, '-testflight-')
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -35,16 +37,6 @@ jobs:
           export ASC_KEY_PATH="$RUNNER_TEMP/asc.p8"; trap 'rm -f "$ASC_KEY_PATH"' EXIT
           (umask 077; printf '%s\n' "$P8" > "$ASC_KEY_PATH")
           node scripts/release.cjs check-key
-  xcode:
-    needs: key
-    if: ${{ !cancelled() && (needs.key.result == 'success' || needs.key.result == 'skipped') }}
-    runs-on: macos-15-intel      # macos-15 (Apple silicon) compiles three times faster, but GitHub often has none free; the export fits both
-    timeout-minutes: 120
-    permissions:
-      contents: write      # a draft release is visible only with this right; nothing is written
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
       - name: Release gate
         if: contains(github.ref_name, '-upload-')
         run: node -e "const no=require('./scripts/release.cjs').blockers();if(no.length){console.error('Release is blocked:\n - '+no.join('\n - '));process.exit(1);}"

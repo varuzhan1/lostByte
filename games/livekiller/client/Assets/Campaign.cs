@@ -165,7 +165,10 @@ public partial class Arena {
             Shade(new Rect(340,86,280,18),m.Endless?Minutes(m.tick/Match.Rate):Task(m),m.Endless?16:13,white);
         }
         // Beside a living boss the swarm is only its help: without it there is nothing to count.
-        if(m.boss==null||m.boss.hp<=0||m.Left>0)Shade(new Rect(330,m.boss!=null?108:104,300,18),Say(T("Left here: ","Осталось здесь: "),m.Left)+(m.Rooms>1?Say(T("     Room ","     Комната "),m.stage,Of(m.Rooms)):""),12,m.Left<=1?cyan:white);
+        // How many are left is told when it changes and at the end; the rest of the time the line is not there.
+        if(m.Left!=toldLeft||m.stage!=toldStage){toldLeft=m.Left;toldStage=m.stage;toldAt=Time.time;}
+        float t=Time.time-levelAt;bool wave=sign>1&&t>=0&&t<=Opening;
+        if(!wave&&(m.Left<=3||Time.time-toldAt<4)&&(m.boss==null||m.boss.hp<=0||m.Left>0))Shade(new Rect(330,m.boss!=null?108:104,300,18),Say(T("Left here: ","Осталось здесь: "),m.Left)+(m.Rooms>1?Say(T("     Room ","     Комната "),m.stage,Of(m.Rooms)):""),12,m.Left<=1?cyan:white);
         CakeHud();
         if(m.Away){
             var z=m.zones.active;Pic(new Rect(230,140,500,70),bar,new Color(ink.r,ink.g,ink.b,.55f));
@@ -173,15 +176,21 @@ public partial class Arena {
             Shade(new Rect(230,178,500,26),T("Everything waits. Come back calmly.","Всё ждёт. Спокойно вернись."),15,white);
             Arrow(new Vector3((float)z.x,(float)z.y,(float)z.z),false);return;
         }
-        float t=Time.time-levelAt;const float length=2.4f;
+        const float length=Opening;
         if(t<0||t>length)return;
         float show=Mathf.SmoothStep(0,1,t*4)*Mathf.SmoothStep(0,1,(length-t)*3);
+        // The next wave comes in the middle of a fight: a small line under the goal, never over the reticle.
+        if(wave){
+            var name=white;name.a=show;var why=cyan;why.a=show;
+            Shade(new Rect(280,110,400,34),m.quest.Waves?Say(T("Wave ","Волна "),sign):Say(T("Phase ","Фаза "),sign),24,name,true);
+            Shade(new Rect(280,144,400,22),m.quest.goal=="boss"?m.quest.mutant?T("It becomes faster","Он становится быстрее"):T("She calls the swarm","Она зовёт рой"):T("They come again","Они возвращаются"),14,why);return;
+        }
         Pic(new Rect(480-330*show,136,660*show,122),bar,new Color(ink.r,ink.g,ink.b,.34f*show));
         var head=white;head.a=show;var low=cyan;low.a=show;
-        bool first=sign<=1;
-        Shade(new Rect(150,150,660,54),first?Name(m.quest):m.quest.Waves?Say(T("Wave ","Волна "),sign):Say(T("Phase ","Фаза "),sign),38,head,true);
-        Shade(new Rect(150,210,660,28),first?Aim(m.quest):m.quest.goal=="boss"?m.quest.mutant?T("It becomes faster","Он становится быстрее"):T("She calls the swarm","Она зовёт рой"):T("They come again","Они возвращаются"),18,low);
+        Shade(new Rect(150,150,660,54),Name(m.quest),38,head,true);
+        Shade(new Rect(150,210,660,28),Aim(m.quest),18,low);
     }
+    int toldLeft=-1,toldStage;float toldAt=-9;
     // An arrow at the edge of the screen: an attack from outside the view, the Queen, a nest after some time of searching,
     // and the nearest fly when none is in sight. It shows the side only; the player aims.
     void Arrows(){

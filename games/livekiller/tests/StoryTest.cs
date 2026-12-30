@@ -12,13 +12,20 @@ class StoryTest {
  static Mission New(Quest q,int seed,List<Surface> room=null,Grade grade=null,int gun=0){return new Mission(q,Emitter.Arsenal(),numbers,room,seed,grade,gun);}
  // One room after another without leaving the place, and a medkit when it is worth it: what every player can do.
  public static void Care(Mission m){if(m.resting)m.NextRoom(true);if(m.hp<=m.rules.health-m.rules.kitHeal-10)m.Heal();}
+ // An automatic weapon is held for three rounds, as people do; single: one round for every decision, the measure of the builds before 16.
+ public static bool single;
  public static Mission Play(Quest q,int seed,double aim,double pause,Action<Mission> watch=null,Grade grade=null,int gun=-1){
     int k=q.chapter>2||q.mode!=null?9:Story.Gun(q.unlock);if(gun<0)gun=k<=0?Emitter.Swatter:new[]{0,1,2,3,4}.Where(g=>g<k).Last();
-    var r=new Random(seed);var m=New(q,seed,null,grade,gun);if(m.Swings)return Swat(m,seed,aim,pause,watch);double next=1;
+    var r=new Random(seed);var m=New(q,seed,null,grade,gun);if(m.Swings)return Swat(m,seed,aim,pause,watch);double next=1;int held=0;
     while(!m.done&&m.tick<120*(q.goal=="endless"?1200:600)){
         m.Update(1/60.0);Care(m);if(watch!=null)watch(m);
-        double t=m.tick/120.0;if(t<next)continue;next=t+pause*(.7+.6*r.NextDouble());
-        if(m.Ammo==0){m.Reload();continue;}
+        double t=m.tick/120.0;
+        if(held>0&&m.Ammo>0){if(m.cooldown>0)continue;held--;}
+        else{
+            held=0;if(t<next)continue;next=t+pause*(.7+.6*r.NextDouble());
+            if(m.Ammo==0){m.Reload();continue;}
+            if(!single&&m.guns[m.weapon].mode==FireMode.Auto){held=2;next+=.28;}
+        }
         var a=m.units.Where(u=>u.stage!=Stage.Spawn).OrderBy(u=>u.stage==Stage.Attack?0:u.stage==Stage.Warn?1:u.kind==Mission.Nest?2:3).FirstOrDefault();
         if(a!=null)m.Fire(r.NextDouble()<aim?a:null);
     }
@@ -92,12 +99,23 @@ class StoryTest {
     var e=queen.boss;e.open=false;int full=e.hp;queen.Fire(e);Check(full-e.hp==(int)Math.Round(20*queen.quest.shell),"closed shell "+(full-e.hp));
     queen.cooldown=0;e.open=true;full=e.hp;queen.Fire(e);Check(full-e.hp==20,"open shell "+(full-e.hp));
     foreach(var p in new[]{new{n="new",aim=.35,pause=.95},new{n="average",aim=.55,pause=.62},new{n="good",aim=.75,pause=.45}}){
-        string line=p.n+":";
-        foreach(var q in story.quests){int wins=0,stars=0;double time=0;const int N=40;
-            for(int s=0;s<N;s++){var m=Play(q,s,p.aim,p.pause);if(m.outcome==1)wins++;stars+=m.Stars;time+=m.tick/120.0;}
-            line+="  "+q.id+" "+100*wins/N+"% "+(time/N).ToString("F0")+"s "+(stars/(double)N).ToString("F1")+"*";}
-        Console.WriteLine(line);
+        string line=p.n+":",why=p.n+" is bitten by:";
+        foreach(var q in story.quests){int wins=0,stars=0,behind=0,all=0;double time=0;const int N=40;var from=new int[9];
+            for(int s=0;s<N;s++){
+                int had=0;Action<Mission> note=x=>{if(x.bites==had)return;had=x.bites;all++;from[x.units.Any(u=>u.kind==Mission.Queen)&&x.biteMood==0?8:x.biteMood]++;if(x.biteZ<0)behind++;};
+                var m=Play(q,s,p.aim,p.pause,note);if(m.outcome==1)wins++;stars+=m.Stars;time+=m.tick/120.0;
+            }
+            line+="  "+q.id+" "+100*wins/N+"% "+(time/N).ToString("F0")+"s "+(stars/(double)N).ToString("F1")+"*";
+            if(wins<N)why+="  "+q.id+" "+(all/(double)N).ToString("F1")+" a game: "+string.Join(" ",new[]{"calm","angry","sick","gold","armour","medic","ghost","diver","boss"}.Select((n,i)=>new{n,i}).Where(w=>from[w.i]*10>=all).Select(w=>w.n+" "+100*from[w.i]/Math.Max(1,all)+"%").ToArray());
+            // The third part of the chapters is long, but nobody has to stand for minutes: the middle player.
+            if(p.n=="new"&&q.id=="1-4")Check(time/N>=80&&time/N<=155,"length of the eight waves for a beginner "+time/N);}
+        Console.WriteLine(line);Console.WriteLine(why);
     }
+    single=true;foreach(string id in new[]{"1-4","2-4","3-5"}){
+        double time=0;int wins=0,all=0;var from=new int[9];var q=story.quests.First(x=>x.id==id);
+        for(int s=0;s<30;s++){int had=0;var m=Play(q,s,.35,.95,x=>{if(x.bites==had)return;had=x.bites;all++;from[x.units.Any(u=>u.kind==Mission.Queen)&&x.biteMood==0?8:x.biteMood]++;});time+=m.tick/120.0;if(m.outcome==1)wins++;}
+        Console.WriteLine(id+" of a beginner, one round for every decision: "+(time/30).ToString("F0")+"s, "+100*wins/30+"%, bites "+(all/30.0).ToString("F1")+": "+string.Join(" ",new[]{"calm","angry","sick","gold","armour","medic","ghost","diver","boss"}.Select((n,i)=>n+" "+100*from[i]/Math.Max(1,all)+"%").ToArray()));
+    }single=false;
     Console.WriteLine("story: "+checks+" checks");
  }
 }

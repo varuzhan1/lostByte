@@ -25,16 +25,31 @@ public class Surface {
         return Math.Abs(u)<=la+more&&Math.Abs(v)<=lb+more;
     }
     // Inside the seen outline. Where the phone has only guessed a corner there may be a door or air.
+    // margin: a round thing of this radius lies on it with its whole base, also beside an inner corner of the outline.
     public bool Holds(double px,double py,double pz,double margin=0){
-        if(margin>0){
-            for(int i=0;i<4;i++){double a=(i==0?margin:i==1?-margin:0)/la,b=(i==2?margin:i==3?-margin:0)/lb;if(!Holds(px+ax*a+bx*b,py+ay*a+by*b,pz+az*a+bz*b))return false;}
-            return true;
-        }
+        if(margin>0)return Fits(px,py,pz,margin);
         if(edge==null||edge.Length<6)return Covers(px,py,pz,0);
         double u=((px-x)*ax+(py-y)*ay+(pz-z)*az)/la,v=((px-x)*bx+(py-y)*by+(pz-z)*bz)/lb;bool inside=false;
         for(int i=0,j=edge.Length-2;i<edge.Length;j=i,i+=2)
             if((edge[i+1]>v)!=(edge[j+1]>v)&&u<(edge[j]-edge[i])*(v-edge[i+1])/(edge[j+1]-edge[i+1])+edge[i])inside=!inside;
         return inside;
+    }
+    bool Fits(double px,double py,double pz,double r){
+        double u=((px-x)*ax+(py-y)*ay+(pz-z)*az)/la,v=((px-x)*bx+(py-y)*by+(pz-z)*bz)/lb;
+        if(edge==null||edge.Length<6)return Math.Abs(u)<=la-r&&Math.Abs(v)<=lb-r;
+        if(!Holds(px,py,pz))return false;
+        for(int i=0,j=edge.Length-2;i<edge.Length;j=i,i+=2){
+            double dx=edge[i]-edge[j],dy=edge[i+1]-edge[j+1],n=dx*dx+dy*dy,t=n<1e-12?0:Math.Max(0,Math.Min(1,((u-edge[j])*dx+(v-edge[j+1])*dy)/n));
+            double ex=u-edge[j]-dx*t,ey=v-edge[j+1]-dy*t;if(ex*ex+ey*ey<r*r)return false;
+        }
+        return true;
+    }
+    // A point that has slipped over a trembling outline by no more than this many metres is taken back to the middle.
+    public bool Pull(ref double px,ref double py,ref double pz,double most){
+        if(Holds(px,py,pz))return true;
+        double dx=x-px,dy=y-py,dz=z-pz,s=dx*nx+dy*ny+dz*nz;dx-=nx*s;dy-=ny*s;dz-=nz*s;double n=Math.Sqrt(dx*dx+dy*dy+dz*dz);if(n<1e-6)return false;
+        for(double k=.02;k<=most+1e-9;k+=.02)if(Holds(px+dx/n*k,py+dy/n*k,pz+dz/n*k)){px+=dx/n*k;py+=dy/n*k;pz+=dz/n*k;return true;}
+        return false;
     }
     // Metres along a ray of length 1 to this piece, or -1.
     public double Hit(double ox,double oy,double oz,double dx,double dy,double dz){
@@ -254,44 +269,67 @@ public class Mission : Match {
     public bool Waiting { get { return waveAt>=0; } }
 
     double Side(){return (random.Next(2)==0?-1:1)*Next(.25,.95)*Around(Now);}
-    // angle: the wanted direction from the player, radians from the first view to the right.
-    bool AddNest(double angle,bool found=false){
-        Surface s=null;double best=1e9,u0=0,v0=0;
-        for(int i=0;i<90;i++){
+    // Three models of nests, the numbers after the seven flies: the first lets out house and green flies, the second horseflies and bluebottles,
+    // the third belongs to the last chapter. Their shares follow the flies of the mission.
+    public const int NestWet=7,NestPear=8,NestLeaf=9;
+    int NestSkin(){
+        if(quest.chapter>2)return NestLeaf;
+        var mix=plan.level.mix;double all=0,big=mix[2]+mix[3];foreach(int m in mix)all+=m;int n=found+units.FindAll(o=>o.kind==Nest).Count;
+        return Math.Floor((n+1)*big/all+.5)>Math.Floor(n*big/all+.5)?NestPear:NestWet;
+    }
+    int Hatch(Unit nest){
+        var mix=Now.mix;int first=nest.skin==NestPear?2:0,sum=mix[first]+mix[first+1];
+        if(nest.skin!=NestWet&&nest.skin!=NestPear||sum==0)return Kind(Now);
+        return random.Next(sum)<mix[first]?first:first+1;
+    }
+    public const double NestBase=.58;      // the radius of its foot in lengths of the nest
+    // angle: the wanted direction from the player, radians from the first view to the right. old: the nest that looks for another place.
+    bool AddNest(double angle,bool found=false,Unit old=null){
+        Surface s=null;double best=1e9,u0=0,v0=0,big=rules.flySize[Nest];
+        // A small one for a room with nothing but shelves and narrow tables: it never hangs over an edge.
+        for(int round=0;round<2&&s==null;round++){if(round>0)big*=.7;for(int i=0;i<90;i++){
             var c=room[random.Next(room.Count)];double a=Next(-.85,.85),b=Next(-.75,.75);
             double x=c.x+c.ax*a+c.bx*b-px,z=c.z+c.az*a+c.bz*b-pz,y=c.y+c.ay*a+c.by*b-py,flat=Math.Sqrt(x*x+z*z);
-            if(flat<.9||found&&c.guess||!c.Holds(px+x,py+y,pz+z,.14))continue;
+            if(flat<.9||found&&c.guess||!c.Holds(px+x,py+y,pz+z,big*NestBase))continue;
             double turn=Math.Atan2(x,z)-angle;turn=Math.Abs(Math.Atan2(Math.Sin(turn),Math.Cos(turn)));
             double miss=turn+Math.Max(0,Math.Abs(y/flat)-.55)*3+Math.Max(0,flat-3.6)*.5;
             if(real&&c.guess)miss+=8;                   // a surface that has been seen is better than a guess
             if(Covered(px+x,py+y,pz+z,c))miss+=6;      // not behind a wall and not under a table
-            foreach(Unit o in units)if(o.kind==Nest){double dx=o.x-x-px,dy=o.y-y-py,dz=o.z-z-pz;if(dx*dx+dy*dy+dz*dz<1)miss+=3;}
+            foreach(Unit o in units)if(o.kind==Nest&&o!=old){double dx=o.x-x-px,dy=o.y-y-py,dz=o.z-z-pz;if(dx*dx+dy*dy+dz*dz<1)miss+=3;}
+            if(found&&old!=null){double dx=old.x-x-px,dy=old.y-y-py,dz=old.z-z-pz;miss+=.8*Math.Sqrt(dx*dx+dy*dy+dz*dz);}
             if(miss<best){best=miss;s=c;u0=a;v0=b;}
-        }
+        }}
         if(s==null){if(found)return false;s=room[0];}
-        var n=new Unit(Nest,rules){stage=Stage.Rest,place=room.IndexOf(s),on=s};
+        var n=new Unit(Nest,rules){stage=Stage.Rest,place=room.IndexOf(s),on=s,size=big,skin=NestSkin()};
         n.hp=n.full=quest.nestHealth;n.brood=Math.Max(1,plan.brood);n.until=Ticks(quest.nestSeconds*Next(.4,1));
         n.x=s.x+s.ax*u0+s.bx*v0;n.y=s.y+s.ay*u0+s.by*v0;n.z=s.z+s.az*u0+s.bz*v0;
         units.Add(n);return true;
     }
-    // The map of the room gets better during the game: a nest follows its surface. When the surface is gone, it moves to another one.
+    // The map of the room gets better during the game: a nest follows its surface, also when two planes have become one. A plane that is missing
+    // in one answer of the phone changes nothing: only after some seconds of the game, and the game stands while the phone is lost,
+    // the nest looks for another place, the nearest good one.
+    public const double LooseSeconds=3;
     void Fasten(){
         if(!real)return;
         foreach(Unit n in units.FindAll(u=>u.kind==Nest)){
-            Surface own=null;double best=.3;
+            Surface own=null;double best=.3,ox=0,oy=0,oz=0;
             foreach(Surface s in room){
                 if(s.guess||n.on!=null&&Math.Abs(s.nx*n.on.nx+s.ny*n.on.ny+s.nz*n.on.nz)<.9)continue;
-                double d=s.Side(n.x,n.y,n.z);if(Math.Abs(d)<best&&s.Holds(n.x-s.nx*d,n.y-s.ny*d,n.z-s.nz*d)){best=Math.Abs(d);own=s;}
+                double d=s.Side(n.x,n.y,n.z);if(Math.Abs(d)>=best)continue;
+                double x=n.x-s.nx*d,y=n.y-s.ny*d,z=n.z-s.nz*d;if(!s.Pull(ref x,ref y,ref z,.10))continue;
+                best=Math.Abs(d);own=s;ox=x;oy=y;oz=z;
             }
-            if(own!=null){double d=own.Side(n.x,n.y,n.z);n.x-=own.nx*d;n.y-=own.ny*d;n.z-=own.nz*d;n.on=own;n.loose=0;continue;}
-            if(++n.loose<2||!AddNest(Math.Atan2(n.x-px,n.z-pz),true))continue;
+            if(own!=null){n.x=ox;n.y=oy;n.z=oz;n.on=own;n.looseAt=-1;continue;}
+            if(n.looseAt<0)n.looseAt=tick;
+            if(tick-n.looseAt<Ticks(LooseSeconds)||!AddNest(Math.Atan2(n.x-px,n.z-pz),true,n))continue;
             Replace(n);
         }
     }
-    // The nest that has just been added takes over everything from the old one.
+    // The nest goes to the place that has just been found. It stays the same one: health, brood, its flies, its voice and its model.
     void Replace(Unit old){
-        Unit n=units[units.Count-1];n.hp=old.hp;n.brood=old.brood;n.age=old.age;n.until=old.until;units.Remove(old);
-        foreach(Unit u in units)if(u.home==old)u.home=n;foreach(Unit u in born)if(u.home==old)u.home=n;
+        Unit n=units[units.Count-1];units.RemoveAt(units.Count-1);
+        old.x=n.x;old.y=n.y;old.z=n.z;old.on=n.on;old.place=n.place;old.size=n.size;old.looseAt=-1;
+        if(!units.Contains(old))units.Add(old);
     }
     // The phone looks at a real room but has not found a surface yet: nobody sits down in the air.
     public bool bare;
@@ -349,8 +387,12 @@ public class Mission : Match {
     }
     int Flies { get { int n=0;foreach(Unit u in units)if(u.kind<Nest)n++;return n; } }
     Unit Birth(Unit from){
-        var u=new Unit(Kind(Now),rules);Nature(u,Now);Enter(u,Now);
-        if(from!=null){u.home=from;from.brood--;u.x=from.x;u.y=from.y;u.z=from.z;}
+        var u=new Unit(from==null?Kind(Now):Hatch(from),rules);Nature(u,Now);Enter(u,Now);
+        if(from!=null){
+            // Out of the opening, not out of the wall.
+            double k=from.size*.3*(from.on!=null&&from.on.Side(px,py,pz)<0?-1:1);u.home=from;from.brood--;u.x=from.x;u.y=from.y;u.z=from.z;
+            if(from.on!=null){u.x+=from.on.nx*k;u.y+=from.on.ny*k;u.z+=from.on.nz*k;}
+        }
         born.Add(u);spawned++;return u;
     }
     protected override void Direct(){
@@ -542,6 +584,6 @@ public class Mission : Match {
         if(found<NestsHere){if(quest.goal=="source")AddNest(Side());}
         else{reserve=0;Check();}
     }
-    public override void Settle(){base.Settle();spits.Clear();if(boss!=null&&boss.hp>0&&(boss.stage==Stage.Warn||boss.stage==Stage.Attack))Retreat(boss);}
+    public override void Settle(){base.Settle();spits.Clear();foreach(Unit u in units)u.looseAt=-1;if(boss!=null&&boss.hp>0&&(boss.stage==Stage.Warn||boss.stage==Stage.Attack))Retreat(boss);}
 }
 }

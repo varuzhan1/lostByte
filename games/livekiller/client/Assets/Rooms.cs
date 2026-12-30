@@ -90,8 +90,9 @@ public partial class Arena {
         Nine(Aid,can&&solo.Low?plateHot:plate,can?1:opacity*.6f);
         var k=can&&solo.Low?ink:c;
         Cross(new Rect(Aid.x+13,Aid.y+12,22,22),k);
-        Label(new Rect(Aid.x+44,Aid.y+4,100,22),Say(T("Medkits ","Аптечки "),solo.kits),13,k);
-        Label(new Rect(Aid.x+44,Aid.y+22,100,20),solo.kits==0?T("none","нет"):solo.hp>=solo.rules.health?T("full health","здоровье полное"):Say("+",solo.rules.kitHeal),11,k);
+        // One line while it cannot be used, two when it can: nothing of it ever touches the frame.
+        Label(new Rect(Aid.x+42,can?Aid.y+4:Aid.y+10,96,can?20:26),solo.kits==0?T("No medkits","Аптечек нет"):Say(T("Medkits ","Аптечки "),solo.kits),13,k);
+        if(can)Label(new Rect(Aid.x+42,Aid.y+22,96,18),Say(T("health +","здоровье +"),solo.rules.kitHeal),11,k);
         if(!Application.isMobilePlatform&&Input.touchCount==0&&GUI.Button(Aid,GUIContent.none,GUIStyle.none))UseKit();
     }
     void Cross(Rect r,Color c){Box(new Rect(r.x+r.width*.34f,r.y,r.width*.32f,r.height),c,c.a);Box(new Rect(r.x,r.y+r.height*.34f,r.width,r.height*.32f),c,c.a);}

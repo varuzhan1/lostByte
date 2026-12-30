@@ -240,6 +240,17 @@ static class Harness {
         double worst=0;for(int i=0;i<60*25;i++){g.hp=100;Stub.Frame(1/60f);foreach(var u in g.units)if(u.stage!=Stage.Spawn)worst=Math.Max(worst,Math.Max(Math.Abs(u.x),Math.Abs(u.z)));}Check(worst<1.95,"a fly behind a real wall "+worst);
         // Pause and resume keep the world.
         before=g.units.ToArray();Stub.Call(arena,"Pause");Run(1);Check(Page=="Pause"&&buzz.Heard==0,"pause");Click("Продолжить");Run(1.2f);Click("Готов");Check(Page=="Game"&&before.All(u=>g.units.Contains(u)),"flies after a pause");
+        // Shadows: near a found wall there is one, in the middle of the room, far from it and over its edge there is none.
+        var plane=new Surface(Place.Wall,new[]{0,0,2.0},new[]{1.0,0,0},new[]{0,1.0,0});f.stand=new List<Surface>{plane};Call("StartSolo",true);g=Get<Match>("solo");head.position=Vector3.zero;head.rotation=Quaternion.identity;Run(3);
+        int Shadow(Vector3 at){Call("ClearUnits");g.units.Clear();var u=Put(1,at);Call("DrawUnits");return Get<Shades>("shades").Count;}
+        g.walls.Clear();g.walls.Add(plane);
+        Check(Shadow(new Vector3(.2f,.1f,1.93f))==1,"no shadow at the wall");Check(Shadow(new Vector3(.2f,.1f,1))==0,"a shadow in the air");Check(Shadow(new Vector3(1.3f,.1f,1.95f))==0,"a shadow beside the wall");
+        g.walls.Clear();Check(Shadow(new Vector3(.2f,.1f,1.93f))==0,"a shadow without a surface");
+        // A buzz behind a found screen is muffled, softly and not for one frame; an attack stays clear; without the screen all is as before.
+        var screen=new Surface(Place.Wall,new[]{0,0,1.0},new[]{.8,0,0},new[]{0,.8,0});
+        float Wall(bool hidden,Stage s,float time){g.walls.Clear();if(hidden)g.walls.Add(screen);Unit u=null;g.units.Clear();u=Put(1,new Vector3(0,0,2));for(int i=0;i<time*60;i++){Hold(u,new Vector3(0,0,2));u.stage=s;g.hp=100;if(!g.units.Contains(u))g.units.Add(u);Stub.Frame(1/60f);}return buzz.Wall(u);}
+        Check(Wall(false,Stage.Patrol,.8f)==0,"a free fly is muffled");float little=Wall(true,Stage.Patrol,.18f),whole=Wall(true,Stage.Patrol,.8f);Check(little<whole&&whole>.95f,"behind a screen "+little+" "+whole);
+        float alarm=Wall(true,Stage.Attack,.8f);Check(alarm>.1f&&alarm<=.351f,"an attack behind a screen "+alarm);
         Console.WriteLine(checks+" checks passed");
     }
     // The swatter, the arsenal, the drops, the wounds.
@@ -431,6 +442,12 @@ static class Harness {
         // The flies follow the light of the room, never into the dark.
         void Lamp(float v){typeof(Feed).GetProperty("Light").SetValue(f,v);Run(2);}
         Lamp(.5f);Check(Math.Abs(Shader.global.r-1)<.03,"light of a usual room "+Shader.global.r);Lamp(0);Check(Shader.global.r>.42&&Shader.global.r<.55,"a dark room "+Shader.global.r);Lamp(1);Check(Shader.global.r>1.05&&Shader.global.r<1.2,"a bright room "+Shader.global.r);Lamp(.5f);
+        // Somebody turns the lamp off and on: the flies follow softly, never with a jump of one frame.
+        float shone=Shader.global.r,jump=0;foreach(float v in new[]{0f,1f,0f,.5f}){typeof(Feed).GetProperty("Light").SetValue(f,v);for(int i=0;i<90;i++){Stub.Frame(1/60f);jump=Math.Max(jump,Math.Abs(Shader.global.r-shone));shone=Shader.global.r;}}Check(jump>0&&jump<.09f,"the light jumps "+jump);
+        // The weapon belongs to the phone: a sharp turn or a step does not take it out of the hands.
+        head.rotation=Quaternion.identity;head.position=Vector3.zero;Run(1);var rigAt=Get<Rig>("rig").transform;Vector3 Held()=>Quaternion.Inverse(head.rotation)*(rigAt.position-head.position);var calm=Held();float away=0;
+        for(int i=0;i<240;i++){head.rotation=Quaternion.Euler(30*Mathf.Sin(i*.2f),i*4.5f,10*Mathf.Sin(i*.13f));head.position=new Vector3(.3f*Mathf.Sin(i*.1f),.1f*Mathf.Sin(i*.17f),.2f*Mathf.Sin(i*.07f));m.hp=100;Stub.Frame(1/60f);away=Math.Max(away,(Held()-calm).magnitude);}
+        Check(away<.03f,"the weapon leaves the hands by "+away);head.rotation=Quaternion.identity;head.position=Vector3.zero;Run(.3f);
         // Shots past the flies: a trace on the found wall, none in the air, never more than the pool.
         m.units.Clear();head.rotation=Quaternion.identity;m.Choose(m.weapon);int Count()=>Get<Marks>("traces")==null?0:Get<Marks>("traces").Count;
         void Miss(){Set("readyAt",0f);m.cooldown=0;m.rounds[m.weapon]=9;Set("ammo",9);m.units.Clear();Call("DrawUnits");Call("Trigger");}
@@ -502,16 +519,16 @@ static class Harness {
         string file=Path.Combine(Application.persistentDataPath,"progress.json");
         void Again(string text){Boot();File.WriteAllText(file,text);Reload();}
         void Reload(){foreach(var g in Stub.objects.ToArray())if(!g.dead)UnityEngine.Object.Destroy(g);arena=new GameObject("Arena",typeof(Camera),typeof(AudioListener)).AddComponent<Arena>();Get<Feed>("feed").Stand=true;Run(1.4f);if(Page=="Safety")Click("Площадка");if(Page=="Permissions")Click("Понятно");}
-        Again("{\"version\":2,\"xp\":230,\"gun\":\"LK-W01\",\"medals\":[{\"id\":\"1-1\",\"stars\":3,\"best\":10,\"plays\":1}]}");var p=Get<Progress>("progress");
-        Check(p.version==Progress.Version&&p.xp==230&&p.Has(Get<Story>("story"),0)&&p.Has(Get<Story>("story"),1)&&Get<int>("weapon")==0&&p.Stars("1-1")==3,"a save of the second version");
+        Again("{\"version\":2,\"xp\":450,\"spent\":220,\"gun\":\"LK-W01\",\"medals\":[{\"id\":\"1-1\",\"stars\":3,\"best\":10,\"plays\":1}]}");var p=Get<Progress>("progress");
+        Check(p.version==Progress.Version&&p.xp==450&&p.Has(Get<Story>("story"),0)&&p.Has(Get<Story>("story"),1)&&Get<int>("weapon")==0&&p.Stars("1-1")==3,"a save of the second version");
         Click("Арсенал");Click("Улучшения");Check(Page=="Workshop","workshop "+Page);Click("Магазин");Check(Seen("Сейчас:")&&Seen("После:")&&Seen("17")&&Seen("19"),"before and after");
-        Click("Улучшить за 80");Check(p.Points==150&&p.xp==230&&p.Level(0,"magazine")==1,"bought: "+p.Points);Check(Seen("Улучшить за 160")&&Seen("Не хватает монет: 10"),"the next price");Click("Улучшить за 160");Check(p.Points==150&&p.Level(0,"magazine")==1,"bought without points");
+        Click("Улучшить за 80");Check(p.Points==150&&p.xp==450&&p.Level(0,"magazine")==1,"bought: "+p.Points);Check(Seen("Улучшить за 160")&&Seen("Не хватает монет: 10"),"the next price");Click("Улучшить за 160");Check(p.Points==150&&p.Level(0,"magazine")==1,"bought without points");
         Click("НАЗАД");Check(Page=="Gear","back to the arsenal");Click("НАЗАД");Start(true);var m=Get<Match>("solo");Check(m.guns[0].magazine==19&&m.Ammo==19&&arena.config.weapons[0].magazine==17,"the improvement in the game only");Run(.1f);Check(Seen(" / 19"),"on the screen");
         // Reload: the simulation, the sound and the hands take the same time.
         Stub.Call(arena,"Pause");Click("Выйти");p.xp+=500;Click("Арсенал");Click("Улучшения");Click("Перезарядка");Click("Улучшить за 70");Click("НАЗАД");Click("НАЗАД");Start(true);m=Get<Match>("solo");Run(.1f);Check(Math.Abs(WeaponAudioController.ReloadTime-1.44f)<.001f&&m.ReloadTicks==173,"reload "+WeaponAudioController.ReloadTime+" "+m.ReloadTicks);
         // Paints: looking is free, wearing needs the deed; saved for this weapon only.
         Stub.Call(arena,"Pause");Click("Выйти");Click("Арсенал");Click("Раскраски");Click("Сухой песок");Run(.1f);Check(Seen("Уничтожь мух:  0 / 60")&&!Stub.gui.Any(g=>g.text=="Нанести"),"a closed paint");p.kills=60;Click("Нанести");Check(p.Skin(Get<Shop>("shop"),0)=="sand"&&p.Skin(Get<Shop>("shop"),1)=="field","paint of one weapon");
-        Click("НАЗАД");Click("НАЗАД");Reload();p=Get<Progress>("progress");Check(p.Skin(Get<Shop>("shop"),0)=="sand"&&p.Level(0,"magazine")==1&&p.Level(0,"reload")==1&&p.spent==150,"after a restart");
+        Click("НАЗАД");Click("НАЗАД");Reload();p=Get<Progress>("progress");Check(p.Skin(Get<Shop>("shop"),0)=="sand"&&p.Level(0,"magazine")==1&&p.Level(0,"reload")==1&&p.spent==370,"after a restart");
         // The difficulty: chosen before the game, the same until its end.
         for(int g=0;g<3;g++){Click("Протокол");Click(new[]{"Лёгкая","Средняя","Сложная"}[g],new[]{"Легко","Средне","Сложно"}[g]);Click("Начать");Click("Готов");var q=(Mission)Get<Match>("solo");Check(q.grade==q.rules.grades[g]&&PlayerPrefs.GetInt("grade")==g&&q.kits==q.rules.grades[g].kitStart,"grade "+g);Call("Grade",(g+1)%3);Check(q.grade==q.rules.grades[g],"a grade changed in the game");
             if(q.kits>0){Run(.2f);int k=q.kits;Finger(90,150);Check(q.kits==k,"a medkit at full health");q.hp=50;Run(.1f);Finger(90,150);Check(q.kits==k-1&&q.hp==85,"medkit "+q.hp);}
@@ -530,6 +547,45 @@ static class Harness {
         File.WriteAllText(path+".txt",obj.ToString());Hud(path+"-ui.png");Console.WriteLine($"{path}: {Page}, {n} triangles");
     }
     static readonly Dictionary<string,System.Drawing.Image> art=new Dictionary<string,System.Drawing.Image>();
+    // Every text of a fight on every size of an iPhone, in both languages and both hands: inside its frame, inside the screen, over no other text
+    // and never over the reticle.
+    static Rect Ink(Stub.Item i){float w=Math.Min(i.r.width,i.text.Split('\n').Max(l=>l.Length)*i.size*.56f),h=Stub.Measure(i.text,i.size,i.r.width);return new Rect(i.center?i.r.center.x-w/2:i.r.x,i.r.center.y-h/2,w,h);}
+    static bool Meet(Rect a,Rect b,float slack=2)=>a.x+slack<b.x+b.width&&b.x+slack<a.x+a.width&&a.y+slack<b.y+b.height&&b.y+slack<a.y+a.height;
+    static int looked;
+    static readonly Dictionary<string,string> faults=new Dictionary<string,string>();
+    static void Note(string where,bool ok,string what){checks++;if(!ok&&!faults.ContainsKey(what))faults[what]=where;}
+    static void Clean(string where){
+        Stub.Frame(1/60f);looked++;float scale=Get<float>("scale");var o=Get<Vector2>("origin");
+        var texts=Stub.gui.Where(i=>!string.IsNullOrWhiteSpace(i.text)&&i.c.a>.05f).ToList();
+        foreach(var i in texts){
+            var r=Ink(i);Note(where,r.height<=i.r.height*1.2f+1,$"'{i.text}' is higher than its place, {r.height:F0} in {i.r.height:F0}");
+            float x0=r.x*scale+o.x,x1=(r.x+r.width)*scale+o.x,y1=(r.y+r.height)*scale+o.y;var s=Screen.safeArea;
+            Note(where,x0>=s.x-1&&x1<=s.x+s.width+1&&r.y*scale+o.y>=-1&&y1<=Screen.height+1,$"'{i.text}' leaves the screen {x0:F0}..{x1:F0}");
+        }
+        for(int i=0;i<texts.Count;i++)for(int j=0;j<i;j++)if(texts[i].text!=texts[j].text&&texts[i].text.Length>1&&texts[j].text.Length>1)Note(where,!Meet(Ink(texts[i]),Ink(texts[j]),3),$"'{texts[i].text}' over '{texts[j].text}'");
+        foreach(var c in Stub.gui.Where(i=>i.text==null&&i.image=="Hud/Cross"))foreach(var t in texts)Note(where,!Meet(Ink(t),c.r),$"'{t.text}' over the reticle");
+    }
+    static void Screens(){
+        // Width, height, the safe part at the sides and below: 8, 13 mini, 14, 15 Pro, 16 Pro Max.
+        int cases=0;foreach(var (w,h,side,low) in new[]{(1334,750,0,0),(2340,1080,150,63),(2532,1170,141,63),(2556,1179,177,63),(2868,1320,186,63)})foreach(bool russian in new[]{true,false}){
+            Screen.width=w;Screen.height=h;Screen.safeArea=new Rect(side,low,w-2*side,h-low);string at=$"{w}x{h} {(russian?"ru":"en")}";
+            bool own=false;foreach(int gun in new[]{10,2,9})foreach(string id in new[]{"1-1","1-4","3-5","survival","defend"}){
+                if(!own){Boot(russian);own=true;}else if(Page!="Home")Set("page",Enum.Parse(typeof(Arena).GetField("page",F).FieldType,"Home"));
+                Set("left",(cases&1)==1);var q=Get<Story>("story").quests.Concat(Get<Story>("modes").quests).First(x=>x.id==id);Set("quest",q);Set("weapon",gun);
+                Call("StartSolo",true);cases++;string on=at+" "+id+" gun "+gun;Stub.Frame(1/60f);Run(.5f,30);Clean(on+" title");Check(!Stub.gui.Any(i=>i.image=="Hud/Cross"),on+": the reticle under the title");
+                Run(2.4f,30);if(Page!="Game")continue;var m=(Mission)Get<Match>("solo");Clean(on+" fight");Check(Stub.gui.Any(i=>i.image=="Hud/Cross"),on+": no reticle");
+                Check(Stub.gui.Any(i=>i.image=="Hud/Reload")==(gun!=10),on+": the button of reloading");
+                m.hp=20;Set("hp",20);Set("previousHp",20);m.kits=3;m.combo=5;Clean(on+" wounded");
+                m.kits=0;Clean(on+" no medkits");
+                if(gun!=10){m.rounds[gun]=0;Set("ammo",0);Clean(on+" empty");m.Reload();Clean(on+" reloading");}
+                Set("sign",3);Set("levelAt",Time.time-.6f);Clean(on+" wave");
+                m.hp=100;Set("hp",100);Set("biteAt",Time.time);Set("biteFrom",new Vector3(0,0,1));Set("levelAt",-99f);Clean(on+" bite");
+                Set("blind",true);Clean(on+" lost");Set("blind",false);
+            }
+        }
+        Screen.width=1920;Screen.height=960;Screen.safeArea=new Rect(0,0,1920,960);
+        Console.WriteLine($"screens: {cases} games, {looked} pictures");foreach(var f in faults.Take(40))Console.WriteLine("  "+f.Key+"   ["+f.Value+"]");Check(faults.Count==0,faults.Count+" faults of the screen");
+    }
     static void Hud(string file){
         using var b=new System.Drawing.Bitmap(Screen.width,Screen.height);using var g=System.Drawing.Graphics.FromImage(b);g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
         var o=GUI.matrix.t;float s=GUI.matrix.s.x;System.Drawing.Color C(Color c){Color32 q=c;return System.Drawing.Color.FromArgb(q.a,q.r,q.g,q.b);}
@@ -541,10 +597,10 @@ static class Harness {
             g.DrawString(i.text,font,brush,r,fmt);}
         b.Save(file);
     }
-    static void Part(string what){if(what=="gate"){Gate();Console.WriteLine(checks+" checks passed");return;}if(what=="rooms"){Rooms();Console.WriteLine(checks+" checks passed");return;}if(what=="days"){Days();Console.WriteLine(checks+" checks passed");return;}if(what=="shop"){Workshop();Console.WriteLine(checks+" checks passed");return;}if(what=="rules")Rules();else if(what=="missions")Missions();else if(what=="space")Space();else if(what=="arms")Arms();else Rigs();Console.WriteLine(checks+" checks passed");}
+    static void Part(string what){if(what=="gate"){Gate();Console.WriteLine(checks+" checks passed");return;}if(what=="rooms"){Rooms();Console.WriteLine(checks+" checks passed");return;}if(what=="hud"){Screens();Console.WriteLine(checks+" checks passed");return;}if(what=="days"){Days();Console.WriteLine(checks+" checks passed");return;}if(what=="shop"){Workshop();Console.WriteLine(checks+" checks passed");return;}if(what=="rules")Rules();else if(what=="missions")Missions();else if(what=="space")Space();else if(what=="arms")Arms();else Rigs();Console.WriteLine(checks+" checks passed");}
     static void Main(string[] a){
         CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
-        if(a[0]=="play")Play();else if(a[0]=="rules"||a[0]=="rigs"||a[0]=="missions"||a[0]=="space"||a[0]=="arms"||a[0]=="gate"||a[0]=="rooms"||a[0]=="days"||a[0]=="shop")Part(a[0]);else if(a[0]=="balance")Balance();else if(a[0]=="duel")Duel();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
+        if(a[0]=="play")Play();else if(a[0]=="rules"||a[0]=="rigs"||a[0]=="missions"||a[0]=="space"||a[0]=="arms"||a[0]=="gate"||a[0]=="rooms"||a[0]=="days"||a[0]=="hud"||a[0]=="shop")Part(a[0]);else if(a[0]=="balance")Balance();else if(a[0]=="duel")Duel();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
         else{
             Directory.CreateDirectory(a[1]);
             for(int w=0;w<11;w++){Boot();Start(true);Set("weapon",w);Get<Match>("solo").weapon=w;Bot(3.2f,60,()=>false);Run(.7f);Export(a[1]+"/weapon"+w);}

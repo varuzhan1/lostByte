@@ -1,5 +1,6 @@
 // Flies: pictures of colour, relief and finish, lit like the weapon but with a lamp at the eye, so a dark fly keeps its shape in a dark room.
-// The thin dark outline and the pale rim are as wide as a pixel or two at any distance: the fly is seen on a white wall and on a black sofa.
+// The dark outline is wide on a far small fly and almost gone on a near one; in a dark room the pale rim takes over from it:
+// the fly is seen on a white wall and on a black sofa.
 Shader "Orbit/Insect"
 {
     Properties
@@ -10,6 +11,9 @@ Shader "Orbit/Insect"
         _Edge ("Outline", Float) = 1
         _Tint ("Colour of a rare kind, A how much", Color) = (1,1,1,0)
         _Veil ("Hidden part", Range(0,1)) = 0
+        [HideInInspector] _Size ("Length of the body, m", Float) = .13
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
+        _Dull ("A nest that falls apart has no shine", Range(0,1)) = 0
         _Cut ("Surface that hides what is behind it", Vector) = (0,0,0,1)
     }
     SubShader
@@ -21,6 +25,16 @@ Shader "Orbit/Insect"
         #include "Lighting.cginc"
         half4 _Tint; float _Veil; float4 _Cut;
         half4 _Room;      // brightness and colour of the real room, set by the game every frame
+        float _Size, _Dull;
+        // Soft change of the level of detail: a part of the pixels belongs to the old model, the rest to the new one.
+        void Fade(float4 pos,float hidden)
+        {
+            float n=frac(52.9829*frac(dot(pos.xy,float2(.06711056,.00583715))));
+            clip(n-hidden);
+            #ifdef LOD_FADE_CROSSFADE
+            clip(unity_LODFade.x-n*(unity_LODFade.x>0?1:-1));
+            #endif
+        }
         ENDCG
         Pass
         {
@@ -28,6 +42,7 @@ Shader "Orbit/Insect"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             float _Edge;
             struct Rim { float4 clip : SV_POSITION; float side : TEXCOORD0; };
             Rim vert(appdata_base v)
@@ -35,18 +50,23 @@ Shader "Orbit/Insect"
                 float4 clip=UnityObjectToClipPos(v.vertex);
                 float2 d=TransformViewToProjection(mul((float3x3)UNITY_MATRIX_IT_MV,v.normal).xy);
                 d/=max(length(d),1e-4);
-                clip.xy+=d*float2(_ScreenParams.y/_ScreenParams.x,1)*_Edge*clip.w/460;
+                // The share of the screen height that the body takes; 5 % is a fly across the room, 40 % is one at the hand.
+                float seen=_Size*abs(UNITY_MATRIX_P._m11)*.5/max(.02,clip.w);
+                float wide=lerp(1.45,.30,smoothstep(.04,.34,seen))*lerp(.75,1,saturate(_Room.g*1.2-.2));
+                clip.xy+=d*float2(_ScreenParams.y/_ScreenParams.x,1)*_Edge*wide*clip.w/460;
                 Rim o; o.clip=clip; o.side=dot(_Cut,float4(mul(unity_ObjectToWorld,v.vertex).xyz,1)); return o;
             }
-            half4 frag(Rim s):SV_Target { clip(s.side); clip(frac(52.9829*frac(dot(s.clip.xy,float2(.06711056,.00583715))))-_Veil*.97); return half4(.02,.02,.022,1); }
+            half4 frag(Rim s):SV_Target { clip(s.side); Fade(s.clip,_Veil*.97); return half4(.02,.02,.022,1); }
             ENDCG
         }
         Pass
         {
             Tags { "LightMode"="ForwardBase" }
+            Cull [_Cull]
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             sampler2D _MainTex,_BumpMap,_Mask;
             struct Skin
             {
@@ -68,13 +88,13 @@ Shader "Orbit/Insect"
                 o.b=cross(o.n,o.t)*v.tangent.w*unity_WorldTransformParams.w;
                 return o;
             }
-            half4 frag(Skin s):SV_Target
+            half4 frag(Skin s,fixed face:VFACE):SV_Target
             {
-                clip(frac(52.9829*frac(dot(s.clip.xy,float2(.06711056,.00583715))))-_Veil*.88);
+                Fade(s.clip,_Veil*.88);
                 clip(dot(_Cut,float4(s.at,1)));
                 half4 m=tex2D(_Mask,s.uv);
                 half3 relief=UnpackNormal(tex2D(_BumpMap,s.uv));
-                half3 n=normalize(s.t*relief.x+s.b*relief.y+s.n*relief.z);
+                half3 n=normalize(s.t*relief.x+s.b*relief.y+s.n*relief.z)*(face<0?-1:1);
                 half3 v=normalize(_WorldSpaceCameraPos-s.at);
                 half3 paint=tex2D(_MainTex,s.uv).rgb;
                 #ifdef UNITY_COLORSPACE_GAMMA
@@ -90,6 +110,7 @@ Shader "Orbit/Insect"
                 half3 spec=lerp(half3(.045,.045,.045),paint*1.5,m.r);
                 spec=lerp(spec,spec*(.45+1.2*film),m.b*.6);
                 half3 fresnel=spec+(1-spec)*pow(1-nv,5)*(1-rough*.8);
+                fresnel*=1-_Dull;      // flattened parts have edge normals and would turn white
                 half3 sky=lerp(half3(.34,.32,.30),half3(.95,1.02,1.10),n.y*.5+.5)*m.g;
                 half3 lit=paint*(1-m.r*.75)*(sky*.85+1.35*nl+.55*nv*m.g);
                 half d1=saturate(dot(n,h)),d2=saturate(dot(n,h2));
@@ -101,7 +122,7 @@ Shader "Orbit/Insect"
                 lit+=fresnel*m.g*(lerp(half3(.30,.28,.26),half3(.75,.82,.90),r.y*.5+.5)+window*1.6*(1-rough));
                 lit*=_Room.rgb;
                 // The pale rim does not get dark: a dark fly is still seen in a dark room.
-                lit+=pow(1-saturate(dot(normalize(s.n),v)),4)*half3(.13,.15,.17);
+                lit+=pow(1-saturate(abs(dot(normalize(s.n),v))),4)*half3(.13,.15,.17)*lerp(1.7,1,saturate(_Room.g*1.6-.6))*(1-_Dull);
                 lit=lit/(1+max(0,max(lit.r,max(lit.g,lit.b))-.75)*.8);
                 #ifdef UNITY_COLORSPACE_GAMMA
                 lit=LinearToGammaSpace(lit);

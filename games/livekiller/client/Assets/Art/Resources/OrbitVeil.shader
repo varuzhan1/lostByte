@@ -1,6 +1,11 @@
 // Thin see-through surfaces: wings of the flies (uv = 0) and drops of blood (uv from -1 to 1 gives a round soft edge).
 Shader "Orbit/Veil"
 {
+    Properties
+    {
+        _Wet ("Highlight of a drop", Float) = 1
+        _Core ("Where the edge begins to fade", Range(0,.99)) = .62
+    }
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" }
@@ -13,6 +18,7 @@ Shader "Orbit/Veil"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            half _Wet, _Core;
             struct Film
             {
                 float4 pos : SV_POSITION;
@@ -34,8 +40,8 @@ Shader "Orbit/Veil"
             {
                 half r=length(f.uv);
                 // A wet drop: a small highlight on the upper left side.
-                half wet=saturate(1-5*length(f.uv-half2(-.3,.35)))*step(.001,r);
-                return half4(f.tint.rgb+wet*.35,f.tint.a*(1-smoothstep(.62,1,r)));
+                half wet=saturate(1-5*length(f.uv-half2(-.3,.35)))*step(.001,r)*_Wet;
+                return half4(f.tint.rgb+wet*.35,f.tint.a*(1-smoothstep(_Core,1,r)));
             }
             ENDCG
         }

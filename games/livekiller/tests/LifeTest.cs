@@ -121,7 +121,7 @@ class LifeTest {
  }
  static void Saves(){
     // Two phones of one player: nothing earned or bought is lost, nothing is doubled, the order does not matter.
-    Func<Progress> one=()=>{var p=Fresh();p.xp=1200;p.kills=50;p.Reach(shop);p.spent=250;p.bonus=100;p.tunes.Add(new Tune{gun="LK-W01",part="power",level=2});p.medals.Add(new Medal{id="1-1",stars=3,best=10});p.deals.Add(new Deal{id="7",product="a"});p.today=5;return p;};
+    Func<Progress> one=()=>{var p=Fresh();p.xp=1200;p.kills=50;for(int i=1;i<6;i++)p.guns.Add("LK-W0"+i);p.spent=250;p.bonus=100;p.tunes.Add(new Tune{gun="LK-W01",part="power",level=2});p.medals.Add(new Medal{id="1-1",stars=3,best=10});p.deals.Add(new Deal{id="7",product="a"});p.today=5;return p;};
     Func<Progress> two=()=>{var p=Fresh();p.xp=500;p.kills=90;p.guns.Add("LK-W09");p.spent=80;p.tunes.Add(new Tune{gun="LK-W01",part="power",level=1});p.tunes.Add(new Tune{gun="LK-W09",part="reload",level=1});p.medals.Add(new Medal{id="1-1",stars=1,best=900});p.deals.Add(new Deal{id="7",product="a",refunded=true});p.giftStep=3;p.pack=2;return p;};
     foreach(var m in new[]{Progress.Merge(one(),two()),Progress.Merge(two(),one())}){Check(m.xp==1200&&m.kills==90&&m.guns.Contains("LK-W09")&&m.guns.Contains("LK-W05")&&m.Level(0,"power")==2&&m.Level(8,"reload")==1&&m.Stars("1-1")==3&&m.Of("1-1").best==900&&m.deals.Count==1&&!m.Bought("a")&&m.spent<=m.xp+m.bonus&&m.pack==2&&m.guns.Distinct().Count()==m.guns.Count,"two saves");}
     var same=Progress.Merge(one(),one());Check(js.Serialize(same)==js.Serialize(one()),"a save with itself");

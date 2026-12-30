@@ -7,7 +7,7 @@ using Rift;
 // Six voices at most: the attackers first, then the nearest. Three seamless loops are made once at the start.
 public sealed class Buzz {
     public const int Size=6;
-    sealed class Wing { public AudioSource source;public AudioLowPassFilter shade;public Transform place;public Unit unit;public float volume,pitch=1,end; }
+    sealed class Wing { public AudioSource source;public AudioLowPassFilter shade;public Transform place;public Unit unit;public float volume,pitch=1,end,wall,ask;public bool hidden; }
     Wing[] wings;
     AudioClip[] loops;
     readonly List<Unit> order=new List<Unit>();
@@ -16,6 +16,8 @@ public sealed class Buzz {
     public int Heard {get{int n=0;if(wings!=null)foreach(var w in wings)if(w.unit!=null)n++;return n;}}
     public bool Hears(Unit u){if(wings!=null)foreach(var w in wings)if(w.unit==u)return true;return false;}
     public Vector3 Place(Unit u){foreach(var w in wings)if(w.unit==u)return w.place.position;return Vector3.zero;}
+    public Func<Vector3,Vector3,bool> screened;      // real things that are no planes, see Sensors/Spatial.cs
+    public float Wall(Unit u){foreach(var w in wings)if(w.unit==u)return w.wall;return 0;}
     public float Pitch(Unit u){foreach(var w in wings)if(w.unit==u)return w.pitch;return 0;}
 
     void Make(){
@@ -53,7 +55,7 @@ public sealed class Buzz {
             bool fresh=w==null;
             if(fresh){
                 foreach(var x in wings)if(x.unit==null&&(w==null||x.end<w.end))w=x;
-                w.unit=u;w.volume=0;w.source.clip=loops[u.kind==Mission.Nest?2:u.kind==2||u.kind==4||u.kind==Mission.Queen?1:0];
+                w.unit=u;w.volume=0;w.wall=0;w.ask=0;w.source.clip=loops[u.kind==Mission.Nest?2:u.kind==2||u.kind==4||u.kind==Mission.Queen?1:0];
             }
             var at=At(u);w.place.position=at;
             float speed=Mathf.Sqrt((float)(u.vx*u.vx+u.vy*u.vy+u.vz*u.vz)),own=1+.045f*Mathf.Sin((float)u.offset*7.3f);
@@ -65,8 +67,12 @@ public sealed class Buzz {
             float k=1-Mathf.Exp(-12*dt);w.pitch=fresh?pitch:Mathf.Lerp(w.pitch,pitch,k);w.volume=Mathf.Lerp(w.volume,volume,k);
             // The head hides a sound that comes from behind: it is darker there.
             var d=at-here;float front=d.magnitude>.05f?Vector3.Dot(d.normalized,ear.forward):1;
-            w.shade.cutoffFrequency=front>0?22000:Mathf.Lerp(9000,3600,-front);
-            w.source.pitch=w.pitch;w.source.volume=w.volume;
+            // A found wall or a table between the fly and the ear: darker and quieter, in a fifth of a second. Asked eight times a second.
+            // An attack stays clear enough to be heard in time.
+            if(Time.time>=w.ask){w.ask=Time.time+.125f;w.hidden=game.Blocked(u)||screened!=null&&screened(at,here);}
+            w.wall=Mathf.MoveTowards(w.wall,w.hidden?angry?.35f:1:0,dt*5);
+            w.shade.cutoffFrequency=(front>0?22000:Mathf.Lerp(9000,3600,-front))*Mathf.Pow(front>0?.09f:.4f,w.wall);
+            w.source.pitch=w.pitch;w.source.volume=w.volume*(1-.35f*w.wall);
             if(fresh){w.source.time=w.source.clip.length*Mathf.Repeat((float)u.offset*.37f+3,1);w.source.Play();}
         }
     }
@@ -77,7 +83,7 @@ public sealed class Buzz {
         if(wings==null)return;
         foreach(var w in wings)if(w.unit==null&&w.source.isPlaying){
             float left=(w.end-Time.unscaledTime)/Tail;
-            if(left<=0){w.source.Stop();w.volume=0;}else w.source.volume=w.volume*left;
+            if(left<=0){w.source.Stop();w.volume=0;}else w.source.volume=w.volume*(1-.35f*w.wall)*left;
         }
     }
     public void Silence(){if(wings!=null)foreach(var w in wings)if(w.unit!=null)Drop(w);}

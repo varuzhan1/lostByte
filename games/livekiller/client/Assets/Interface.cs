@@ -323,7 +323,7 @@ if(mission!=null)MissionResult();else SoloResult();break;
     }
     void Health(string name,int value,int most){
         float part=(float)value/Mathf.Max(1,most);bool low=value*100<=most*config.balance.lowHealth;
-        Pic(new Rect(8,8,250,75),health,new Color(1,1,1,opacity));
+        Pic(new Rect(8,8,250,75),health,new Color(1,1,1,Quiet));
         var c=low?orange:part<.55f?cyan:violet;
         if(low)c=Color.Lerp(orange,white,.35f+.35f*Mathf.Sin(Time.time*9));
         Label(new Rect(58,20,120,16),name,11,white);
@@ -332,14 +332,14 @@ if(mission!=null)MissionResult();else SoloResult();break;
     }
     void SoloHud(){
         Health(T("HEALTH","ЗДОРОВЬЕ"),hp,config.balance.health);
-        Pic(new Rect(335,6,290,68),banner,new Color(1,1,1,opacity));
+        Pic(new Rect(335,6,290,68),banner,new Color(1,1,1,Quiet));
         Label(new Rect(386,14,62,20),solo.campaign?mission!=null?mission.quest.Extra?mission.quest.Waves?T("WAVE","ВОЛНА"):T("BOSS","БОСС"):T("MISSION","ЗАДАНИЕ"):T("LEVEL","УРОВЕНЬ"):T("TIME","ВРЕМЯ"),10,cyan,true);
         Title(new Rect(386,30,62,30),mission!=null?mission.quest.Extra?mission.quest.Waves?Say(mission.wave):"—":mission.quest.id:solo.campaign?Say("",solo.level,"/10"):Say(Mathf.CeilToInt(seconds)),19,white);
         Title(new Rect(444,14,92,52),Say(score),score>99999?22:27,white);
         int many=solo.Multiplier;
         Label(new Rect(530,14,46,20),T("SERIES","СЕРИЯ"),10,cyan,true);
         Title(new Rect(530,30,46,30),Say("x",many),19,many>1?cyan:white);
-        if(solo.campaign){AidHud();if(solo.BonusOpen)Shade(new Rect(22,176,150,20),Say(T("Series for a medkit ","Серия за аптечку "),Mathf.Min(solo.combo,solo.Streak),Of(solo.Streak)),12,white);}
+        if(solo.campaign){AidHud();if(solo.BonusOpen&&solo.combo>1)Shade(new Rect(22,178,150,20),Say(T("To a medkit ","До аптечки "),Mathf.Min(solo.combo,solo.Streak),Of(solo.Streak)),12,white);}
         if(mission!=null)return;
         if(solo.campaign){
             Gauge(new Rect(400,79,160,6),(float)solo.cleared/solo.Now.flies,cyan);
@@ -405,7 +405,8 @@ if(mission!=null)MissionResult();else SoloResult();break;
         Vector2 c=Virtual(new Vector2(Screen.width*.5f,Screen.height*.5f));
         // The reticle never tells what is under it; it only confirms a hit that has already happened.
         bool hit=Time.time<flashAt;float wide=hit?31:27;
-        Pic(new Rect(c.x-wide,c.y-wide,wide*2,wide*2),cross,hit?orange:white);
+        // Nothing lies over the reticle: during a title there is none.
+        if(!Titled)Pic(new Rect(c.x-wide,c.y-wide,wide*2,wide*2),cross,hit?orange:white);
         if(duel)DuelOverlay();else {Points();BiteHud();if(mission!=null&&mission.resting)ClearedHud();else{Arrows();if(mission!=null)MissionHud();else LevelBanner();}}
         if(chargeAt>=0)Gauge(new Rect(c.x-50,c.y+38,100,7),(Time.time-chargeAt)/.65f,cyan);
         var gun=Gun;
@@ -430,10 +431,19 @@ if(mission!=null)MissionResult();else SoloResult();break;
         if(Tap(pads.swap))Next();
         if(Tap(pads.reload))Recharge();
     }
+    // A large title in the middle of the screen: the beginning of a mission, a passage between two levels, a cleared room, the way back.
+    const float Opening=2.4f;
+    bool Titled{get{
+        if(duel)return false;float t=Time.time-levelAt;
+        if(mission!=null)return mission.resting||mission.Away||sign<=1&&t>=0&&t<=Opening;
+        return solo.campaign&&t>=0&&t<=(shownLevel<0?(float)config.balance.levelPauseSeconds:1.7f);
+    }}
+    // The frames of a fight are quieter than those of the menu: the room and the flies are the picture.
+    float Quiet=>opacity*.80f;
     // The name of the weapon and its cartridges; a touch takes the next weapon.
     void Magazine(Emitter gun){
         var r=BoundsOf(pads.swap);bool few=ammo*4<=gun.magazine;
-        Nine(r,plate,opacity);
+        Nine(r,plate,Quiet);
         for(int i=0;i<3;i++)Box(new Rect(r.x+r.width-13,r.y+12+i*6,3,3),cyan,.8f);
         if(Melee){Label(new Rect(r.x+14,r.y,170,r.height),Called(weapon),15,white);return;}
         Label(new Rect(r.x+14,r.y,96,r.height),gun.title,15,white);

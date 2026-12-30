@@ -15,8 +15,10 @@ public static class Forge
     }
 
     // The flies: Resources/Insects/FLY-0n.fbx, made by assets-source/insects/insects.py. Three levels of detail, one picture for the body and one for the wings.
-    static readonly string[] Models={ "FLY-01","FLY-02","FLY-03","FLY-04","FLY-05","FLY-07","FLY-06" };
-    static readonly Material[] skins=new Material[7], films=new Material[7];
+    // From 7 on: the three nests, one picture for all of them. FLY-07 is the nest of the builds before 16 and stays for a way back.
+    static readonly string[] Models={ "FLY-01","FLY-02","FLY-03","FLY-04","FLY-05","FLY-07","FLY-06","N01","N02","N03" };
+    public const int Kinds=10;
+    static readonly Material[] skins=new Material[Kinds], films=new Material[Kinds];
     static readonly float[] Detail={ .30f,.10f,.004f };      // the part of the screen height below which the next model is taken
     public static GameObject Insect(int kind)
     {
@@ -28,12 +30,15 @@ public static class Forge
         if(!source) { Debug.LogError("Insect model is missing: "+Models[kind]); var empty=new GameObject("Body"); empty.transform.SetParent(root.transform,false); fly.Rig(empty.transform); return root; }
         if(!skins[kind])
         {
+            string art=path; if(kind>6) art="Insects/Brood";
             var m=skins[kind]=new Material(Resources.Load<Shader>("OrbitInsect"));
+            if(kind>6) { m.SetFloat("_Cull",0); m.SetFloat("_Edge",.45f); }      // leaves are thin and seen from both sides
+            path=art;
             m.SetTexture("_MainTex",Resources.Load<Texture2D>(path+"_BaseColor"));
             m.SetTexture("_BumpMap",Resources.Load<Texture2D>(path+"_Normal"));
             m.SetTexture("_Mask",Resources.Load<Texture2D>(path+"_Mask"));
             var f=films[kind]=new Material(Resources.Load<Shader>("OrbitWing"));
-            if(kind!=5) f.SetTexture("_MainTex",Resources.Load<Texture2D>("Insects/Wing_"+(kind==0?"House":Models[kind].Substring(4))));
+            if(kind!=5&&kind<7) f.SetTexture("_MainTex",Resources.Load<Texture2D>("Insects/Wing_"+(kind==0?"House":Models[kind].Substring(4))));
         }
         var model=Object.Instantiate(source,root.transform,false);
         fly.Rig(model.transform);
@@ -51,6 +56,7 @@ public static class Forge
             else levels[r.name.EndsWith("2")?2:r.name.EndsWith("1")?1:0].Add(r);
         }
         var group=root.AddComponent<LODGroup>();
+        group.fadeMode=LODFadeMode.CrossFade; group.animateCrossFading=true;      // a change of the model is spread over half a second
         var lods=new LOD[3];
         for(int i=0;i<3;i++) lods[i]=new LOD(Detail[i],levels[i].ToArray());
         group.SetLODs(lods); group.localReferencePoint=Vector3.zero; group.size=1;
@@ -73,9 +79,16 @@ public static class Forge
     }
     public static GameObject Sign(int mood,Transform body) => Part("Sign "+mood,mood,body);
     // Clay and a soft shadow on the surface around a nest, in lengths of the nest; the surface lies .2 below its middle.
-    static Mesh clay;
-    public static GameObject Patch(Transform nest)
+    static readonly Mesh[] clays=new Mesh[2];
+    static Material shade;
+    public static Material Shade()
     {
+        if(!shade) { GetMaterial(ref shade,"OrbitVeil"); shade.SetFloat("_Wet",0); shade.SetFloat("_Core",.30f); }
+        return shade;
+    }
+    public static GameObject Patch(Transform nest,bool damp)
+    {
+        var clay=clays[damp?1:0];
         if(!clay)
         {
             var v=new List<Vector3>(); var uv=new List<Vector2>(); var c=new List<Color32>(); var t=new List<int>();
@@ -84,12 +97,14 @@ public static class Forge
                 int k=v.Count; for(int i=0;i<4;i++) { float a=i==0||i==3?-1:1,b=i<2?-1:1; v.Add(new Vector3(x+a*r,y,z+b*r)); uv.Add(new Vector2(a,b)); c.Add(color); }
                 t.AddRange(new[]{k,k+1,k+2,k,k+2,k+3});
             }
-            Spot(.03f,-.06f,.80f,-.196f,new Color32(20,16,12,96));
-            for(int i=0;i<11;i++) { float a=i*2.4f,r=.46f+.06f*(i%3); Spot(Cos(a)*r,Sin(a)*r,.19f+.04f*(i*7%4),-.192f+i*.0004f,new Color32((byte)(142+i*3),(byte)(116+i*2),88,235)); }
-            clay=new Mesh { name="Patch" }; clay.SetVertices(v); clay.SetUVs(0,uv); clay.SetColors(c); clay.SetTriangles(t,0); clay.RecalculateBounds();
+            Spot(.03f,-.06f,damp?.92f:.80f,-.196f,new Color32(20,16,12,(byte)(damp?170:96)));
+            // The damp of a rotten heap has gone into the surface: dark soft stains without a hard border.
+            if(damp) for(int i=0;i<9;i++) { float a=i*2.4f,r=.44f+.09f*(i%3); Spot(Cos(a)*r,Sin(a)*r,.22f+.05f*(i*7%4),-.195f+i*.0003f,new Color32(52,38,22,120)); }
+            else for(int i=0;i<11;i++) { float a=i*2.4f,r=.46f+.06f*(i%3); Spot(Cos(a)*r,Sin(a)*r,.19f+.04f*(i*7%4),-.192f+i*.0004f,new Color32((byte)(142+i*3),(byte)(116+i*2),88,235)); }
+            clay=clays[damp?1:0]=new Mesh { name="Patch" }; clay.SetVertices(v); clay.SetUVs(0,uv); clay.SetColors(c); clay.SetTriangles(t,0); clay.RecalculateBounds();
         }
         var o=new GameObject("Sign patch"); o.transform.SetParent(nest,false);
-        o.AddComponent<MeshFilter>().sharedMesh=clay; var view=o.AddComponent<MeshRenderer>(); view.sharedMaterial=GetMaterial(ref veil,"OrbitVeil");
+        o.AddComponent<MeshFilter>().sharedMesh=clay; var view=o.AddComponent<MeshRenderer>(); view.sharedMaterial=damp?Shade():GetMaterial(ref veil,"OrbitVeil");
         view.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off; view.receiveShadows=false; return o;
     }
     public static GameObject Spit() => Part("Spit",0,null);
@@ -143,15 +158,6 @@ public static class Forge
                 c.Add(root); c.Add(root); c.Add(end); t.AddRange(new[]{ k,k+2,k+1 });
             }
         }
-        void Slab(Vector3 at,Vector3 half,Color32 paint)
-        {
-            foreach(var d in new[]{ Vector3.right,Vector3.right*-1,Vector3.up,Vector3.down,Vector3.forward,Vector3.forward*-1 })
-            {
-                var a=Abs(d.y)>.5f?Vector3.forward:Vector3.up; var b=Vector3.Cross(d,a); int k=v.Count;
-                foreach(var q in new[]{ d-a-b,d+a-b,d+a+b,d-a+b }) { v.Add(at+Vector3.Scale(q,half)); n.Add(d); c.Add(paint); }
-                t.AddRange(new[]{ k,k+1,k+2,k,k+2,k+3 });
-            }
-        }
         // A plate of a shell: the upper half of a flattened ball, open below.
         void Shield(Vector3 at,Vector3 half,Color32 low,Color32 high)
         {
@@ -169,15 +175,27 @@ public static class Forge
             var low=new Color32(60,96,10,200); var high=new Color32(196,240,70,235);
             Ball(new Vector3(0,0,.12f),.5f,low,high); Ball(new Vector3(.10f,.08f,-.42f),.27f,low,high); Ball(new Vector3(-.09f,-.05f,-.74f),.16f,low,high);
         }
-        else if(mood==3) // golden: a crown
-            for(int i=0;i<8;i++) { float a=2*PI*i/8; var at=new Vector3(Cos(a)*.10f,.14f,.18f+Sin(a)*.10f); Spine(at,at+new Vector3(Cos(a)*.05f,.17f,Sin(a)*.05f),.030f,new Color32(150,92,10,220),new Color32(255,214,90,240)); }
+        else if(mood==3) // golden: two feathered antennae like those of a moth and a low gilded crest along the chest
+        {
+            var root=new Color32(150,92,10,220); var gold=new Color32(255,214,90,240);
+            foreach(float x in new[]{ -1f,1f })
+            {
+                Vector3 On(float k) => new Vector3((.05f+.26f*k)*x,.10f+.30f*k-.12f*k*k,.40f+.20f*k);
+                for(int i=0;i<6;i++)
+                {
+                    var at=On(i/6f); Spine(at,On((i+1.3f)/6f),.016f,root,gold); if(i==0) continue;
+                    float l=.105f*Sin((i+.6f)/6.6f*PI); Spine(at,at+new Vector3(.35f*x,.75f,-.55f).normalized*l,.009f,root,gold); Spine(at,at+new Vector3(.55f*x,-.70f,.45f).normalized*l,.009f,root,gold);
+                }
+            }
+            for(int i=0;i<5;i++) { float z=.26f-i*.09f; Spine(new Vector3(0,.13f,z),new Vector3(0,.235f-.012f*i,z-.09f),.030f,root,gold); }
+        }
         else if(mood==4) // armoured: three overlapping plates
         { Shield(new Vector3(0,.05f,.17f),new Vector3(.21f,.20f,.17f),edge,steel); Shield(new Vector3(0,.04f,-.08f),new Vector3(.23f,.22f,.20f),edge,steel); Shield(new Vector3(0,.02f,-.34f),new Vector3(.19f,.18f,.20f),edge,steel); }
-        else if(mood==5) // medic: a green case with a white cross on the back
+        else if(mood==5) // medic: two rows of shining sacs with healing honey along the back and a long bent proboscis
         {
-            var green=new Color32(24,140,74,130); var white=new Color32(244,244,236,140);
-            Slab(new Vector3(0,.24f,-.05f),new Vector3(.13f,.07f,.13f),green); Slab(new Vector3(0,.315f,-.05f),new Vector3(.10f,.008f,.032f),white); Slab(new Vector3(0,.316f,-.05f),new Vector3(.032f,.008f,.10f),white);
-            foreach(float x in new[]{ -.133f,.133f }) { Slab(new Vector3(x,.24f,-.05f),new Vector3(.006f,.022f,.085f),white); Slab(new Vector3(x,.24f,-.05f),new Vector3(.007f,.055f,.026f),white); }
+            var deep=new Color32(16,92,60,170); var honey=new Color32(150,255,190,235);
+            for(int i=0;i<4;i++) foreach(float x in new[]{ -1f,1f }) Ball(new Vector3((.075f+.012f*Sin(i*1.4f))*x,.155f-.018f*i,.10f-i*.135f),.074f-.006f*i,deep,honey);
+            Spine(new Vector3(0,-.05f,.42f),new Vector3(0,-.17f,.58f),.022f,deep,honey); Spine(new Vector3(0,-.145f,.55f),new Vector3(0,-.38f,.60f),.015f,deep,honey);
         }
         else if(mood==6) // ghost: long pale threads behind the body
             for(int i=0;i<7;i++) { float x=(i-3)*.05f; Spine(new Vector3(x,.06f-.02f*(i%2),-.32f),new Vector3(x*2.6f,.12f*Sin(i*1.9f),-.92f-.10f*(i%3)),.022f,new Color32(120,160,200,90),new Color32(226,242,255,60)); }

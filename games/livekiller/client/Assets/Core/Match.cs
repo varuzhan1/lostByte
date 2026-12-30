@@ -61,7 +61,7 @@ public class Unit {
     public int brood;            // flies that a nest can still let out
     public int full,skin;        // skin: which model is drawn, usually the same as the kind
     public int place=-1,until;   // the surface it sits on or flies to, and when it leaves
-    public int loose;            // a nest whose surface is gone
+    public int looseAt=-1;       // the moment when the surface of a nest was lost, -1: it holds
     public bool open;            // a boss shows its weak place
     public Stage stage;
     public Unit(int type,Balance b) {
@@ -324,12 +324,39 @@ public class Match {
     // The time of a warning: never shorter than a person needs to answer, longer for an attack from behind.
     public double Warning(Unit u){return Math.Max(rules.reactSeconds,Of(u).warn)*(u.blindSide?rules.behindPart:1);}
     protected static double Pace(int kind){return kind==1?1.1:kind==2?.95:kind==3?1.25:kind==4?.75:1;}
+    // How hard it is to turn: a horsefly draws wide curves, a bluebottle is nervous. Attacks and their warnings stay the same for all.
+    public static double Mass(Unit u){return (u.kind==1?.95:u.kind==2?1.4:u.kind==3?.8:u.kind==4?1.6:1)*(u.mood==Unit.Sick||u.mood==Unit.Armour?1.15:1);}
+    // A found surface between the fly and its destination, the nearest one. Asked only when a new piece of the way begins.
+    Surface Barrier(Unit u,double gx,double gy,double gz,out double at){
+        Surface best=null;at=2;
+        foreach(Surface s in walls){
+            double a=s.Side(u.x,u.y,u.z),b=s.Side(gx,gy,gz);if(a*b>=0||Math.Abs(a)<.02||Math.Abs(b)<.02)continue;
+            double k=a/(a-b);if(k<at&&s.Covers(u.x+(gx-u.x)*k,u.y+(gy-u.y)*k,u.z+(gz-u.z)*k,.05)){at=k;best=s;}
+        }
+        return best;
+    }
+    // Around the nearest free edge of a table or a cupboard instead of along its surface. Returns false when there is nothing to avoid.
+    public int detours;
+    bool Detour(Unit u,ref double x,ref double y,ref double z){
+        double k;Surface s=Barrier(u,u.gx,u.gy,u.gz,out k);if(s==null)return false;
+        double cx=u.x+x*k-s.x,cy=u.y+y*k-s.y,cz=u.z+z*k-s.z,la=Math.Sqrt(s.ax*s.ax+s.ay*s.ay+s.az*s.az),lb=Math.Sqrt(s.bx*s.bx+s.by*s.by+s.bz*s.bz);
+        double p=(cx*s.ax+cy*s.ay+cz*s.az)/la,q=(cx*s.bx+cy*s.by+cz*s.bz)/lb,gap=.18+u.size,best=1e9,tx=0,ty=0,tz=0;
+        for(int i=0;i<4;i++){
+            double a=i==0?la+gap:i==1?-la-gap:p,b=i==2?lb+gap:i==3?-lb-gap:q,go=Math.Abs(a-p)+Math.Abs(b-q);if(go>=best||go>3)continue;
+            double ex=s.x+s.ax*a/la+s.bx*b/lb,ey=s.y+s.ay*a/la+s.by*b/lb,ez=s.z+s.az*a/la+s.bz*b/lb,free;
+            if(Barrier(u,ex,ey,ez,out free)!=null)continue;
+            best=go;tx=ex-u.x;ty=ey-u.y;tz=ez-u.z;
+        }
+        if(best>1e8)return false;
+        x=tx;y=ty;z=tz;detours++;return true;
+    }
     // Straight pieces joined by quick turns, short hovers and small corrections: that is how real flies cross a room.
     void Turn(Unit u,double pace){
-        double x=u.gx-u.x,y=u.gy-u.y,z=u.gz-u.z,d=Math.Max(.001,Math.Sqrt(x*x+y*y+z*z));
+        double x=u.gx-u.x,y=u.gy-u.y,z=u.gz-u.z;bool aside=Detour(u,ref x,ref y,ref z);
+        double d=Math.Max(.001,Math.Sqrt(x*x+y*y+z*z));
         bool landing=u.Lands;
         if(!landing&&random.NextDouble()<.26){u.wx=u.wy=u.wz=0;u.turnAt=u.age+Ticks(Next(.15,1.0));return;}
-        double wide=landing?.12:Math.Min(1.15,.35+d*.5),a=Next(-wide,wide),c=Math.Cos(a),s=Math.Sin(a);
+        double wide=landing||aside?.12:Math.Min(1.15,.35+d*.5),a=Next(-wide,wide),c=Math.Cos(a),s=Math.Sin(a);
         double fx=(x*c+z*s)/d,fz=(z*c-x*s)/d,fy=y/d+(landing?0:Next(-.35,.35)),n=Math.Sqrt(fx*fx+fy*fy+fz*fz);
         pace*=landing?.9:Next(.55,1.25);
         u.wx=fx/n*pace;u.wy=fy/n*pace;u.wz=fz/n*pace;
@@ -399,7 +426,7 @@ public class Match {
             if(u.age-u.since>Ticks(.9))u.wx=u.wy=u.wz=0;      // away, then it rests in the air
             if(u.age-u.since>Ticks(Of(u).rest)){u.stage=Stage.Patrol;Aim(u);}
         }
-        Move(u,push,half);
+        Move(u,u.stage==Stage.Patrol||u.stage==Stage.Evade?push/Mass(u):push,half);
     }
     // A diver gives its life for one bite. It leaves the list after the round over all the flies.
     readonly List<Unit> spent=new List<Unit>();
@@ -465,6 +492,10 @@ public class Match {
         double p=Math.Max(0,Math.Min(1,part)),q=Math.Min(1,p/.38),s=q*q*(3-2*q);
         x=.17*(1-s);y=.24*(1-s)-.02*p;z=.42+.88*p;
     }
+    // Metres from a point to a piece of a line that begins in a and goes along d.
+    static double Gap(double x,double y,double z,double ax,double ay,double az,double dx,double dy,double dz){
+        x-=ax;y-=ay;z-=az;double t=Math.Max(0,Math.Min(1,(x*dx+y*dy+z*dz)/(dx*dx+dy*dy+dz*dz)));x-=dx*t;y-=dy*t;z-=dz*t;return Math.Sqrt(x*x+y*y+z*z);
+    }
     void Sweep(){
         swing++;
         double from=(swing-1)*Step120-SwingBack,to=swing*Step120-SwingBack;
@@ -474,12 +505,11 @@ public class Match {
                 Unit u=units[i];if(u.stage==Stage.Spawn||struck.Contains(u))continue;
                 double x=u.x-px,y=u.y-py,z=u.z-pz;
                 double cx=x*look[0]+y*look[1]+z*look[2],cy=x*look[3]+y*look[4]+z*look[5],cz=x*look[6]+y*look[7]+z*look[8];
-                // Between the eye and the net nothing stays unhit: the blow goes through the whole arm.
-                if(cz>0&&cz<.76)cz=.76;
-                double dx=(bx-ax)*lens,dy=(by-ay)*lens,dz=bz-az,ex=cx-ax*lens,ey=cy-ay*lens,ez=cz-az;
-                double t=Math.Max(0,Math.Min(1,(ex*dx+ey*dy+ez*dz)/(dx*dx+dy*dy+dz*dz)));
-                ex-=dx*t;ey-=dy*t;ez-=dz*t;double r=Paddle*lens+u.size*.6;
-                if(ex*ex+ey*ey+ez*ez>r*r)continue;
+                double r=Paddle*lens+u.size*.6;
+                // Two bodies sweep the space: the net goes from its last place to the next one, and the stretched arm with the handle
+                // goes with it from the eye to the net. Every target is asked at its true place.
+                if(Gap(cx,cy,cz,ax*lens,ay*lens,az,(bx-ax)*lens,(by-ay)*lens,bz-az)>r
+                    &&(cz<=0||Gap(cx,cy,cz,0,-.04,.04,bx*lens,by*lens+.04,bz-.04)>r))continue;
                 if(struck.Count==0&&!swatted)hits++;
                 struck.Add(u);points=0;Land(u);
                 blows.Add(new Blow{unit=u,points=points,dead=u.stage==Stage.Down});

@@ -1,7 +1,7 @@
 {
   "gates": [
-    {"gun": "LK-W01", "xp": 90}, {"gun": "LK-W02", "xp": 220}, {"gun": "LK-W03", "xp": 400}, {"gun": "LK-W04", "xp": 680}, {"gun": "LK-W05", "xp": 1000},
-    {"gun": "LK-W06", "xp": 1350}, {"gun": "LK-W07", "xp": 1750}, {"gun": "LK-W08", "xp": 2200}, {"gun": "LK-W09", "xp": 2650}, {"gun": "LK-W10", "xp": 3100}
+    {"gun": "LK-W01", "xp": 90}, {"gun": "LK-W02", "xp": 400}, {"gun": "LK-W03", "xp": 1000}, {"gun": "LK-W04", "xp": 1650}, {"gun": "LK-W05", "xp": 2300},
+    {"gun": "LK-W06", "xp": 2950}, {"gun": "LK-W07", "xp": 3600}, {"gun": "LK-W08", "xp": 4200}, {"gun": "LK-W09", "xp": 5100}, {"gun": "LK-W10", "xp": 5900}
   ],
   "parts": [
     {"id": "power", "en": "Damage", "ru": "Урон", "step": 0.1, "cost": [90, 180, 320]},

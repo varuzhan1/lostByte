@@ -6,7 +6,7 @@ public class WeaponImport : AssetPostprocessor
 {
     bool Ours => assetPath.Contains("/Resources/Weapons/");
     bool Insect => assetPath.Contains("/Resources/Insects/");
-    public override uint GetVersion() => 7;
+    public override uint GetVersion() => 8;
     // Flies: only a skeleton, Art/Fly.cs moves it.
     void OnPreprocessModel()
     {

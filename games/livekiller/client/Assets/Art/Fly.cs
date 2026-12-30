@@ -31,28 +31,55 @@ public sealed class Fly : MonoBehaviour
     public bool distant;
     float landing, wingPhase, legTime, hand;
     const float Fade=.35f;
+    // Seven flies and the first nest have the numbers of the kinds, the three nests of build 16 are 7, 8 and 9.
+    public bool Nest => kind==5||kind>6;
+    public float length=.13f;           // metres, for the outline
+    [System.NonSerialized] public int brood;
+    // ---------- the place of the model ----------
+    Vector3 held, rise, face; bool placed; float grown=1;
+    public float Grown => grown;
+    // A nest follows small corrections of the map without a jerk. When it has to go to another place, it sinks into the old one and grows out of the new one.
+    public Vector3 Follow(Vector3 want,float dt)
+    {
+        if(!placed) { placed=true; held=want; grown=1; }
+        if((want-held).magnitude>.3f) { grown=Mathf.MoveTowards(grown,0,dt*4); if(grown<=0) { held=want; face=Vector3.zero; } }
+        else { held=Vector3.Lerp(held,want,1-Mathf.Exp(-5*dt)); grown=Mathf.MoveTowards(grown,1,dt*4); }
+        return held;
+    }
+    // The way of a sitting body away from the surface; it does not jump when the fly takes off.
+    public Vector3 Rise(Vector3 want,float dt) { rise=Vector3.Lerp(rise,want,1-Mathf.Exp(-12*dt)); return rise; }
+    // The opening of a nest looks down on a wall and to the player on a floor or a table, and stays so.
+    public Quaternion Stick(Vector3 up,Vector3 player)
+    {
+        var turn=Quaternion.FromToRotation(Vector3.up,up);
+        if(face==Vector3.zero) face=Mathf.Abs(up.y)<.6f?Vector3.down:player;
+        var f=Quaternion.Inverse(turn)*face;
+        return turn*Quaternion.Euler(0,Mathf.Atan2(f.x,f.z)*Mathf.Rad2Deg,0);
+    }
     GameObject patch; Vector4 cut=new Vector4(0,0,0,1); float harm;
     static readonly int Cut=Shader.PropertyToID("_Cut");
     // A nest is stuck to a surface: the part behind it is not drawn, clay and a shadow lie around, and every wound makes it darker.
     public void Grow(Vector3 up,Vector3 at,float wound)
     {
         if(!body) return;
-        if(!patch) patch=Forge.Patch(transform);
+        if(!patch) patch=Forge.Patch(transform,kind>6);
         patch.SetActive(true);
         var c=new Vector4(up.x,up.y,up.z,.004f-Vector3.Dot(up,at));
         if(Vector4.Distance(c,cut)<3e-4f&&Mathf.Abs(wound-harm)<.01f) return;
-        cut=c; harm=wound; tint=new Color(.34f,.17f,.11f,harm*.9f); Paint();
+        cut=c; harm=wound; tint=kind>6?new Color(.20f,.13f,.09f,Stage(harm)*.55f):new Color(.34f,.17f,.11f,harm*.9f); Paint();
     }
     readonly GameObject[] signs=new GameObject[Mutant+1];
     public const int Mutant=8;
-    Renderer[] skin; MaterialPropertyBlock paint; Color tint; float veil; int worn;
+    Renderer[] skin; MaterialPropertyBlock paint; Color tint; float veil, dull; int worn;
     static readonly Color[] tints={ default,default,default,new Color(1,.70f,.16f,.80f),new Color(.62f,.68f,.74f,.45f),new Color(.45f,.85f,.55f,.35f),new Color(.62f,.80f,1,.55f),new Color(.95f,.20f,.10f,.50f),new Color(.62f,.22f,.80f,.55f) };
-    static readonly int Tint=Shader.PropertyToID("_Tint"), Veil=Shader.PropertyToID("_Veil");
+    static readonly int Tint=Shader.PropertyToID("_Tint"), Veil=Shader.PropertyToID("_Veil"), Size=Shader.PropertyToID("_Size"), Dull=Shader.PropertyToID("_Dull");
+    // Rare kinds are built in another way: slim gold, a broad armoured one, a round medic, a long ghost, a narrow diver.
+    static readonly Vector3[] builds={ Vector3.one,Vector3.one,Vector3.one,new Vector3(.88f,.92f,1.06f),new Vector3(1.13f,1.08f,1),new Vector3(1.10f,1.14f,.96f),new Vector3(.86f,.90f,1.12f),new Vector3(.88f,.88f,1.10f),Vector3.one };
     Rift.Body corpse;
     void Paint()
     {
         if(skin==null) { var all=new List<Renderer>(); foreach(var r in body.GetComponentsInChildren<Renderer>(true)) if(!r.name.StartsWith("Sign")) all.Add(r); skin=all.ToArray(); paint=new MaterialPropertyBlock(); }
-        paint.SetColor(Tint,tint); paint.SetFloat(Veil,veil); paint.SetVector(Cut,cut);
+        paint.SetColor(Tint,tint); paint.SetFloat(Veil,veil); paint.SetVector(Cut,cut); paint.SetFloat(Size,length); paint.SetFloat(Dull,dull);
         foreach(var r in skin) if(r) r.SetPropertyBlock(paint);
     }
     // How much of a ghost is gone, 0 to 1. Its shadowy points stay: an attentive eye still finds it.
@@ -69,8 +96,8 @@ public sealed class Fly : MonoBehaviour
         if(!body) return;
         if(mood>0&&!signs[mood]) signs[mood]=Forge.Sign(mood,body);
         for(int i=1;i<signs.Length;i++) if(signs[i]) signs[i].SetActive(i==mood);
-        worn=mood; veil=0;
-        if(skin!=null||mood>2) { tint=tints[mood]; Paint(); }
+        worn=mood; veil=0; if(!Nest) body.localScale=builds[mood];
+        tint=tints[mood]; Paint();
     }
     Joint head, belly, tail, left, right, plateL, plateR;
     readonly Joint[] hips=new Joint[6], knees=new Joint[6], feet=new Joint[6];
@@ -86,6 +113,7 @@ public sealed class Fly : MonoBehaviour
         var joints=model.GetComponentsInChildren<Transform>(true);
         Joint Find(string name) { foreach(var t in joints) if(t.name==name) return new Joint(t,model); return new Joint(null,model); }
         hand=1;
+        if(kind>6) { for(int i=0;i<heap.Length;i++) foreach(var t in joints) if(t.name==Heap[i]) heap[i]=new Lump(t,model); return; }
         if(kind!=5) foreach(var t in joints) if(t.name=="wing_R")
             hand=(Quaternion.Inverse(model.rotation)*(t.position-model.position)).x<0?-1:1;
         for(int i=0;i<5;i++) foreach(var t in joints) if(t.name==Parts[i]) parts[i]=t;
@@ -94,7 +122,8 @@ public sealed class Fly : MonoBehaviour
     }
     public void Wake(float phase)
     {
-        distant=false; landing=approach=0; wingPhase=phase; legTime=1;
+        distant=false; landing=approach=0; wingPhase=phase; legTime=1; seed=phase*1.37f; placed=false; grown=1; rise=face=Vector3.zero; rot=leave=0;
+        if(Nest&&(veil>0||harm>0)) { veil=harm=0; tint=default; Paint(); }
         fall=-1; clock=phase; sitting=open=angry=false; spread=settle=hit=0; speed=last=push=Vector3.zero;
         if(body) { body.localRotation=Quaternion.identity; body.localPosition=Vector3.zero; }
         Pose(0);
@@ -103,7 +132,7 @@ public sealed class Fly : MonoBehaviour
     // The last hit: the wings stop, the body turns over and drops to the floor.
     public void Fall(Stack<GameObject> pool,Vector3 way,List<Rift.Surface> found)
     {
-        home=pool; fall=0; room=found;
+        home=pool; fall=0; room=found; if(kind>6) return;
         if(patch) { patch.SetActive(false); cut=new Vector4(0,0,0,1); Paint(); }
         // It keeps a half of its speed, the blow adds a little. From here the rules of a body lead it (Core/Body.cs).
         var v=way*.45f+Vector3.up*.55f+new Vector3(Mathf.Sin(clock*7),0,Mathf.Cos(clock*5))*.45f; var p=transform.position;
@@ -119,11 +148,11 @@ public sealed class Fly : MonoBehaviour
     {
         float t=clock;
         if(!body) return;
-        if(kind==5)
+        if(Nest)
         {
             hit=Mathf.MoveTowards(hit,0,dt*3.2f);
             float squeeze=hit*hit*.16f*Mathf.Cos(t*52), side=hit*.05f*Mathf.Sin(t*67);
-            body.localScale=new Vector3(1+squeeze*.5f,1-squeeze,1+squeeze*.5f); body.localPosition=new Vector3(side,0,side*.6f); Brood(t); return;
+            body.localScale=new Vector3(1+squeeze*.5f,1-squeeze,1+squeeze*.5f); body.localPosition=new Vector3(side,kind>6?-.2f:0,side*.6f); if(kind>6) Heave(t,dt); else Brood(t); return;
         }
         bool dead=Falling;
         bool big=kind==4||kind==6;
@@ -192,15 +221,67 @@ public sealed class Fly : MonoBehaviour
             parts[i].localScale=new Vector3(1+a*.64f,1+a*.54f,1+a*1.15f);
         }
     }
+    // ---------- the nests of build 16 ----------
+    // A bone of a heap: all of them stand on the surface in the middle of the nest, so a height of 1 is the whole one and .2 a collapsed one.
+    struct Lump
+    {
+        Transform bone; Vector3 at, size, x, y, z; Quaternion rest; int up;
+        public Lump(Transform t,Transform model)
+        {
+            bone=t; at=t.localPosition; size=t.localScale; rest=t.localRotation;
+            x=t.parent.InverseTransformVector(model.TransformVector(Vector3.right)); y=t.parent.InverseTransformVector(model.TransformVector(Vector3.up)); z=t.parent.InverseTransformVector(model.TransformVector(Vector3.forward));
+            var u=Quaternion.Inverse(t.rotation)*(model.rotation*Vector3.up); up=Mathf.Abs(u.x)>.7f?0:Mathf.Abs(u.y)>.7f?1:2;
+        }
+        // Lengths of the nest: aside, up, forward; degrees around the same axes; the height.
+        public void Set(float a,float b,float c,float pitch,float yaw,float roll,float tall)
+        {
+            if(!bone) return;
+            bone.localPosition=at+x*a+y*b+z*c;
+            bone.localRotation=Quaternion.AngleAxis(yaw,y.normalized)*Quaternion.AngleAxis(pitch,x.normalized)*Quaternion.AngleAxis(roll,z.normalized)*rest;
+            bone.localScale=new Vector3(size.x*(up==0?tall:1),size.y*(up==1?tall:1),size.z*(up==2?tall:1));
+        }
+    }
+    static readonly string[] Heap={ "Core","Left","Right","Cover","Eggs","Larva_A","Larva_B","Larva_C","Ground" };
+    readonly Lump[] heap=new Lump[9];
+    static readonly float[] Order={ 0,.12f,.20f,.30f,.40f,.44f,.48f,.52f };
+    float rot, leave, seed;
+    public const float Collapse=1.5f, Stay=2.4f;
+    // Whole, a little, badly and almost broken: 0, .3, .65, 1. The steps are seen from across a room.
+    public static float Stage(float harm) => harm<.02f?0:harm<.36f?.3f:harm<.70f?.65f:1;
+    public void Release() { leave=1; }      // a fly comes out
+    void Heave(float t,float dt)
+    {
+        rot=Mathf.MoveTowards(rot,Falling?1:Stage(harm),dt*2.5f); leave=Mathf.MoveTowards(leave,0,dt/1.6f);
+        float gap=Mathf.Sin(leave*3.14159f), k=rot, dry=Falling?Mathf.Clamp01(fall/.45f):0;
+        if(Mathf.Abs(dry-dull)>.04f||dry!=dull&&(dry==0||dry==1)) { dull=dry; Paint(); }
+        // The roots carry everything else and sag last.
+        heap[8].Set(0,0,0,0,0,0,1-(Falling?.5f*Mathf.SmoothStep(0,1,(fall/Collapse-.4f)/.6f):0));
+        for(int i=0;i<8;i++)
+        {
+            float gone=Falling?Mathf.SmoothStep(0,1,(fall/Collapse-Order[i])/.48f):0;
+            float breath=1+.012f*Mathf.Sin(t*1.9f-i*.7f)+.007f*Mathf.Sin(t*3.3f+i), tall=breath*(1-.10f*k*(i==3?.6f:1))*(1-.8f*gone);
+            // The model looks at the player along +z and its own left half lies at +x.
+            if(i==1||i==2) { float side=i==1?1:-1; heap[i].Set(side*(.014f*gap+.040f*k+.10f*gone),0,0,0,side*(4*k+11*gone),0,tall); }
+            else if(i==3) heap[i].Set(0,.004f*Mathf.Sin(t*1.3f)+.048f*gap+.018f*k*(1-gone),-.05f*k-.10f*gone,-9.5f*gap-9*k*(1-.85f*gone),0,7*k*(1-.85f*gone),tall);
+            else if(i>4) { float own=t*(.55f+.13f*i)+i*2; heap[i].Set(.022f*Mathf.Sin(own),0,.026f*Mathf.Sin(own*.73f+1)+.05f*gap,0,8*Mathf.Sin(own*.9f),0,tall); }
+            else heap[i].Set(0,i==4?.006f*gap:0,0,0,0,0,tall);
+        }
+    }
+    // A gesture that comes at its own time: one in every piece of time, somewhere inside it. Two flies never do it together and no fly repeats a rhythm.
+    float Now(float t,float every,float lasts)
+    {
+        float n=Mathf.Floor(t/every), r=Mathf.Repeat(Mathf.Sin(n*12.9898f+seed*78.233f+every)*43758.5453f,1), begin=n*every+r*(every-lasts);
+        return t>=begin&&t<begin+lasts?(t-begin)/lasts:-1;
+    }
     // The v3 rig uses Blender XYZ (right, forward, up). Turn takes Unity XYZ.
     // The lateral sign is read once from the imported right wing.
     void FlyPose(float t,float dt,float pace,float air)
     {
         var m=manners[kind];
         landing=Mathf.MoveTowards(landing,sitting?1:approach,dt*6);
-        float when=Mathf.Repeat(t+kind,7), focus=when<2.4f?air*Mathf.Pow(Mathf.Sin(when/2.4f*3.14159f),2):0;
-        // At rest it cleans its front legs and shakes the wings now and then.
-        float clean=settle>.9f&&Mathf.Repeat(t,4.2f)<1.3f?1:0, shake=settle>.9f&&Mathf.Repeat(t,5.3f)<.22f?10*Mathf.Sin(t*55):0;
+        float when=Now(t,7,2.4f), focus=when>=0?air*Mathf.Pow(Mathf.Sin(when*3.14159f),2):0;
+        // At rest it cleans its front legs and shakes the wings now and then, softly in and out.
+        float rubbing=settle>.9f?Now(t,4.6f,1.4f):-1, clean=rubbing>=0?Mathf.Clamp01(Mathf.Sin(rubbing*3.14159f)*4):0, shake=settle>.9f&&Now(t,5.3f,.22f)>=0?10*Mathf.Sin(t*55):0;
         float fold=Mathf.SmoothStep(0,1,(settle-.32f)/.68f);
         float power=1-Mathf.SmoothStep(0,1,settle*1.65f);
         // Integrate a slower apparent beat for the visible membrane. Beyond ten
@@ -250,6 +331,12 @@ public sealed class Fly : MonoBehaviour
         clock+=dt;
         if(!Falling) { Pose(dt); return; }
         fall+=dt;
+        if(kind>6)      // a nest does not fly away: it falls in and dissolves where it was
+        {
+            Pose(dt); veil=Mathf.Clamp01((fall-Collapse-Stay+.8f)/.8f); Paint(); if(patch) patch.SetActive(veil<.6f);
+            if(fall>Collapse+Stay) Finish();
+            return;
+        }
         corpse.Step(dt,transform.localScale.y*.12f,room);
         transform.position=new Vector3((float)corpse.x,(float)corpse.y,(float)corpse.z);
         if(corpse.rests) spin=Vector3.zero; else if(corpse.landed) spin*=1-Mathf.Min(.9f,dt*7);

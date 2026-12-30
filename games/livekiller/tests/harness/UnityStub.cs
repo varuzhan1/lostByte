@@ -14,7 +14,7 @@ public struct Vector2 {
     public static Vector2 ClampMagnitude(Vector2 v,float m)=>v.magnitude>m?v*(m/v.magnitude):v;
     public static implicit operator Vector2(Vector3 v)=>new Vector2(v.x,v.y);public static implicit operator Vector3(Vector2 v)=>new Vector3(v.x,v.y,0);
 }
-public struct Vector3 {
+public struct Vector3 {public static bool operator==(Vector3 a,Vector3 b)=>(a-b).sqrMagnitude<1e-10f;public static bool operator!=(Vector3 a,Vector3 b)=>!(a==b);public override bool Equals(object o)=>o is Vector3 v&&x==v.x&&y==v.y&&z==v.z;public override int GetHashCode()=>0;
     public float x,y,z;public Vector3(float a,float b,float c=0){x=a;y=b;z=c;}
     public static Vector3 zero=>new Vector3();public static Vector3 one=>new Vector3(1,1,1);public static Vector3 up=>new Vector3(0,1,0);public static Vector3 down=>new Vector3(0,-1,0);
     public static Vector3 right=>new Vector3(1,0,0);public static Vector3 forward=>new Vector3(0,0,1);
@@ -93,7 +93,7 @@ public class Transform:Component {public Transform GetChild(int i)=>kids[i];publ
     public Vector3 World(Vector3 v){v=localRotation*Vector3.Scale(localScale,v)+localPosition;return parent?parent.World(v):v;}
     public Vector3 position{get=>parent?parent.World(localPosition):localPosition;set{if(parent&&(!parent.World(Vector3.zero).Equals(Vector3.zero)||!parent.World(Vector3.forward).Equals(Vector3.forward)))throw new Exception("world position of a child");localPosition=value;}}
     public Quaternion rotation{get=>parent?parent.rotation*localRotation:localRotation;set{localRotation=parent?Quaternion.Inverse(parent.rotation)*value:value;}}
-    public Vector3 TransformPoint(Vector3 v)=>World(v);public Vector3 InverseTransformPoint(Vector3 v)=>v;public Vector3 forward=>rotation*Vector3.forward;public Vector3 up=>rotation*Vector3.up;public void Rotate(Vector3 a,float d)=>localRotation=localRotation*Quaternion.AngleAxis(d,a);
+    public Vector3 TransformPoint(Vector3 v)=>World(v);public Vector3 InverseTransformPoint(Vector3 v)=>v;public Vector3 InverseTransformVector(Vector3 v)=>v;public Vector3 TransformVector(Vector3 v)=>v;public Vector3 forward=>rotation*Vector3.forward;public Vector3 up=>rotation*Vector3.up;public void Rotate(Vector3 a,float d)=>localRotation=localRotation*Quaternion.AngleAxis(d,a);
 }
 public class GameObject:Object {
     internal List<Component> parts=new List<Component>();public Transform transform{get;}public bool activeSelf=true;public string tag;public bool activeInHierarchy{get{for(var t=transform;t;t=t.parent)if(!t.gameObject.activeSelf)return false;return true;}}
@@ -125,7 +125,7 @@ public class Renderer:Component {public bool enabled=true,receiveShadows;public 
 public class MaterialPropertyBlock {public void SetVector(int n,Vector4 v){}public Dictionary<int,Color> colors=new Dictionary<int,Color>();public Dictionary<int,float> floats=new Dictionary<int,float>();public void SetColor(int a,Color b)=>colors[a]=b;public void SetFloat(int a,float b)=>floats[a]=b;}
 public class MeshRenderer:Renderer {}
 // The harness has no models: the rig then keeps its empty anchor, and only the code around it is checked.
-public enum SkinQuality{Bone1,Bone2,Bone4}public struct LOD {public LOD(float h,Renderer[] r){}}public class LODGroup:Component {public Vector3 localReferencePoint;public float size;public void SetLODs(LOD[] l){}}
+public enum SkinQuality{Bone1,Bone2,Bone4}public struct LOD {public LOD(float h,Renderer[] r){}}public enum LODFadeMode{None,CrossFade}public class LODGroup:Component {public LODFadeMode fadeMode;public bool animateCrossFading;public Vector3 localReferencePoint;public float size;public void SetLODs(LOD[] l){}}
 public class SkinnedMeshRenderer:Renderer {public SkinQuality quality;public Bounds localBounds;public Mesh sharedMesh;public bool updateWhenOffscreen;public void BakeMesh(Mesh m,bool scale){}}
 public enum WrapMode{Loop,Once}public enum AnimationCullingType{AlwaysAnimate}public class AnimationState {public float speed,length=1,time;}
 public class Animation:Behaviour {public bool playAutomatically;public AnimationCullingType cullingType;public AnimationState this[string n]=>new AnimationState();public bool Play(string n)=>true;public void Stop(string n){}public void Stop(){}public void Sample(){}public void CrossFade(string n,float t){}public bool IsPlaying(string n)=>false;}

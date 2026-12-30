@@ -35,8 +35,11 @@ class SurvivalTest {
         int count=m.units.Count(u=>u.kind==Mission.Nest);Check(count>0&&Stuck(m,seen),id+" "+seed+": a nest in the air");
         var first=m.units.First(u=>u.kind==Mission.Nest);first.hp-=20;int hp=first.hp;
         seen=new List<Surface>{Wall(2.15,true),Wall(-2.05,false)};m.Learn(seen);Check(Stuck(m,seen)&&first.hp==hp&&m.units.Contains(first),id+": the nest follows its wall");
-        seen=new List<Surface>{first.z>0?Wall(-2.05,false):Wall(2.15,true)};for(int i=0;i<4;i++)m.Learn(seen);
-        Check(Stuck(m,seen)&&m.units.Count(u=>u.kind==Mission.Nest)==count&&m.units.Any(u=>u.kind==Mission.Nest&&u.hp==hp),id+" "+seed+": the wall is gone");
+        seen=new List<Surface>{first.z>0?Wall(-2.05,false):Wall(2.15,true)};var was=new[]{first.x,first.y,first.z};
+        // Many answers of the phone in one moment are still one moment: nothing moves. Then the time of the game goes on.
+        for(int i=0;i<9;i++)m.Learn(seen);Check(first.x==was[0]&&first.y==was[1]&&first.z==was[2],id+": the nest has jumped at once");
+        for(int i=0;i<4;i++){for(int k=0;k<60;k++){m.hp=100;m.Update(1/60.0);}m.Learn(seen);}
+        Check(Stuck(m,seen)&&m.units.Contains(first)&&first.hp==hp&&m.units.Count(u=>u.kind==Mission.Nest)==count&&m.units.Any(u=>u.kind==Mission.Nest&&u.hp==hp),id+" "+seed+": the wall is gone");
         // Nothing is found at all: the mission goes on.
         m.Learn(new List<Surface>());Check(m.units.Count(u=>u.kind==Mission.Nest)==count,"a nest is lost");
     }
@@ -138,19 +141,24 @@ class SurvivalTest {
     // An honest repeat is a normal income without the bonus of the first victory.
     var again=New("1-1",2,easy);Wipe(again);again.hp=1;again.shots=1000;var second=p.Add(again,shop);Check(second.first==0&&second.goal==got.goal&&second.kills==got.kills,"repeat");
     // A defeat keeps the kills and gives no victory.
-    var lost=New("1-4",2);for(int i=0;i<120*20;i++){lost.hp=100;foreach(var u in lost.units.ToArray())if(u.stage!=Stage.Spawn){Kill(lost,u);break;}lost.Update(1/120.0);}
+    var lost=New("1-4",2);for(int i=0;i<120*12;i++){lost.hp=100;foreach(var u in lost.units.ToArray())if(u.stage!=Stage.Spawn){Kill(lost,u);break;}lost.Update(1/120.0);}
     lost.units.Clear();lost.hp=1;Biter(lost,.4,0);lost.Update(1);Check(lost.outcome==-1&&lost.kills>0&&lost.GoalXp==0&&lost.FirstXp==0&&lost.KillXp>0,"defeat");int xp=p.xp;got=p.Add(lost,shop);Check(p.xp==xp+got.kills+got.bonus+got.rooms&&got.goal==0&&got.first==0&&p.Stars("1-4")==0,"defeat is paid");
     // The factor of the grade is there once: a perfect victory without a series gives 1 : 1.25 : 1.6.
     var sums=new List<double>();foreach(var g in n.grades){var x=New("2-3",5,g);while(!x.done){Wipe(x);x.NextRoom(true);}sums.Add(x.GoalXp/g.xp);Check(Math.Abs(x.GoalXp-x.quest.xp*(2+x.Stars)/3.0*g.xp)<=.5,"goal of "+g.id);Check(Math.Abs(x.KillXp/g.xp-22*2.6)<22,"kills of "+g.id+" "+x.KillXp/g.xp);}
+    // Saves of the builds 12-15, whose thresholds were lower: whatever was open there stays open, and what comes next is asked by the new ones.
+    {int[] old={90,220,400,680,1000,1350,1750,2200,2650,3100};foreach(int had in new[]{100,450,1100,1800,2700,3200,5000}){
+        var o=Fresh();o.version=4;o.xp=had;for(int i=0;i<10;i++)if(had>=old[i])o.guns.Add(Story.Id(i));int open=o.guns.Count;o.gun=Story.Id(open-1);
+        o=js.Deserialize<Progress>(js.Serialize(o));o.Settle(story,shop);Check(o.guns.Distinct().Count()==o.guns.Count&&o.guns.Count>=open&&Enumerable.Range(0,open).All(i=>o.Has(story,i))&&o.Chosen(story)==open-1&&o.xp==had,"a save of build 15 with "+had);
+        o.xp=100000;o.Reach(shop);Check(o.guns.Distinct().Count()==10&&o.guns.Count==10,"all weapons after an old save");}}
     // Thresholds grow, every weapon has one, unlocked is never closed.
     Check(shop.gates.Length==10&&shop.gates.Select(g=>Story.Gun(g.gun)).Distinct().Count()==10&&shop.gates.Zip(shop.gates.Skip(1),(x,y)=>y.xp>x.xp).All(o=>o),"thresholds");
-    p=Fresh();p.xp=400;p.Reach(shop);Check(p.Arsenal(story,11)==4&&shop.Next(p.xp).gun=="LK-W04","three weapons and the hand");p.spent=300;p.Reach(shop);Check(p.Arsenal(story,11)==4&&p.Points==100,"spending closed a weapon");
+    p=Fresh();p.xp=shop.gates[2].xp;p.Reach(shop);Check(p.Arsenal(story,11)==4&&shop.Next(p.xp).gun=="LK-W04","three weapons and the hand");p.spent=p.xp-100;p.Reach(shop);Check(p.Arsenal(story,11)==4&&p.Points==100,"spending closed a weapon");
  }
  static Mission null0(){return New("1-1");}
  static Progress Fresh(){var p=new Progress{version=Progress.Version};p.Settle(story,shop);return p;}
  static void Workshop(){
     var guns=Emitter.Arsenal();var p=Fresh();Check(p.Arsenal(story,11)==1&&p.Chosen(story)==Emitter.Swatter&&!p.Buy(story,shop,guns[10],10,"swing",0),"a new profile");
-    p.xp=5000;p.Reach(shop);p.spent=4970;Check(!p.Buy(story,shop,guns[0],0,"reload",0)&&p.spent==4970,"not enough points");p.spent=0;
+    p.xp=shop.gates[9].xp;p.Reach(shop);p.spent=p.xp-30;Check(!p.Buy(story,shop,guns[0],0,"reload",0)&&p.spent==p.xp-30,"not enough points");p.spent=0;
     Check(p.Buy(story,shop,guns[0],0,"reload",0)&&!p.Buy(story,shop,guns[0],0,"reload",0)&&p.Level(0,"reload")==1&&p.spent==70,"the same level twice");
     Check(!p.Buy(story,shop,guns[10],10,"magazine",0)&&!p.Buy(story,shop,guns[0],0,"swing",0)&&!p.Buy(story,shop,guns[0],0,"?",0),"a line of another weapon");
     for(int g=0;g<11;g++)foreach(string part in Shop.Lines(guns[g])){
@@ -180,7 +188,7 @@ class SurvivalTest {
         Check(p.version==Progress.Version&&p.xp==50&&p.Arsenal(story,11)==5&&Enumerable.Range(0,4).All(g=>p.Has(story,g))&&p.Of("1-2").best==700&&p.AllStars==8&&p.Chosen(story)==(v==2?2:Emitter.Swatter),"version "+v);
         Check(p.firsts.Count==4&&p.Save(path,write),"no second bonus of a first victory");p=load();Check(p.Arsenal(story,11)==5&&p.Points==50,"after moving over");
     }
-    clean();File.WriteAllText(path,"{\"version\":2,\"xp\":400,\"medals\":[{\"id\":\"2-5\",\"stars\":1,\"best\":1,\"plays\":1}]}");p=load();Check(p.Arsenal(story,11)==5&&p.Has(story,9)&&p.Has(story,2)&&!p.Has(story,3),"old rights and thresholds together");
+    clean();File.WriteAllText(path,"{\"version\":2,\"xp\":"+shop.gates[2].xp+",\"medals\":[{\"id\":\"2-5\",\"stars\":1,\"best\":1,\"plays\":1}]}");p=load();Check(p.Arsenal(story,11)==5&&p.Has(story,9)&&p.Has(story,2)&&!p.Has(story,3),"old rights and thresholds together");
     // Broken files.
     p.xp=1000;Check(p.Save(path,write)&&p.Save(path,write),"save");
     foreach(string bad in new[]{"","{","{\"version\":3,\"xp\":-5}","{\"version\":3,\"xp\":10,\"spent\":90}"}){File.WriteAllText(path,bad);p=load();Check(p.xp==1000,"the copy after "+bad);}

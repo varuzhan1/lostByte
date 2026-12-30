@@ -18,6 +18,9 @@ public sealed partial class Feed {
     public int Trouble {get;private set;}
     float trackedAt=-99;
     // A short loss is not shown: the picture of the last moment is still right. A fast turn of the head is not a loss at once.
+    // Only phones with LiDAR and only when GameConfig.relief is on: a net of the real room, furniture included. It stays in the memory of this phone
+    // while the game runs, is never drawn, saved or sent. Everything works without it on the found planes.
+    public bool relief;
     public bool Lost=>Spatial&&!Tracking&&Time.realtimeSinceStartup-trackedAt>(Trouble==2?1.2f:.35f);
 #if UNITY_IOS && !UNITY_EDITOR
     [DllImport("__Internal")] static extern void LKSettings();
@@ -32,6 +35,20 @@ public sealed partial class Feed {
     ARPlaneManager planes;
     ARAnchorManager anchors;
     ARRaycastManager rays;
+    const int ReliefLayer=29;
+    ARMeshManager net;
+    bool Relief=>net&&net.enabled&&net.meshes.Count>0;
+    void OpenRelief(){
+        if(!relief||net)return;
+        try{
+            var o=new GameObject("Relief");o.SetActive(false);o.transform.SetParent(space.transform,false);
+            var piece=new GameObject("Relief piece"){layer=ReliefLayer};piece.transform.SetParent(o.transform,false);
+            net=o.AddComponent<ARMeshManager>();net.meshPrefab=piece.AddComponent<MeshFilter>();piece.AddComponent<MeshCollider>();
+            net.density=.25f;net.normals=net.tangents=net.textureCoordinates=net.colors=false;net.concurrentQueueSize=2;o.SetActive(true);      // without LiDAR it switches itself off
+        }catch(System.Exception e){Debug.LogWarning("Relief: "+e.GetType().Name);if(net)Destroy(net.gameObject);net=null;}
+    }
+    // Something real stands between two points.
+    public bool Screened(Vector3 from,Vector3 to)=>Relief&&Physics.Linecast(from,to,1<<ReliefLayer);
     static readonly System.Collections.Generic.List<ARRaycastHit> touched=new System.Collections.Generic.List<ARRaycastHit>();
     ARAnchor centerAnchor;
     Pose pin,link;      // where the anchor stands, and the middle of the game seen from it
@@ -59,7 +76,13 @@ public sealed partial class Feed {
     // The surface behind the middle of the screen: only inside the outline that ARKit has really found.
     public bool Behind(Ray ray,out Vector3 at,out Vector3 across,out Rift.Place place){
         at=across=Vector3.zero;place=Rift.Place.Wall;
-        if(!Sees||!rays||!rays.Raycast(new Vector2(Screen.width*.5f,Screen.height*.5f),touched,TrackableType.PlaneWithinPolygon)||touched.Count==0)return false;
+        if(!Sees)return false;
+        // The relief also knows a sofa and a curtain, where no plane has been found.
+        if(Relief&&Physics.Raycast(ray,out var solid,7,1<<ReliefLayer)){
+            at=solid.point;across=solid.normal;if(Vector3.Dot(across,ray.direction)>0)across*=-1;
+            place=across.y>.8f?Rift.Place.Floor:across.y<-.8f?Rift.Place.Ceiling:Rift.Place.Wall;return true;
+        }
+        if(!rays||!rays.Raycast(new Vector2(Screen.width*.5f,Screen.height*.5f),touched,TrackableType.PlaneWithinPolygon)||touched.Count==0)return false;
         var h=touched[0];if(h.distance>7||!(h.trackable is ARPlane p))return false;
         at=h.pose.position;across=p.normal;if(Vector3.Dot(across,ray.direction)>0)across*=-1;
         place=p.alignment==PlaneAlignment.HorizontalUp?Rift.Place.Floor:p.alignment==PlaneAlignment.HorizontalDown?Rift.Place.Ceiling:Rift.Place.Wall;return true;
@@ -102,7 +125,7 @@ public sealed partial class Feed {
             capture.frameReceived+=OnFrame;
             sessionObject.SetActive(true);
             capture.enabled=true;backdrop.enabled=true;
-            planes.enabled=true;anchors.enabled=true;searchUntil=Time.realtimeSinceStartup+90;
+            planes.enabled=true;anchors.enabled=true;OpenRelief();if(net)net.enabled=true;searchUntil=Time.realtimeSinceStartup+90;
             rotation=new InputAction("View",InputActionType.Value,"<HandheldARInputDevice>/deviceRotation");
             position=new InputAction("Position",InputActionType.Value,"<HandheldARInputDevice>/devicePosition");
             rotation.Enable();position.Enable();trackedAt=Time.realtimeSinceStartup;
@@ -135,6 +158,7 @@ public sealed partial class Feed {
         if(!anchoring&&!centerAnchor&&Time.frameCount%30==0)Pin(run,centerId,pin);
         // The search is stopped when the room is known: it costs battery and heat.
         if(planes.enabled&&(planes.trackables.count>=known+24||Time.realtimeSinceStartup>searchUntil||Thermal>=2))planes.enabled=false;
+        if(net&&net.enabled&&Thermal>=2)net.enabled=false;
     }
     float searchUntil;
     bool Read(out Pose pose){
@@ -192,6 +216,7 @@ public sealed partial class Feed {
         rotation?.Dispose();position?.Dispose();rotation=position=null;
         capture.frameReceived-=OnFrame;
         if(planes)planes.enabled=false;
+        if(net){net.DestroyAllMeshes();net.enabled=false;}
         if(anchors)anchors.enabled=false;
         if(backdrop)backdrop.enabled=false;
         capture.enabled=false;
@@ -202,6 +227,7 @@ public sealed partial class Feed {
     }
 #else
     public int Thermal=>0;
+    public bool Screened(Vector3 from,Vector3 to)=>false;
     public int Surfaces=>stand==null?0:stand.Count;
     // Without a phone the tests move the camera and give the walls themselves.
     public System.Collections.Generic.List<Rift.Surface> stand;

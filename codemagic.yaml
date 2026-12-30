@@ -1,0 +1,26 @@
+# Spare way to TestFlight when GitHub gives no Mac: the same steps as .github/workflows/livekiller-ios.yml, on a Codemagic Mac.
+# Started only by hand in Codemagic (no "triggering" here). Review is never submitted from here.
+# The variable group "shotzone" is filled by the owner in Codemagic, every value as Secret:
+#   APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   the same values as in the GitHub secrets
+#   GH_PROJECT_TOKEN   fine-grained GitHub token of this repository only, Contents: read and write (a draft release is hidden from a read-only one)
+workflows:
+  shotzone-testflight:
+    name: Shot Zone TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    working_directory: games/livekiller
+    environment:
+      xcode: 26.3
+      groups:
+        - shotzone
+      vars:
+        NUMBER_BASE: "19"      # GitHub used the numbers up to 19; the first build here is 20
+    scripts:
+      - name: Check the values and the Apple key
+        script: bash scripts/mac.sh check
+      - name: Take the Xcode project of exactly this commit
+        script: bash scripts/mac.sh project
+      - name: Archive without signing
+        script: bash scripts/mac.sh archive
+      - name: Sign and upload to App Store Connect
+        script: bash scripts/mac.sh upload

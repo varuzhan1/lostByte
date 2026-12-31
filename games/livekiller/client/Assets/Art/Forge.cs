@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using static UnityEngine.Mathf;
 
 // Builds the flies from their files and starts the effects of shots and hits.
-public static class Forge
+public static partial class Forge
 {
     static readonly Color32 Ember = Glow(255,157,23), Acid = Glow(166,236,60);
     static Color32 Glow(byte r, byte g, byte b) => new Color32(r,g,b,255);
@@ -17,11 +17,12 @@ public static class Forge
     // The flies: Resources/Insects/FLY-0n.fbx, made by assets-source/insects/insects.py. Three levels of detail, one picture for the body and one for the wings.
     // From 7 on: the three nests, one picture for all of them. FLY-07 is the nest of the builds before 16 and stays for a way back.
     static readonly string[] Models={ "FLY-01","FLY-02","FLY-03","FLY-04","FLY-05","FLY-07","FLY-06","N01","N02","N03" };
-    public const int Kinds=10;
+    public const int Kinds=22;
     static readonly Material[] skins=new Material[Kinds], films=new Material[Kinds];
     static readonly float[] Detail={ .13f,.045f,.004f };      // the part of the screen height below which the next model is taken; the scale of a device is set in Handset.cs
     public static GameObject Insect(int kind)
     {
+        if(kind>=First) return Creature(kind);
         var root=new GameObject("Fly "+kind);
         var fly=root.AddComponent<Fly>();
         fly.kind=kind;
@@ -247,9 +248,9 @@ public static class Forge
         fx.Launch(from,to,enemy,intensity,hit,insect?Acid:enemy?Ember:Tracer,GetMaterial(ref additive,"OrbitGlow"));
     }
     // Only flies bleed; a duel between people has no blood. The effects setting at zero turns it off.
-    public static void Bleed(Vector3 at,Vector3 view,float size,bool kill,float intensity)
+    public static void Bleed(Vector3 at,Vector3 view,float size,bool kill,float intensity,bool sick=false)
     {
         if(intensity<=0) return;
-        Blood.Take().Launch(at,view.normalized,size,kill,intensity,GetMaterial(ref veil,"OrbitVeil"));
+        Blood.Take().Launch(at,view.normalized,size,kill,intensity,GetMaterial(ref veil,"OrbitVeil"),sick);
     }
 }

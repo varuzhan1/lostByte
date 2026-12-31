@@ -70,7 +70,7 @@ static class SenseTest {
 
  static void Rooms(){
     foreach(var w in Worlds())foreach(bool lidar in new[]{true,false}){
-        int inside=0,steps=0,born=0,bornBad=0,landed=0,soft=0,wrong=0,shaky=0,tried=0,given=0;double walked=0,longest=0,deepest=0,quick=0;var places=new HashSet<string>();int slides=0,freed=0,held=0,detours=0;
+        int inside=0,steps=0,born=0,bornBad=0,landed=0,soft=0,wrong=0,shaky=0,tried=0,given=0;double walked=0,longest=0,deepest=0,quick=0;var places=new HashSet<string>();int moved=0,slides=0,freed=0,held=0,detours=0;
         for(int seed=1;seed<=8;seed++){
             var m=New(seed%2==0?"1-2":"2-2",seed,w,lidar);var perch=new Dictionary<Unit,Perch>();var last=new Dictionary<Unit,double[]>();var anchor=new Dictionary<Unit,double[]>();var flips=new Dictionary<Unit,Queue<int>>();
             for(int i=0;i<120*45&&!m.done;i++){
@@ -81,7 +81,7 @@ static class SenseTest {
                     if(!last.ContainsKey(u)){born++;if(deep>.0)bornBad++;last[u]=new[]{u.x,u.y,u.z,u.vx,u.vy,u.vz};anchor[u]=new[]{u.x,u.y,u.z,i};perch[u]=u.Perch;flips[u]=new Queue<int>();continue;}
                     steps++;var o=last[u];bool rest=u.stage==Stage.Rest;
                     if(deep>(rest?.03:.025)){inside++;deepest=Math.Max(deepest,deep);}
-                    double go=Math.Sqrt((u.x-o[0])*(u.x-o[0])+(u.y-o[1])*(u.y-o[1])+(u.z-o[2])*(u.z-o[2]))*120;quick=Math.Max(quick,go);
+                    double go=Math.Sqrt((u.x-o[0])*(u.x-o[0])+(u.y-o[1])*(u.y-o[1])+(u.z-o[2])*(u.z-o[2]))*120;if(u.movedAt!=m.tick)quick=Math.Max(quick,go);else moved++;      // helped out of a hole that nobody can see into: tests/RoomTest.cs looks at that
                     // Flying: approaching: landing: resting: taking off. Only a fright may leave the order out.
                     var p=u.Perch;var q=perch[u];
                     if(p!=q){
@@ -110,7 +110,7 @@ static class SenseTest {
         Console.WriteLine("{0}: {1} fly-seconds, inside things {2:F2}% (deepest {3:F2} m), born {4} (inside a thing {5}), landings {6} ({7} on the relief) on {8}, given up {9}, walked {10:F1} m, longest in one place {11:F1} s, shaky {12}, fastest {13:F1}; turns {14}, freed {15}, held {16}, ways around {17}",
             who,steps/120,100.0*inside/steps,deepest,born,bornBad,landed,soft,string.Join("/",places),given,walked,longest,shaky,quick,slides,freed,held,detours);
         Check(wrong==0,who+": the order of a landing "+wrong);Check(landed>5,who+": landings");Check(walked>.3,who+": nobody walks");Check(longest<6,who+": caught for "+longest);
-        Check(shaky<steps/6000+2,who+": trembling "+shaky);Check(quick<6,who+": a jump "+quick);
+        Check(shaky<steps/6000+2,who+": trembling "+shaky);Check(quick<6,who+": a jump "+quick);Check(moved<=6,who+": helped too often "+moved);
         if(lidar){Check(inside==0,who+": inside things "+inside);Check(bornBad==0,who+": born inside "+bornBad);Check(soft>0,who+": nobody sits on the relief");}
     }
  }

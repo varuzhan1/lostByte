@@ -17,12 +17,12 @@ public partial class Arena {
     // Only sources that have given something. Together the lines are exactly what the wallet has got.
     void Gather(Income got){
         gained.Clear();var b=got.bill;
-        Gain("Bug",T("Flies","Мухи"),b.flies);Gain("Nest",T("Nests","Гнёзда"),b.nests);Gain("Crown",T("Bosses","Боссы"),b.bosses);Gain("Loop",T("Waves","Волны"),b.waves);
-        Gain("Flag",T("Mission","Задание"),b.first+b.again);Gain("Target",T("Accuracy","Точность"),b.sharp);Gain("Shield",T("Without a bite","Без укусов"),b.clean);Gain("Star",T("Three stars","Три звезды"),b.stars);
+        Gain("Bug",T("Flies","Мухи"),b.flies);Gain("Nest",T("Nests","Гнёзда"),b.nests);Gain("Crown",T("Bosses","Боссы"),b.bosses);Gain("Loop",T("Waves","Волны"),b.waves);Gain("Bio",T("Rare mutations","Редкие мутации"),b.twists);
+        Gain("Flag",T("Mission","Задание"),b.first+b.again);Gain("Target",T("Accuracy","Точность"),b.sharp);Gain("Shield",T("Without a bite","Без укусов"),b.clean);Gain("Star",T("Three stars","Три звезды"),b.stars);Gain("Bio",T("Clean room","Чистая комната"),b.cure);Gain("Clock",T("Quick cleaning","Быстрая зачистка"),b.fast);Gain("Eye",T("New species","Новый вид"),b.finds);
         if(b.Extra!=0)Gain("Speed",b.part<1?T("Difficulty and day","Сложность и день"):T("Difficulty x","Сложность x")+(b.part<1?"":Number((float)b.factor)),b.Extra);
         Gain("Flag",T("Chapter","Глава"),b.chapter);Gain("Crown",T("Campaign","Кампания"),b.campaign);
         int tasks=got.coins-b.Total,honours=0;foreach(var h in got.honours)honours+=h.coins;
-        Gain("Day",T("Tasks of the day","Задания дня"),tasks);Gain("Check",T("Achievements","Достижения"),honours);
+        int week=0;foreach(var d in got.trials)week+=life.Find(d.id).coins;Gain("Day",T("Tasks of the day","Задания дня"),tasks-week);Gain("Loop",T("Trial of the week","Испытание недели"),week);Gain("Check",T("Achievements","Достижения"),honours);
         gainedAll=0;foreach(var g in gained)gainedAll+=g.n;
         owed=gainedAll;claimAt=-1;claimed=gainedAll<=0;shownAt=0;
     }

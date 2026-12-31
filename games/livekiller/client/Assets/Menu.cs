@@ -79,6 +79,8 @@ public partial class Arena {
         float dt=Mathf.Clamp(Time.unscaledDeltaTime,.001f,.1f);
         if(page==Page.Store)Glide(shelfRoll,false,dt);
         if(page==Page.Gear)Glide(gunRoll,true,dt);
+        if(page==Page.Honours)Glide(honourRoll,true,dt);
+        if(page==Page.Zoo)TurnZoo(dt);
         if(page!=Page.Store&&page!=Page.Gear||order!=null){spin=0;return;}
         // The weapon follows the finger and goes on for a moment; left alone it turns slowly.
         bool on=grab&&stageAt.Contains(grabAt);

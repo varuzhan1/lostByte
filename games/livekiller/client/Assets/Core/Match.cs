@@ -34,7 +34,7 @@ public class Emitter {
 }
 
 public enum Stage { Spawn, Patrol, Evade, Warn, Attack, Down, Rest, Retreat }
-public class Unit {
+public partial class Unit {
     public int kind,hp,age,flinch,turnAt,dartAt,since;
     public double x,y,z,vx,vy,vz,size,offset;
     public double gx,gy,gz;      // where it flies to
@@ -62,7 +62,7 @@ public class Unit {
         double dx=gx-x,dy=gy-y,dz=gz-z;return dx*dx+dy*dy+dz*dz<.28*.28?Perch.Landing:Perch.Approaching;
     } }
     // Its senses, see Sense.cs: the thing before it, the way along it, the last good place.
-    public bool near,solid,safe,hid;
+    public bool near,solid,safe,hid,blind;
     public int turn,nearSince,senseAt,markAt,tried;
     public double sx,sy,sz,bx,by,bz,nx,ny,nz,tx,ty,tz,ox,oy,oz,mx,my,mz;
     public bool cloak;           // a boss that hides like a ghost
@@ -186,7 +186,7 @@ public partial class Match {
     // After a pause or a lost camera: attacks that had begun are broken off and the player gets a moment to look around.
     public virtual void Settle(){
         if(!campaign||done)return;
-        foreach(Unit u in units)if(u.kind<5&&(u.stage==Stage.Warn||u.stage==Stage.Attack))Leave(u,Now);
+        foreach(Unit u in units)if(u.kind<5&&(u.stage==Stage.Warn||u.stage==Stage.Attack||u.hunt))Leave(u,Now);
         safeUntil=Math.Max(safeUntil,tick+Ticks(rules.returnSeconds));attackAt=Math.Max(attackAt,tick+Ticks(rules.returnSeconds*1.5));
     }
 
@@ -221,6 +221,7 @@ public partial class Match {
     }
     protected void Nature(Unit u,Level l){
         if(u.kind>3)return;
+        if(l.wild>0&&l.breeds!=null){int breed=Species(l);if(breed>0){Become(u,breed);Change(u,l);return;}}
         double r=random.NextDouble();u.mood=r<l.sick?Unit.Sick:r<l.sick+l.angry?Unit.Angry:Unit.Calm;
         // The rare kinds. A level without them asks for no further random number.
         if(l.special>0&&l.kinds!=null&&random.NextDouble()<l.special){int sum=0;foreach(int k in l.kinds)sum+=k;int pick=random.Next(Math.Max(1,sum));for(int i=0;i<l.kinds.Length;i++){pick-=l.kinds[i];if(pick<0){u.mood=Unit.Gold+i;break;}}}
@@ -231,15 +232,31 @@ public partial class Match {
         if(u.mood==Unit.Sick){u.size*=1.12;u.hp=u.full=u.hp+rules.sickHealth;}
         if(u.mood==Unit.Armour){u.size*=1.1;u.shell=true;}
         if(u.mood==Unit.Diver)u.size*=.92;
+        if(u.mood==Unit.Calm)Change(u,l);
     }
+    protected virtual void Change(Unit u,Level l){}
+    // One of the five rare mutations, see Plague.twists.
+    public void Alter(Unit u,int twist){
+        var t=rules.plague.twists[twist-1];u.twist=twist;u.size*=t.size;u.hp=u.full=Math.Max(1,(int)Math.Round(u.full*t.hp));
+    }
+    public Twist TwistOf(Unit u){return u.twist>0?rules.plague.twists[u.twist-1]:null;}
+    // What the creatures tell each other and what they do to the room: only a mission has it, see Outbreak.cs.
+    protected double mercy;                      // 0 to 1: help for a player in trouble
+    public double Mercy { get { return mercy; } }
+    protected virtual void Tell(Signal s,double x,double y,double z,double reach,Unit from){}
+    protected virtual void Foul(Unit u,double x,double y,double z){}
+    protected virtual void Carry(Unit u){}
+    protected virtual double Taste(Unit u,double x,double y,double z,double edge){return 0;}
     public Fest fest;                  // what is special today, set before the start
-    protected Temper Of(Unit u){return rules.tempers[u.mood];}
+    protected Temper Of(Unit u){return u.breed>0?u.kin.attack:rules.tempers[u.mood];}
     // The side a new fly comes from.
     protected virtual double Entry(Level l){return Next(-1,1)*Around(l);}
     // The part of the circle around the player that a level uses, to each side of the first direction.
     protected static double Around(Level l){return Math.PI*(l.around<=0?1:Math.Min(1,l.around));}
     // It comes from the edge of the room at any side.
     protected void Enter(Unit u,Level l){
+        if(u.Crawls){if(Emerge(u,l))return;if(u.kind==4){Become(u,Parasite);}else Plainly(u);}      // no ground has been found: something with wings comes
+        if(u.Chief)u.next=tick+Ticks(4);
         u.offset=Next(-3,3);
         double a=Entry(l),d=l.far+.5;
         u.gx=px+Math.Sin(a)*d;u.gy=py+Next(-.4,.8);u.gz=pz+Math.Cos(a)*d;Inside(u);
@@ -257,6 +274,7 @@ public partial class Match {
         else a=Next(-1,1)*Around(l);
         u.gx=px+Math.Sin(a)*d;u.gz=pz+Math.Cos(a)*d;u.gy=py+Next(-.28,.32)*Math.Min(d,1.8);
         Inside(u);u.aimAt=u.age+Ticks(Next(2.0,4.0));u.turnAt=u.age;
+        if(u.breed>0)Roam(u,l);
     }
     // The way from the player to the destination ends before a wall.
     protected void Inside(Unit u){
@@ -308,7 +326,7 @@ public partial class Match {
             targetFar+=((Swings?.85:2.3)-targetFar)*.02;foreach(Unit u in units)u.Sway(targetFar);
             return;
         }
-        Direct();
+        Notice();Direct();if(!done&&!Held&&tick%60==0)Rescue();
     }
     // Who comes and who attacks.
     protected virtual void Direct(){
@@ -317,22 +335,23 @@ public partial class Match {
         if(units.Count==0&&spawnAt>tick+50&&spawned>0)spawnAt=tick+50;
         if(spawned<l.flies&&units.Count<l.active&&tick>=spawnAt&&!(l.boss&&spawned==l.flies-1&&units.Count>0)) Spawn();
         if(tick>=attackAt) Attack(l);
-        foreach(Unit u in units){Fly(u,l);if(done)return;}
+        foreach(Unit u in units){if(!Beast(u,l))Fly(u,l);if(done)return;}
+        Ail();
         Spend();
     }
     protected void Attack(Level l){
         int busy=0;double ready=0;
         foreach(Unit u in units){
-            if(u.stage==Stage.Warn||u.stage==Stage.Attack)busy++;
+            if(u.stage==Stage.Warn||u.stage==Stage.Attack||u.hunt)busy++;
             else ready+=Will(u);
         }
         if(ready<=0||busy>=l.attackers){attackAt=tick+12;return;}
         double pick=random.NextDouble()*ready;
-        foreach(Unit u in units){double w=Will(u);if(w<=0||(pick-=w)>0)continue;u.Up();u.stage=Stage.Warn;u.since=u.age;u.blindSide=!Seen(u);break;}
-        attackAt=tick+Ticks(l.attackSeconds*Next(.8,1.2));
+        foreach(Unit u in units){double w=Will(u);if(w<=0||(pick-=w)>0)continue;if(u.Crawls){u.hunt=true;u.huntAt=u.age;u.stuck=0;break;}u.Up();u.style=0;u.hurt=0;u.stage=Stage.Warn;Called(u);break;}
+        attackAt=tick+Ticks(l.attackSeconds*Next(.8,1.2)*(1+.5*mercy));
     }
     // How much a fly wants to attack now; never through a wall or a table that the phone has found.
-    double Will(Unit u){return u.stage==Stage.Patrol&&u.age>150&&u.kind<5&&!Blocked(u)?Of(u).will:0;}
+    double Will(Unit u){return u.stage==Stage.Patrol&&u.age>150&&u.kind<5&&!u.hunt&&!u.Chief&&(tick>=u.shyUntil||u.shown)&&Far(u)<Detect&&(u.Crawls||!Blocked(u))?Of(u).will*(u.keenUntil>tick?4:1)*(u.twist>0?TwistOf(u).will:1):0;}
     bool Seen(Unit u){double x=u.x-px,y=u.y-py,z=u.z-pz;return x*look[6]+y*look[7]+z*look[8]>.72*Far(u);}
     public bool Blocked(Unit u){
         if(u.hid)return true;
@@ -343,10 +362,13 @@ public partial class Match {
         return false;
     }
     // The time of a warning: never shorter than a person needs to answer, longer for an attack from behind.
-    public double Warning(Unit u){return Math.Max(rules.reactSeconds,Of(u).warn)*(u.blindSide?rules.behindPart:1);}
+    public double Warning(Unit u){return Math.Max(rules.reactSeconds,Of(u).warn)*(u.blindSide?rules.behindPart:1)*(1+.35*mercy);}
+    // Those who do not fly as flies do.
+    protected bool Beast(Unit u,Level l){if(u.Crawls)Crawl(u,l);else if(u.breed==Parasite)Drift(u,l);else return false;return true;}
+    double Pace(Unit u){return (u.breed>0?u.kin.speed:Pace(u.kind))*(u.rageUntil>tick?1.25:1)*u.Vigour*(u.twist>0?TwistOf(u).speed:1);}
     protected static double Pace(int kind){return kind==1?1.1:kind==2?.95:kind==3?1.25:kind==4?.75:1;}
     // How hard it is to turn: a horsefly draws wide curves, a bluebottle is nervous. Attacks and their warnings stay the same for all.
-    public static double Mass(Unit u){return (u.kind==1?.95:u.kind==2?1.4:u.kind==3?.8:u.kind==4?1.6:1)*(u.mood==Unit.Sick||u.mood==Unit.Armour?1.15:1);}
+    public static double Mass(Unit u){return u.breed>0?u.kin.mass:(u.kind==1?.95:u.kind==2?1.4:u.kind==3?.8:u.kind==4?1.6:1)*(u.mood==Unit.Sick||u.mood==Unit.Armour?1.15:1);}
     // A found surface between the fly and its destination, the nearest one. Asked only when a new piece of the way begins.
     Surface Barrier(Unit u,double gx,double gy,double gz,out double at){
         Surface best=null;at=2;
@@ -383,7 +405,7 @@ public partial class Match {
         bool landing=u.Lands;
         if(!landing&&random.NextDouble()<.26){u.wx=u.wy=u.wz=0;u.turnAt=u.age+Ticks(Next(.15,1.0));return;}
         double wide=landing||aside?.12:Math.Min(1.15,.35+d*.5),a=Next(-wide,wide),c=Math.Cos(a),s=Math.Sin(a);
-        double fx=(x*c+z*s)/d,fz=(z*c-x*s)/d,fy=y/d+(landing?0:Next(-.35,.35)),n=Math.Sqrt(fx*fx+fy*fy+fz*fz);
+        double fx=(x*c+z*s)/d,fz=(z*c-x*s)/d,fy=y/d+(landing?0:Next(-.35,.35)),n=Math.Max(1e-6,Math.Sqrt(fx*fx+fy*fy+fz*fz));      // no free way at all: it stays, and does not vanish
         pace*=landing?.9:Next(.55,1.25);
         u.wx=fx/n*pace;u.wy=fy/n*pace;u.wz=fz/n*pace;
         u.turnAt=u.age+Ticks(landing?.12:Next(.22,.8));
@@ -416,7 +438,7 @@ public partial class Match {
         if(u.flinch>0)u.flinch--;
         Mend(u);
         if(u.stage==Stage.Spawn&&u.age>=40)u.stage=Stage.Patrol;
-        double pace=l.speed*Pace(u.kind),push=l.agility*4,far=Far(u),half=u.size*.5;
+        double pace=l.speed*Pace(u),push=l.agility*4,far=Far(u),half=u.size*.5;
         if(u.stage==Stage.Patrol||u.stage==Stage.Evade)if(Frightened(u))Dart(u,l,true);
         if(u.stage==Stage.Evade){
             push=Math.Max(16,push*2.4);
@@ -439,11 +461,14 @@ public partial class Match {
             }
         }else if(u.stage==Stage.Warn){
             // It hangs in the air opposite the player, comes up to its distance and gathers itself.
-            double want=Math.Min(l.near,1.5),k=(want-far)*.9/Math.Max(.01,far);
+            // Outside the picture it first flies around into it: only then the warning begins.
+            if(Tired(u)||tick-u.clearAt>Ticks(1.2)){Yield(u);Leave(u,l);Move(u,20,half);return;}
+            double want=Math.Min(l.near,Ready+half),k=(want-far)*2.2/Math.Max(.01,far);
+            if(!(u.breed==Wasp&&u.style==0)&&Come(u,Math.Max(want,1.05),2.4)){Move(u,20,half);return;}
             u.wx=(u.x-px)*k;u.wy=(u.y-py)*k*.6;u.wz=(u.z-pz)*k;
+            if(u.breed>0&&Poise(u,l,far)){Move(u,22,half);return;}
             double wait=Warning(u);
-            if(u.age-u.since>=Ticks(wait*2.5)&&far>=want+1.4||Blocked(u))Leave(u,l);      // it has not come near enough
-            else if(u.age-u.since>=Ticks(wait)&&(far<want+.6||u.age-u.since>=Ticks(wait*2.5))){u.stage=Stage.Attack;u.locked=false;u.since=u.age;}
+            if(u.age-u.since>=Ticks(wait)&&far<Math.Max(Lunge,want+.35)&&JustSeen(u)&&u.line){u.stage=Stage.Attack;u.locked=false;u.since=u.age;}
         }else if(u.stage==Stage.Attack){
             push=26;double v=Of(u).speed;
             if(!u.locked){
@@ -451,7 +476,9 @@ public partial class Match {
                 if(far<v*.45)u.locked=true;      // from here it cannot turn any more: a step aside saves the player
             }
             if(u.age-u.since>Ticks(2.2)||far>3.2)Leave(u,l);
-            else if(far<Of(u).range+half){if(!Blocked(u))Bite(l,u);if(done)return;if(u.mood==Unit.Diver){u.stage=Stage.Down;spent.Add(u);return;}Leave(u,l);}
+            // The player has turned away before the last piece: it comes into the picture again instead of biting the back of the head.
+            else if(tick-u.seenAt>Ticks(GraceSeconds)&&far>Of(u).range+half+.12&&!Tired(u)){u.stage=Stage.Warn;u.locked=false;u.since=u.age;}
+            else if(far<Of(u).range+half){Bite(l,u);if(done)return;if(u.mood==Unit.Diver){u.stage=Stage.Down;spent.Add(u);return;}Leave(u,l);}
             else if(u.locked&&(u.x-px)*u.wx+(u.y-py)*u.wy+(u.z-pz)*u.wz>0){missed++;Leave(u,l);}
         }else if(u.stage==Stage.Retreat){
             push=20;
@@ -479,11 +506,13 @@ public partial class Match {
     }
     public int mended;public Unit mendFrom,mendTo;      // the last help, for the picture
     public int missed;      // attacks the player has avoided
-    // Past the head of the player and away behind the back.
+    // Aside and away from the player: whoever has bitten is still seen.
     protected void Leave(Unit u,Level l){
+        if(u.Crawls){if(u.air==Unit.Thread)Drop(u,0,.2,0);Rest(u);return;}
+        if(u.breed==Parasite){Calm(u);return;}
         double x=u.x-px,z=u.z-pz,d=Math.Max(.05,Math.Sqrt(x*x+z*z)),side=random.Next(2)==0?-1:1,v=Math.Min(3.2,rules.lungeSpeed*1.1);
         u.stage=Stage.Retreat;u.since=u.age;u.locked=false;
-        double tx=z/d*side*1.0-x/d*.45,tz=-x/d*side*1.0-z/d*.45,n=Math.Sqrt(tx*tx+tz*tz);
+        double tx=z/d*side*.75+x/d*.75,tz=-x/d*side*.75+z/d*.75,n=Math.Sqrt(tx*tx+tz*tz);
         u.wx=tx/n*v;u.wz=tz/n*v;u.wy=Next(-.1,.9);
     }
     protected void Move(Unit u,double push,double half){
@@ -491,12 +520,14 @@ public partial class Match {
         // Two flies never share one place.
         double sx=0,sy=0,sz=0;
         foreach(Unit o in units){
-            if(o==u||o.kind==5)continue;
+            if(o==u||o.kind==5||o.Crawls)continue;
             double x=u.x-o.x,y=u.y-o.y,z=u.z-o.z,d=Math.Sqrt(x*x+y*y+z*z),r=1.6*(u.size+o.size);
             if(d>=r)continue;
             if(d<.001){x=u.offset<o.offset?-1:1;d=1;}
             double f=2.2*(1-d/r);sx+=x/d*f;sy+=y/d*f;sz+=z/d*f;
         }
+        // Whoever does not attack keeps a hand's breadth away from the lens; when the player comes nearer, it gives way.
+        if(u.stage!=Stage.Attack&&u.kind<5){double kx=u.x-px,ky=u.y-py,kz=u.z-pz,q=Math.Sqrt(kx*kx+ky*ky+kz*kz),r=Guard+half;if(q<r&&q>.01&&!(u.near&&(kx*u.nx+ky*u.ny+kz*u.nz)/q<.1)){double f=5*(1-q/r)+1.2;sx+=kx/q*f;sy+=ky/q*f;sz+=kz/q*f;push=Math.Max(push,18);}}
         double ax=u.wx+sx-u.vx,ay=u.wy+sy+.10*Math.Sin(u.age*.045+u.offset*3)-u.vy,az=u.wz+sz-u.vz,a=Math.Sqrt(ax*ax+ay*ay+az*az),most=push*Step120;
         if(a>most){ax*=most/a;ay*=most/a;az*=most/a;}
         u.vx+=ax;u.vy+=ay;u.vz+=az;
@@ -508,8 +539,9 @@ public partial class Match {
     }
     // A sudden jump aside; from fear also away from the player.
     protected void Dart(Unit u,Level l,bool fear){
+        if(u.Crawls){if(u.air==Unit.Feet)Flee(u,l);return;}
         double x=u.x-px,z=u.z-pz,d=Math.Max(.05,Math.Sqrt(x*x+z*z)),a=Next(0,2*Math.PI),side=Math.Cos(a),up=Math.Sin(a)*.7,away=fear?Next(.4,1.1):Next(-.2,.3);
-        double tx=z/d*side+x/d*away,tz=-x/d*side+z/d*away,n=Math.Sqrt(tx*tx+up*up+tz*tz),v=Math.Min(3.4,Math.Max(1.5,l.speed*Pace(u.kind)*2.3));
+        double tx=z/d*side+x/d*away,tz=-x/d*side+z/d*away,n=Math.Sqrt(tx*tx+up*up+tz*tz),v=Math.Min(3.4,Math.Max(1.5,l.speed*Pace(u)*2.3));
         u.Up();u.wx=tx/n*v;u.wy=up/n*v;u.wz=tz/n*v;
         // Not into the wall: of the same jump, its mirror and the way up it takes the freest.
         double free=Free(u,tx/n,up/n,tz/n,.7);
@@ -524,6 +556,16 @@ public partial class Match {
     public struct Blow { public Unit unit; public int points; public bool dead; }
     public readonly List<Blow> blows=new List<Blow>();      // read and cleared by the game
     readonly HashSet<Unit> struck=new HashSet<Unit>();
+    readonly double[] shape=new double[30];
+    // Metres along a shot to the body of this one, or -1. Long bodies have ten places to hit.
+    public double Meet(Unit u,double ox,double oy,double oz,double dx,double dy,double dz){
+        double r,best=-1;int n=u.Shape(shape,out r);
+        for(int i=0;i<n;i++){
+            double x=shape[i*3]-ox,y=shape[i*3+1]-oy,z=shape[i*3+2]-oz,t=Math.Max(0,x*dx+y*dy+z*dz);x-=dx*t;y-=dy*t;z-=dz*t;
+            if(x*x+y*y+z*z<r*r&&(best<0||t<best))best=t;
+        }
+        return best;
+    }
     public int swing=-1;
     bool swatted;      // this swing has knocked down a spit
     public const double SwingBack=.11,SwingHit=.13,SwingEnd=.52,Paddle=.10;      // seconds; the radius of the net in metres
@@ -543,14 +585,20 @@ public partial class Match {
         if(to>0&&from<SwingHit){
             double ax,ay,az,bx,by,bz;Net(from/SwingHit,out ax,out ay,out az);Net(to/SwingHit,out bx,out by,out bz);
             for(int i=units.Count-1;i>=0&&!done;i--){
+                if(i>=units.Count)continue;      // a blow may end a room and take several away at once
                 Unit u=units[i];if(u.stage==Stage.Spawn||struck.Contains(u))continue;
-                double x=u.x-px,y=u.y-py,z=u.z-pz;
-                double cx=x*look[0]+y*look[1]+z*look[2],cy=x*look[3]+y*look[4]+z*look[5],cz=x*look[6]+y*look[7]+z*look[8];
-                double r=Paddle*lens+u.size*.6;
-                // Two bodies sweep the space: the net goes from its last place to the next one, and the stretched arm with the handle
-                // goes with it from the eye to the net. Every target is asked at its true place.
-                if(Gap(cx,cy,cz,ax*lens,ay*lens,az,(bx-ax)*lens,(by-ay)*lens,bz-az)>r
-                    &&(cz<=0||Gap(cx,cy,cz,0,-.04,.04,bx*lens,by*lens+.04,bz-.04)>r)||Shut(u))continue;
+                double r;int n=u.Shape(shape,out r);r+=Paddle*lens;bool met=false;
+                // Down to the floor the player bends: a creature at the feet is nearer to the hand than to the eye.
+                double bend=u.Crawls&&u.y<py-.7?.70:1;
+                for(int k=0;k<n&&!met;k++){
+                    double x=(shape[k*3]-px)*bend,y=(shape[k*3+1]-py)*bend,z=(shape[k*3+2]-pz)*bend;
+                    double cx=x*look[0]+y*look[1]+z*look[2],cy=x*look[3]+y*look[4]+z*look[5],cz=x*look[6]+y*look[7]+z*look[8];
+                    // Two bodies sweep the space: the net goes from its last place to the next one, and the stretched arm with the handle
+                    // goes with it from the eye to the net. Every target is asked at its true place.
+                    met=Gap(cx,cy,cz,ax*lens,ay*lens,az,(bx-ax)*lens,(by-ay)*lens,bz-az)<=r
+                        ||cz>0&&Gap(cx,cy,cz,0,-.04,.04,bx*lens,by*lens+.04,bz-.04)<=r;
+                }
+                if(!met||Shut(u))continue;
                 if(struck.Count==0&&!swatted)hits++;
                 struck.Add(u);points=0;Land(u);
                 blows.Add(new Blow{unit=u,points=points,dead=u.stage==Stage.Down});
@@ -560,14 +608,18 @@ public partial class Match {
         if(from<SwingHit&&to>=SwingHit&&struck.Count==0&&!swatted){combo=0;Missed();}
         if(to>=SwingHit+(SwingEnd-SwingBack-SwingHit)*guns[weapon].recover)swing=-1;
     }
-    protected virtual int Damage(Emitter gun,Unit target){return gun.power;}
-    protected virtual int Extra(Unit target){return 0;}      // points of a kill above the usual ones
+    protected virtual int Damage(Emitter gun,Unit target){int n=Pierce(gun.power,target);var t=TwistOf(target);return t==null||t.skin>=1||target.hp*2<=target.full?n:Math.Max(1,(int)Math.Round(n*t.skin));}
+    protected virtual int Extra(Unit target){return (target.twist>0?TwistOf(target).points:0)+(target.breed>0&&!target.called?target.kin.points-rules.killPoints:0);}      // points of a kill above the usual ones
     protected virtual void Missed(){}
     protected virtual void Bite(Level l,Unit u){
-        if(done||tick<safeUntil)return;      // a short protection: two flies cannot bite in the same moment
-        lastHarm=Math.Max(1,(int)Math.Round(l.bite*Of(u).harm,MidpointRounding.AwayFromZero));
+        var why=Judge(u);lastSpared=why;spared[(int)why]++;if(why!=Spared.None){if(why!=Spared.Shield&&why!=Spared.Over)missed++;return;}
+        biter=u;Hurt(l,u);
+    }
+    protected void Hurt(Level l,Unit u){
+        if(done||tick<safeUntil)return;
+        lastHarm=Math.Max(1,(int)Math.Round(l.bite*Of(u).harm*(u.twist>0?TwistOf(u).harm:1),MidpointRounding.AwayFromZero));
         hp=Math.Max(0,hp-lastHarm);bites++;safeUntil=tick+Ticks(rules.protectionSeconds);
-        biteX=u.x-px;biteZ=u.z-pz;biteMood=u.mood;
+        biteX=u.x-px;biteZ=u.z-pz;biteMood=u.mood;if(u.breed>0)Ill(u);if(u.twist>0&&TwistOf(u).toxic)venomUntil=Math.Max(venomUntil,tick+Ticks(4)+1);
         if(Fragile)hp=0;
         if(hp==0)End(-1);
     }
@@ -595,7 +647,7 @@ public partial class Match {
         if(!Begin())return false;
         charge=-1;points=0;
         Emitter gun=guns[weapon];
-        onlyHand=false;rounds[weapon]=Math.Max(0,rounds[weapon]-gun.Rounds); cooldown=gun.cooldown;shots++;
+        onlyHand=false;rounds[weapon]=Math.Max(0,rounds[weapon]-gun.Rounds); cooldown=gun.cooldown;shots++;if(campaign)Tell(Signal.Shot,px,py,pz,2.2,null);
         if(Parry(false)){hits++;Parried();return true;}
         if(target==null||!units.Contains(target)||target.stage==Stage.Spawn){
             combo=0;Missed();return true;
@@ -611,12 +663,16 @@ public partial class Match {
     void Land(Unit target){
         combo++;best=Math.Max(combo,best);
         if(BonusOpen&&combo>=Streak){bonusTaken=true;bonuses++;Gain(1);}
-        if(target.shell)target.shell=false;else target.hp-=Damage(guns[weapon],target);
+        int had=target.hp;if(target.shell)target.shell=false;else target.hp-=Damage(guns[weapon],target);
         target.flinch=24;
         bool dead=target.hp<=0;
         points=(rules.hitPoints+(dead?rules.killPoints+Extra(target):0))*Multiplier;score+=points;
+        if(campaign)Tell(target.kind==5?dead?Signal.NestGone:Signal.NestHit:dead?Signal.Killed:Signal.Hurt,target.x,target.y,target.z,target.kind==5?3.5:dead?1.4:.8,target);
         if(!dead){
-            if(campaign&&target.kind<4){
+            // The wounded one leaves the attack to the others for a while.
+            if(campaign&&target.kind<4&&target.hp*5<target.full*2)target.shyUntil=tick+Ticks(5);
+            if(campaign&&target.breed>0)Reel(target,had-target.hp);
+            else if(campaign&&target.kind<4){
                 if(target.stage==Stage.Patrol)Dart(target,Now,true);
                 else if(target.stage==Stage.Warn||target.stage==Stage.Attack&&!target.locked&&target.mood!=Unit.Sick)Leave(target,Now);      // a hit breaks the attack; the last part of it and an infected fly only stop when they are dead
             }
@@ -631,13 +687,19 @@ public partial class Match {
     public int[] byGun=new int[Emitter.Swatter+1];      // kills of every weapon
     public int[] byMood=new int[8];                     // flies by their mood, for the coins: every enemy is counted once
     public int nestKills;
+    public int[] byTwist=new int[6];public int twistCoins;public readonly List<int> turned=new List<int>();      // rare mutations
+    public bool bossMet;public bool[] met=new bool[13];                     // species that have been in the picture, 0: a fly
     public bool onlyHand=true;                          // no other weapon than the swatter has been used
     void Count(Unit u){
         if(!campaign)return;
         if(u.mood==Unit.Sick)sickKills++;if(u.mood==Unit.Gold)goldKills++;if(u.mood>=Unit.Gold)rareKills++;if(u.kind==6||u.kind==4)bossKills++;
         if(weapon<byGun.Length)byGun[weapon]++;
-        if(u.kind==5)nestKills++;else if(u.kind<4)byMood[u.mood]++;
-        worth+=u.kind==5?rules.xpNest:u.kind==6||u.kind==4?rules.xpBoss:rules.tempers[u.mood].xp/Math.Max(.1,grade.flies);
+        if(u.called)return;
+        if(u.twist>0){byTwist[u.twist]++;turned.Add(u.breed*10+u.twist);twistCoins+=TwistOf(u).coins;}
+        if(u.breed>0)byBreed[u.breed]++;
+        if(u.focus){worth+=2;return;}
+        if(u.kind==5)nestKills++;else if(u.kind<4&&u.breed==0)byMood[u.mood]++;
+        worth+=u.kind==5?rules.xpNest:u.kind==6||u.kind==4?rules.xpBoss:Of(u).xp/Math.Max(.1,grade.flies);
     }
     protected int Paid(double xp){return (int)Math.Round(xp*grade.xp,MidpointRounding.AwayFromZero);}
     public int KillXp { get { return Paid(worth); } }

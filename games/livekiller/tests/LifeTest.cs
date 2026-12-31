@@ -14,7 +14,7 @@ class LifeTest {
  static Mission New(string id,int seed=1,Grade g=null,int gun=0){return new Mission(Q(id),Emitter.Arsenal(),n,null,seed,g,gun);}
  static Unit Put(Match m,int mood,double z=1.5,int kind=0){var u=new Unit(kind,m.rules){z=z,age=300,stage=Stage.Patrol,mood=mood,shell=mood==Unit.Armour,aimAt=9999,turnAt=9999};m.units.Add(u);return u;}
  static void Hit(Match m,Unit u){m.cooldown=0;m.recharge=0;m.rounds[m.weapon]=9;m.Fire(u);}
- public static void Run(){Kinds();Mutant();Tricks();Modes();Days();Money();Saves();Notes();Tune();Console.WriteLine("life: "+checks+" checks");}
+ public static void Run(){Kinds();Mutant();Tricks();Modes();Days();Weeks();Zoo();Money();Saves();Notes();Tune();Console.WriteLine("life: "+checks+" checks");}
  static void Kinds(){
     Check(n.tempers.Length==8&&n.tempers.All(t=>t.warn>=n.reactSeconds)&&n.tempers[Unit.Gold].will==0,"tempers");
     var m=New("3-2");m.units.Clear();var a=Put(m,Unit.Armour);int hp=a.hp;Hit(m,a);Check(a.hp==hp&&!a.shell&&m.hits==1,"the shell takes the first hit");Hit(m,a);Check(a.hp<hp||a.stage==Stage.Down,"the second hit");
@@ -25,7 +25,7 @@ class LifeTest {
     var g=new Unit(0,n){mood=Unit.Ghost,stage=Stage.Patrol};int seen=0;for(g.age=0;g.age<120*52;g.age++){double v=g.Veil;Check(v>=0&&v<=1,"veil");if(v<.05)seen++;g.stage=Stage.Attack;Check(g.Veil==0,"a hidden attack");g.stage=Stage.Warn;Check(g.Veil==0,"a hidden warning");g.stage=Stage.Patrol;}
     Check(seen>120*52*.55&&seen<120*52*.75,"a ghost in view "+seen);g.age=120*4;g.offset=0;g.flinch=9;Check(g.Veil==0,"a hit shows it");Check(new Unit(0,n).Veil==0,"the usual fly");
     // A diver bites once, hard, and dies; it counts for the goal and not for the experience.
-    m=New("3-4");m.units.Clear();var d=Put(m,Unit.Diver,.6);d.stage=Stage.Attack;d.since=300;int cleared=m.cleared;for(int i=0;i<60;i++)m.Update(1/120.0);
+    m=New("3-4");m.units.Clear();var d=Put(m,Unit.Diver,.6);d.stage=Stage.Attack;d.since=300;d.seen=120;d.seenAt=m.tick;int cleared=m.cleared;for(int i=0;i<60;i++)m.Update(1/120.0);
     Check(m.bites==1&&m.lastHarm==12&&m.burst==1&&m.kills==0&&m.cleared==cleared+1&&!m.units.Contains(d),"a diver "+m.bites+" "+m.lastHarm+" "+m.burst);
     // Gold never attacks. Every rare kind comes in its mission.
     m=New("3-1",3);var met=new HashSet<int>();for(int i=0;i<120*240;i++){m.hp=100;m.Update(1/120.0);if(m.resting)m.NextRoom(true);foreach(var u in m.units){met.Add(u.mood);Check(u.mood!=Unit.Gold||u.stage!=Stage.Warn&&u.stage!=Stage.Attack,"gold attacks");}if(m.tick%240==0&&m.units.Count>0){var u=m.units[0];if(u.stage!=Stage.Spawn){u.hp=1;u.shell=false;Hit(m,u);}}if(m.done)break;}
@@ -64,7 +64,7 @@ class LifeTest {
     m=Until("3-5",-1,x=>x.spits.Count>0);m.Settle();Check(m.spits.Count==0,"after a pause");
  }
  static void Modes(){
-    Check(modes.quests.Length==4&&modes.quests.All(q=>q.mode==q.id&&q.after!=null&&q.ru!=""&&story.quests.Any(s=>s.id==q.after)),"modes");
+    Check(modes.quests.Length==5&&modes.quests.All(q=>q.mode==q.id&&q.after!=null&&q.ru!=""&&story.quests.Any(s=>s.id==q.after)),"modes");
     foreach(var q in modes.quests)for(int seed=1;seed<=3;seed++)foreach(var g in n.grades){
         var m=StoryTest.Play(q,seed,.8,.4,x=>{int c=x.units.Count(u=>u.kind<Mission.Nest);Check(c<=Math.Max(x.Now.active,1)+1&&c<=8,"crowd in "+q.id+" "+c);Check(x.hp>=0&&x.hp<=100&&x.Left>=0,"numbers of "+q.id);},g);
         Check(m.done,"no end of "+q.id+" seed "+seed+" "+g.id+" wave "+m.wave+" hp "+m.hp+" bites "+m.bites+" kits "+m.kits);if(m.Endless)Check(m.outcome==-1&&m.wave>0&&m.GoalXp==0,"an endless game");
@@ -82,6 +82,54 @@ class LifeTest {
     var l=Q("survival").level;Check(l.Grow(1).speed==l.speed&&l.Grow(500).active==7&&l.Grow(500).attackers==3&&l.Grow(500).attackSeconds>=2&&l.Grow(500).special<=.45,"growth");
     var sv=New("survival",4);int giants=0;while(sv.wave<11){sv.hp=100;foreach(var u in sv.units.ToArray())if(u.stage!=Stage.Spawn){if(u.kind==4)giants++;u.shell=false;u.hp=1;Hit(sv,u);}sv.Update(1/120.0);}Check(giants==2,"giants "+giants);
  }
+ // Every day a simple, a medium and a hard task; two trials of a week, the same all week, paid once; a clock that is put back gives nothing.
+ static Progress Old(){var p=Fresh();foreach(var q in story.quests)p.medals.Add(new Medal{id=q.id,stars=1});return p;}
+ static void Weeks(){
+    for(int i=0;i<200;i++)foreach(var p in new[]{Fresh(),Old()}){p.Dawn(day0.AddDays(i));Check(p.duties.Select(d=>life.Find(d.id).tier).OrderBy(t=>t).SequenceEqual(new[]{1,2,3}),"one of each "+i);}
+    var monday=new DateTime(2027,1,4);Check(Life.Week(monday)==Life.Week(monday.AddDays(6.9))&&Life.Week(monday.AddMinutes(-1))==Life.Week(monday)-1&&monday.DayOfWeek==DayOfWeek.Monday,"weeks begin on Monday");
+    var seen=new HashSet<string>();
+    for(int w=0;w<40;w++){
+        var p=Old();p.Dawn(monday.AddDays(7*w));Check(p.trials.Count==2&&p.trials.Count(d=>life.Find(d.id).boss)==1,"two trials "+w);foreach(var d in p.trials)seen.Add(d.id);
+        string was=string.Join(",",p.trials.Select(d=>d.id));p.Dawn(monday.AddDays(7*w+5));Check(was==string.Join(",",p.trials.Select(d=>d.id)),"another trial in the week");
+        var f=Fresh();f.Dawn(monday.AddDays(7*w));Check(f.trials.Count==2&&f.trials.All(d=>life.Find(d.id).after==null),"a trial that a beginner cannot do");
+    }
+    Check(seen.Count==life.trials.Length,"trials that never come "+seen.Count);
+    // Paid once, over a restart; the clock goes back a week and forward again.
+    var a=Old();a.Dawn(monday);a.trials.Clear();a.trials.Add(new Duty{id="w-nokit"});for(int i=0;i<3;i++){var g=a.Add(Won("1-1",30+i),shop,monday);Check(g.trials.Count==0,"too early");}
+    a=js.Deserialize<Progress>(js.Serialize(a));a.Settle(story,shop,life);int had=a.Coins;var last=a.Add(Won("1-1",40),shop,monday);Check(last.trials.Count==1&&a.trials[0].paid&&a.Coins==had+last.coins+last.honours.Sum(h=>h.coins)&&last.coins>=80,"a trial is paid");
+    Check(a.Add(Won("1-1",41),shop,monday).trials.Count==0,"paid twice");Check(!a.Dawn(monday.AddDays(-7))&&a.trials[0].paid,"a clock put back");Check(a.Dawn(monday.AddDays(7))&&!a.trials.Any(d=>d.paid),"the next week");
+    // An old save has no trials at all; two saves are joined without a loss.
+    var o=js.Deserialize<Progress>("{\"version\":5,\"xp\":500,\"kills\":77,\"tally\":[{\"id\":\"nests\",\"n\":9}]}");Check(o.Sound,"an old save");o.Settle(story,shop,life);o.Dawn(monday);Check(o.kills==77&&o.trials.Count==2&&o.Count("nests")==9&&!o.Met("fly"),"an old save");
+    var x=Old();var y=Old();x.Dawn(monday);y.Dawn(monday);y.trials[0].paid=true;y.trials[1].have=1;x=Progress.Merge(x,y);Check(x.trials[0].paid&&x.trials[1].have==1,"two saves of one week");
+    // The boss of the week comes in its mode, and can be defeated in time.
+    foreach(int breed in new[]{0,Match.Mother,Match.Parasite}){
+        var p=Old();p.trials.Clear();p.trials.Add(new Duty{id=breed==0?"w-queen":breed==Match.Mother?"w-mother":"w-parasite"});var plain=Q("bosshunt");var q=p.Special(plain);
+        Check(plain.champion==0&&plain.goal=="boss"&&(breed==0?q==plain:q!=plain&&q.champion==breed&&q.mode=="bosshunt")&&p.Special(Q("survival"))==Q("survival"),"the copy of the mode");
+        var m=new Mission(q,Emitter.Arsenal(),n,null,5,null,0);int guard=0;while(!m.done&&guard++<120*240){m.hp=100;foreach(var u in m.units.ToArray())if(u.stage!=Stage.Spawn&&guard%60==0){u.open=true;u.shell=false;if(!u.Chief&&u.kind<4)u.hp=1;Hit(m,u);if(m.done)break;}m.Update(1/120.0);}
+        Check(m.outcome==1&&m.bossKills==1&&(breed==0||m.byBreed[breed]==1),"the boss of the week "+breed+" "+m.outcome+" "+m.bossKills);
+        var got=p.Add(m,shop,monday);Check(got.trials.Count==1,"the trial of the boss");if(breed>0)Check(p.Count("foe:"+m.Kin(breed).id)==1,"the card of the boss");
+    }
+ }
+ // The bestiary, new species, mutations, bonuses, honours.
+ static void Zoo(){
+    var zoo=Read<Bestiary>("Bestiary");Check(zoo.cards.Length==16&&zoo.cards.Select(c=>c.id).Distinct().Count()==16,"cards");
+    foreach(var c in zoo.cards){Check(c.danger>=1&&c.danger<=5&&c.learn.Length==2&&c.learn[0]<c.learn[1]&&new[]{c.en,c.ru,c.wayEn,c.wayRu,c.biteEn,c.biteRu,c.weakEn,c.weakRu,c.tipEn,c.tipRu}.All(t=>!string.IsNullOrEmpty(t)&&t.Length<=110),"a card "+c.id);
+        if(c.breed>0){var k=New("1-1").Kin(c.breed);Check(k.id==c.id&&k.danger==c.danger&&k.ru==c.ru,"a card and its species "+c.id);}}
+    for(int i=1;i<13;i++)Check(zoo.cards.Any(c=>c.breed==i),"a species without a card "+i);
+    var p=Fresh();var spider=zoo.cards.First(c=>c.id=="spider");Check(p.Studied(spider)==0,"unknown");
+    var m=Won("1-1",50);m.met[Match.Spider]=true;var got=p.Add(m,shop,day0);Check(p.Studied(spider)==1&&got.found.SequenceEqual(new[]{"spider"})&&got.bill.finds==5,"met for the first time");
+    m=Won("1-1",51);m.met[Match.Spider]=true;m.byBreed[Match.Spider]=6;got=p.Add(m,shop,day0);Check(p.Studied(spider)==2&&got.found.Count==0&&got.bill.finds==0,"never paid twice");
+    m=Won("1-1",52);m.byBreed[Match.Spider]=14;p.Add(m,shop,day0);Check(p.Studied(spider)==3&&p.Met("fly")&&p.Count("foe:spider")==20,"everything is known");
+    m=Won("1-5",53);p.Add(m,shop,day0);Check(p.Met("queen")&&!p.Met("titan")&&p.Count("foe:queen")==1,"the Queen");
+    // Mutations: a limit for one game, all five make a collector, once.
+    m=Won("1-1",54);for(int i=1;i<6;i++)m.byTwist[i]=3;m.twistCoins=60;got=p.Add(m,shop,day0);Check(got.bill.twists==shop.economy.twistMost&&p.Count("types")==5&&got.honours.Any(h=>h.id=="types5"),"mutations");m=Won("1-1",55);m.byTwist[1]=1;Check(!p.Add(m,shop,day0).honours.Any(h=>h.id=="types5"),"an honour twice");
+    // A clean room: its bonus, its facts.
+    var sick=New("infection",3);sick.outcome=1;sick.done=true;sick.tick=120*60;var b=Bill.Of(sick,Fresh(),shop.economy,story.quests,1);Check(b.cure==shop.economy.cure&&b.fast==shop.economy.fast,"a quick cleaning");sick.tick=120*200;Check(Bill.Of(sick,Fresh(),shop.economy,story.quests,1).fast==0,"a slow one");
+    var f=Progress.Facts(sick);Check(f["cured"]==1&&f["calm"]==1&&f["spotless"]==1&&f["saved"]==0&&f["nokit"]==1,"facts of a cleaning");sick.infection.peak=41;sick.crisis=true;sick.healed=1;f=Progress.Facts(sick);Check(f["calm"]==0&&f["saved"]==1&&f["nokit"]==0,"facts of a hard one");
+    foreach(var h in life.honours)Check(!string.IsNullOrEmpty(h.icon)&&!string.IsNullOrEmpty(h.noteEn)&&!string.IsNullOrEmpty(h.noteRu)&&(f.ContainsKey(h.stat)||new[]{"kills","guns","missions","species","types"}.Contains(h.stat)),"honour "+h.id);
+    // The norm of a day also holds for the new bonuses: the same room again and again gives less and less.
+    var farm=Fresh();int first=0,late=0;for(int i=0;i<30;i++){var r=New("infection",60+i);r.outcome=1;r.done=true;r.tick=120*60;r.byMood[0]=30;r.nestKills=6;r.twistCoins=12;int c=farm.Add(r,shop,day0).bill.Usual;if(i==1)first=c;late=c;}Check(late*3<first&&farm.dayCoins<900,"a farm "+first+" "+late+" "+farm.dayCoins);
+ }
  static readonly DateTime day0=new DateTime(2026,12,29,10,0,0);
  static Progress Fresh(){var p=new Progress{version=Progress.Version};p.wallet.phone="test";p.Settle(story,shop,life);return p;}
  static Mission Won(string id,int seed=3){var m=New(id,seed);while(!m.done){if(m.resting)m.NextRoom(true);m.hp=100;foreach(var u in m.units.ToArray())if(u.stage!=Stage.Spawn){u.open=true;u.shell=false;u.hp=1;Hit(m,u);if(m.done||m.resting)break;}m.Update(1/120.0);}return m;}
@@ -95,9 +143,10 @@ class LifeTest {
     // A task is paid once, by one game or by several, and survives a restart.
     a=Fresh();a.Dawn(day0);a.duties.Clear();a.duties.Add(new Duty{id="wins"});a.duties.Add(new Duty{id="kills"});a.duties.Add(new Duty{id="nests"});
     var g1=a.Add(Won("1-1",3),shop,day0);Check(!a.duties[0].paid&&a.duties[0].have==1,"half of a task");a=js.Deserialize<Progress>(js.Serialize(a));a.Settle(story,shop,life);
-    int coins=a.Coins;var m2=Won("1-1",4);var g2=a.Add(m2,shop,day0);Check(a.duties[0].paid&&g2.duties.Any(d=>d.id=="wins")&&g2.coins==g2.bill.Total+g2.duties.Sum(d=>life.Find(d.id).coins)&&a.Coins==coins+g2.coins+g2.honours.Sum(o=>o.coins),"the task is paid");coins=a.Coins;Check(!a.Add(m2,shop,day0).fresh&&a.Coins==coins,"the same game");a.Add(Won("1-1",5),shop,day0);Check(a.duties[0].have==2,"more than needed");
+    int coins=a.Coins;var m2=Won("1-1",4);var g2=a.Add(m2,shop,day0);Check(a.duties[0].paid&&g2.duties.Any(d=>d.id=="wins")&&g2.coins==g2.bill.Total+g2.duties.Concat(g2.trials).Sum(d=>life.Find(d.id).coins)&&a.Coins==coins+g2.coins+g2.honours.Sum(o=>o.coins),"the task is paid");coins=a.Coins;Check(!a.Add(m2,shop,day0).fresh&&a.Coins==coins,"the same game");a.Add(Won("1-1",5),shop,day0);Check(a.duties[0].have==2,"more than needed");
     Check(a.duties[1].have>=12,"flies of three games "+a.duties[1].have);
-    coins=a.Coins;var g3=a.Add(Won("1-2",5),shop,day0);Check(a.duties.All(d=>d.paid)&&g3.all&&a.allPaid&&a.Coins==coins+g3.coins+g3.honours.Sum(o=>o.coins)&&g3.coins==g3.bill.Total+g3.duties.Sum(d=>life.Find(d.id).coins)+shop.economy.allDuties,"all three tasks");Check(!a.Add(Won("1-2",6),shop,day0).all,"all three tasks twice");
+    for(int s=20;a.duties[1].have<28;s++)a.Add(Won("1-1",s),shop,day0);Check(!a.allPaid,"too early");
+    coins=a.Coins;var g3=a.Add(Won("1-2",5),shop,day0);Check(a.duties.All(d=>d.paid)&&g3.all&&a.allPaid&&a.Coins==coins+g3.coins+g3.honours.Sum(o=>o.coins)&&g3.coins==g3.bill.Total+g3.duties.Concat(g3.trials).Sum(d=>life.Find(d.id).coins)+shop.economy.allDuties,"all three tasks "+string.Join(",",a.duties.Select(d=>d.id+d.have))+" "+g3.coins+" "+g3.bill.Total+" "+(a.Coins-coins));Check(!a.Add(Won("1-2",6),shop,day0).all,"all three tasks twice");
     // Presents: one a day, a missed day breaks nothing, a clock put back gives nothing, a whole week opens a paint.
     var p7=Fresh();Check(p7.CanGift(day0),"first present");for(int i=0;i<7;i++){var now=day0.AddDays(i*3);var gift=p7.Next();Check(p7.Gift(now,shop)==gift&&p7.Gift(now.AddHours(3),shop)==null&&p7.Gift(now.AddDays(-1),shop)==null,"present "+i);}
     Check(p7.giftStep==7&&p7.Coins==180&&p7.pack==0&&p7.tickets==0,"a week "+p7.Coins);p7.pack=3;

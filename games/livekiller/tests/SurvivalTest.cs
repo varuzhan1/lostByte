@@ -14,7 +14,8 @@ class SurvivalTest {
  static Mission New(string id,int seed=1,Grade g=null,int gun=0,List<Surface> room=null){return new Mission(Q(id),Emitter.Arsenal(),n,room,seed,g,gun);}
  // A fly in the last moment of its attack.
  static Unit Biter(Match m,double x,double z,int mood=0){
-    double d=Math.Sqrt(x*x+z*z);var u=new Unit(0,m.rules){x=x,z=z,age=300,since=300,stage=Stage.Attack,mood=mood,vx=-x/d*2.6,vz=-z/d*2.6};m.units.Add(u);return u;
+    // Since build 22 only somebody who has been in the picture can bite: they come from the front, a little to the left or to the right.
+    double d=Math.Sqrt(x*x+z*z),a=x>0?.25:x<0?-.25:0,s=Math.Sin(a),c=Math.Cos(a);var u=new Unit(0,m.rules){x=s*d,z=c*d,age=300,since=300,stage=Stage.Attack,mood=mood,vx=-s*2.6,vz=-c*2.6,seen=120,seenAt=m.tick};m.units.Add(u);return u;
  }
  static void Kill(Match m,Unit u){m.recharge=0;m.cooldown=0;m.rounds[m.weapon]=9;u.hp=1;if(u.stage==Stage.Spawn)u.stage=Stage.Patrol;m.Fire(u);}
  static void Wipe(Mission m){for(int i=0;i<120*900&&!m.done&&!m.resting;i++){m.hp=100;foreach(var u in m.units.ToArray())if(u.stage!=Stage.Spawn){if(u.kind==Mission.Queen)u.open=true;Kill(m,u);if(m.done||m.resting)break;}m.Update(1/120.0);}}
@@ -68,7 +69,8 @@ class SurvivalTest {
     // A bite is broken off: the fly is dead, was hit, is behind a table, the game was paused.
     m=New("1-4");m.units.Clear();var a=Biter(m,.8,0);a.hp=a.full=60;m.cooldown=0;m.Fire(a);Check(a.stage==Stage.Retreat&&m.hp==100,"a hit breaks the attack");
     m=New("1-4");m.units.Clear();a=Biter(m,.8,0);Kill(m,a);for(int i=0;i<60;i++)m.Update(1/120.0);Check(m.bites==0,"a dead fly bites");
-    var wall=new Surface(Place.Wall,new[]{.30,0,0},new[]{0,0,1.0},new[]{0,1.0,0});m=New("1-4",1,null,0,new List<Surface>{wall});m.units.Clear();a=new Unit(0,n){x=.36,age=300,stage=Stage.Attack,since=300};m.units.Add(a);Check(m.Blocked(a),"a wall between");m.Update(1/120.0);Check(m.bites==0,"a bite through a wall");
+    var wall=new Surface(Place.Wall,new[]{.24,0,0},new[]{0,0,1.0},new[]{0,1.0,0});m=New("1-4",1,null,0,new List<Surface>{wall});m.units.Clear();a=new Unit(0,n){x=.31,age=300,stage=Stage.Attack,since=300,seen=120,seenAt=m.tick};m.Face(0,0,-1,0,1,0,1,0,0);m.units.Add(a);Check(m.Blocked(a),"a wall between");m.Update(1/120.0);Check(m.bites==0&&m.lastSpared==Spared.Hidden,"a bite through a wall "+m.lastSpared+" "+a.stage);
+    m=New("1-4",1,null,0,new List<Surface>{new Surface(Place.Wall,new[]{3.0,0,0},new[]{0,0,1.0},new[]{0,1.0,0})});m.units.Clear();a=new Unit(0,n){x=.31,age=300,stage=Stage.Attack,since=300,seen=120,seenAt=m.tick};m.Face(0,0,-1,0,1,0,1,0,0);m.units.Add(a);m.Update(1/120.0);Check(m.bites==1,"the same bite without a wall");
     m=New("1-4");m.units.Clear();a=Biter(m,.40,0);m.Settle();for(int i=0;i<60;i++)m.Update(1/120.0);Check(m.bites==0&&a.stage!=Stage.Attack,"a bite right after a pause");
     // The warnings: long enough for a person, longer from behind; three kinds with their own numbers.
     foreach(int mood in new[]{0,1,2}){var u=new Unit(0,n){mood=mood};Check(m.Warning(u)>=n.reactSeconds,"warning");double w=m.Warning(u);u.blindSide=true;Check(m.Warning(u)>w*1.2,"warning from behind");}

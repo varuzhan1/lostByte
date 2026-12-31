@@ -59,16 +59,16 @@ public partial class Match {
                 if(d>.001&&d<1.5){
                     double t=probe(u.ox,u.oy,u.oz,x/d,y/d,z/d,d,0,other);
                     double ex=u.ox+x/d*t-u.gx,ey=u.oy+y/d*t-u.gy,ez=u.oz+z/d*t-u.gz;
-                    if(t>=0&&!(u.Lands&&ex*ex+ey*ey+ez*ez<.05)){
+                    // Only the surface it comes down on may be touched, not the side of the thing beside it.
+                    if(t>=0&&!(u.Lands&&ex*ex+ey*ey+ez*ez<.05&&(u.to==null||Math.Abs(other[0]*u.to.nx+other[1]*u.to.ny+other[2]*u.to.nz)>.6))){
                         double back=Math.Max(0,t-.03);u.x=u.ox+x/d*back;u.y=u.oy+y/d*back;u.z=u.oz+z/d*back;held++;
+                        if(t<.03){double off=.03-t;u.x+=other[0]*off;u.y+=other[1]*off;u.z+=other[2]*off;}      // slowly pressed against it: a finger's breadth away again
                         double into=u.vx*other[0]+u.vy*other[1]+u.vz*other[2];if(into<0){u.vx-=other[0]*into*1.4;u.vy-=other[1]*into*1.4;u.vz-=other[2]*into*1.4;}
                     }
                 }
             }
             u.ox=u.x;u.oy=u.y;u.oz=u.z;u.safe=true;
-            // Can the player see it: asked half as often.
-            if((u.age/senseEvery+u.turn)%2==0){double far=Far(u);u.hid=far>.3&&probe(px,py,pz,(u.x-px)/far,(u.y-py)/far,(u.z-pz)/far,far-u.size*.5-.05,0,other)>=0;}
-        }else u.hid=false;
+        }
         u.near=false;if(n<=.08){u.sx=u.sy=u.sz=0;return;}
         dx/=n;dy/=n;dz/=n;u.sx=dx;u.sy=dy;u.sz=dz;
         bool solid;double most=Math.Min(1.5,.14+n*.5),hit=Ahead(u,u.x,u.y,u.z,dx,dy,dz,most,r,across,out solid);if(hit<0)return;
@@ -156,6 +156,8 @@ public partial class Match {
     }
     bool Shut(Unit u){double d=Far(u);return d>.05&&Shut(px,py,pz,(u.x-px)/d,(u.y-py)/d,(u.z-pz)/d,d-u.size*.5-.05);}
     // The normal of a surface on the side of the player.
-    protected void Out(Surface s,out double x,out double y,out double z){double k=!s.patch&&s.Side(px,py,pz)<0?-1:1;x=s.nx*k;y=s.ny*k;z=s.nz*k;}
+    protected void Out(Surface s,out double x,out double y,out double z){
+        // The top of a thing that is higher than the eyes: with the relief it is known that below it is the thing itself, so the open side is above.
+        double k=probe!=null&&s.place==Place.Table?(s.ny<0?-1:1):!s.patch&&s.Side(px,py,pz)<0?-1:1;x=s.nx*k;y=s.ny*k;z=s.nz*k;}
 }
 }

@@ -48,6 +48,7 @@ public static class PlayCheck {
                 // Every kind: three levels of detail, pictures, and all joints that Fly.cs moves.
                 for(int k=0;k<Forge.Kinds&&gripAt==0&&!looked;k++){
                     var one=Forge.Insect(k);
+                    if(k>=Forge.First){CheckBeast(one,k);UnityEngine.Object.Destroy(one);continue;}
                     if(k>6)CheckNest(one.GetComponent<Fly>());
                     else if(k!=5)CheckHouseFly(one.GetComponent<Fly>());
                     int bodies=0;foreach(var r in one.GetComponentsInChildren<Renderer>(true)){
@@ -82,6 +83,22 @@ public static class PlayCheck {
                 Exit(0);
             }
         }catch(Exception e){Debug.LogException(e);Exit(1);}
+    }
+    // The twelve creatures: four models, pictures with their glow, all motions, and the bones that are led by the rules.
+    static void CheckBeast(GameObject one,int kind){
+        string name="Creature "+(kind-9);var beast=one.GetComponent<Beast>();int bodies=0,before=int.MaxValue;
+        foreach(string level in new[]{"Body","Body1","Body2","Body3"})foreach(var r in one.GetComponentsInChildren<SkinnedMeshRenderer>(true))if(r.name==level){
+            bodies++;int count=0;for(int i=0;i<r.sharedMesh.subMeshCount;i++)count+=(int)r.sharedMesh.GetIndexCount(i)/3;
+            if(count>=before||count>40000)throw new Exception(name+" "+level+" has "+count+" triangles");before=count;
+            foreach(var b in r.bones)if(!b)throw new Exception(name+" has lost a bone");
+        }
+        if(bodies!=4||one.GetComponent<LODGroup>().lodCount!=4)throw new Exception(name+" levels "+bodies);
+        foreach(var r in one.GetComponentsInChildren<Renderer>(true)){
+            if(!r.sharedMaterial||!r.sharedMaterial.shader||!r.sharedMaterial.shader.isSupported||!r.sharedMaterial.mainTexture||!r.sharedMaterial.GetTexture("_Mask"))throw new Exception(name+" material of "+r.name);
+        }
+        var anim=one.GetComponentInChildren<Animation>();if(!anim)throw new Exception(name+" has no motions");
+        foreach(string clip in kind==10||kind==17?new[]{"Move","Attack","Idle"}:new[]{"Move","Attack","Idle","Alert","Death"})if(anim[clip]==null||anim[clip].length<.3f)throw new Exception(name+" has no "+clip);
+        if(beast.Long!=(kind==10||kind==16||kind==17))throw new Exception(name+" is not laid on its way");
     }
     // SZ_GRIP_WEAPONS="2,6" limits the work to these items.
     static bool Asked(int weapon){var only=Environment.GetEnvironmentVariable("SZ_GRIP_WEAPONS");return string.IsNullOrEmpty(only)||Array.IndexOf(only.Split(','),weapon.ToString())>=0;}

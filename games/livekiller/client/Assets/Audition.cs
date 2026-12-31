@@ -21,6 +21,7 @@ public partial class Arena {
         }
         if(Btn(new Rect(505,322,405,44),T("Vibration:  ","Вибрация:  ")+Strength)){haptics.level=(haptics.level+1)%4;Feel(Haptic.Heavy);}
         if(Btn(new Rect(50,366,405,44),T("Room:  ","Помещение:  ")+Room))NextRoom();
+        if(Btn(new Rect(50,418,405,38),T("Heartbeat at low health:  ","Сердцебиение при ранении:  ")+(heart?T("On","Вкл."):T("Off","Выкл.")))){heart=!heart;PlayerPrefs.SetInt("heart",heart?1:0);if(heart)Sfx(Fx.Beat);}
         if(Btn(new Rect(505,374,225,44),SoundSettings.mute?T("Sound is off","Звук выключен"):T("Mute","Без звука"),SoundSettings.mute))SoundSettings.mute=!SoundSettings.mute;
         if(Btn(new Rect(505,418,225,38),T("Try a bite","Проверить укус")))Feel(Haptic.Bite);
         int motor=HapticFeedbackController.State;

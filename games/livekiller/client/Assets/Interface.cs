@@ -4,7 +4,7 @@ public partial class Arena {
     readonly Color[] colors=new Color[6];
     Color ink=>colors[0]; Color panel=>colors[1]; Color cyan=>colors[2]; Color violet=>colors[3]; Color orange=>colors[4]; Color white=>colors[5];
     GUIStyle text,field,title;
-    Texture2D plate,plateHot,bar,cross,glow,lockArt,shackle,drops;
+    Texture2D plate,plateHot,bar,cross,glow,lockArt,shackle,drops,dropsSick;
     float scale,opacity,fx,inset;
     Vector2 origin;
     bool ru,left,motion,contrast,Calm;
@@ -16,7 +16,7 @@ public partial class Arena {
     string T(string en,string other)=>ru?other:en;
     void LoadOptions(){
         ru=PlayerPrefs.GetInt("ru",Application.systemLanguage==SystemLanguage.Russian?1:0)==1;
-        left=PlayerPrefs.GetInt("left")==1;haptics.level=Mathf.Clamp(PlayerPrefs.GetInt("haptics",PlayerPrefs.GetInt("buzz",1)==0?0:2),0,3);
+        left=PlayerPrefs.GetInt("left")==1;heart=PlayerPrefs.GetInt("heart",1)==1;haptics.level=Mathf.Clamp(PlayerPrefs.GetInt("haptics",PlayerPrefs.GetInt("buzz",1)==0?0:2),0,3);
         contrast=PlayerPrefs.GetInt("contrast")==1;motion=PlayerPrefs.GetInt("motion",1)==1;
         opacity=PlayerPrefs.GetFloat("opacity",.9f);fx=PlayerPrefs.GetFloat("fx",.65f);
         inset=Mathf.Clamp(PlayerPrefs.GetFloat("inset",0),0,70);
@@ -31,7 +31,7 @@ public partial class Arena {
         host=config.endpoint??"";
         Texture2D Art(string name)=>Resources.Load<Texture2D>("Hud/"+name);
         plate=Art("Plate");plateHot=Art("PlateHot");bar=Art("Bar");cross=Art("Cross");glow=Art("Glow");
-        HudTheme.Load();lockArt=Art("Lock");shackle=Art("Shackle");drops=Art("Drops");
+        HudTheme.Load();lockArt=Art("Lock");shackle=Art("Shackle");drops=Art("Drops");dropsSick=Art("DropsSick");
         Apply();
     }
     void Apply(){
@@ -58,7 +58,7 @@ public partial class Arena {
         scale=TouchLayout.Scale(safe.width,safe.height);
         origin=new Vector2(safe.center.x,Screen.height-safe.center.y)-new Vector2(480,240)*scale;
         wide=safe.width/scale;tall=safe.height/scale;
-        pads=new TouchLayout(left,inset,lift,size,safe.width/scale,safe.height/scale);
+        pads=new TouchLayout(left,inset,lift,size,safe.width/scale,safe.height/scale,Tilted);
     }
     Vector2 Virtual(Vector2 p)=> (new Vector2(p.x,Screen.height-p.y)-origin)/scale;
     Rect BoundsOf(TouchLayout.Pad pad)=>new Rect(pad.x,pad.y,pad.w,pad.h);
@@ -185,6 +185,7 @@ public partial class Arena {
         case Page.Modes: ModesPage();break;
         case Page.Day: DayPage();break;
         case Page.Honours: HonoursPage();break;
+        case Page.Zoo: ZooPage();break;
         case Page.Data: DataPage();break;
         case Page.Renewal: RenewalPage();break;
         case Page.Diagnostics:

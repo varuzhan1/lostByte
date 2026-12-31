@@ -26,11 +26,19 @@ public class Errand {
     public bool most;                      // the best of one game counts, not the sum of all
     public bool gun;                       // with one of the weapons of the player
     public bool duel;                      // only while the network duel is on
+    public int tier;                       // 1 simple, 2 medium, 3 hard: a day has one of each
+    public string mode;public int champion;   // a trial of the week: this mode gets another boss in that week (Beasts.cs); 0: its own one
+    public bool boss;
 }
 [Serializable]
 public class Present { public int coins,xp,kits,tickets,skin; }
 [Serializable]
-public class Honour { public string id,stat,en,ru; public int need,coins; }
+public class Honour { public string id,stat,en,ru,noteEn,noteRu,icon; public int need,coins; }
+// A card of the bestiary, Resources/Bestiary.json. learn: kills after which more is told.
+[Serializable]
+public class Card { public string id,en,ru,wayEn,wayRu,biteEn,biteRu,weakEn,weakRu,tipEn,tipRu; public int breed,kind,danger; public int[] learn; }
+[Serializable]
+public class Bestiary { public Card[] cards; }
 [Serializable]
 public class Title { public string id,en,ru; public int xp,kills,bosses; }
 // Resources/Life.json: what makes a day different from the day before. All of it works without a network.
@@ -41,9 +49,10 @@ public class Life {
     public Honour[] honours;
     public Title[] titles;
     public Fest[] fests;
+    public Errand[] trials;                        // of a week: one boss and one special task, the same for everybody, without a server
     [NonSerialized] public int allDuties;          // coins for all the tasks of a day, from the economy
     [NonSerialized] public bool duel;
-    public Errand Find(string id){foreach(Errand e in duties)if(e.id==id)return e;return null;}
+    public Errand Find(string id){foreach(Errand e in duties)if(e.id==id)return e;if(trials!=null)foreach(Errand e in trials)if(e.id==id)return e;return null;}
     // Everything that is on today, as one.
     public Fest Today(DateTime day){
         Fest all=null;
@@ -53,6 +62,8 @@ public class Life {
         }
         return all;
     }
+    // Weeks begin on Monday.
+    public static int Week(DateTime t){return (int)Math.Floor((Day(t)+3)/7.0);}
     // The number of a day by the clock of the player.
     public static int Day(DateTime t){return (int)(t.Date-new DateTime(2026,1,1)).TotalDays;}
 }

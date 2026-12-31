@@ -1,14 +1,14 @@
 using UnityEngine;
 
-public enum Haptic { Light, Heavy, Switch, Reload, Event, Round, Victory, Bite, Warn, Slap }
+public enum Haptic { Light, Heavy, Switch, Reload, Event, Round, Victory, Bite, Warn, Slap, Poison, Nest, Stage, Clean, Core }
 
 // Single taps only: they never merge into one long vibration.
 public sealed class HapticFeedbackController {
     public const float Gap=.07f;
-    static readonly float[] strength={.55f,.95f,.45f,.65f,.75f,.8f,1,1,.40f,.70f};
-    static readonly int[] style={0,2,0,1,2,1,3,4,0,0};      // light, medium, heavy, success, sting
+    static readonly float[] strength={.55f,.95f,.45f,.65f,.75f,.8f,1,1,.40f,.70f,.50f,.90f,.70f,1,.60f};
+    static readonly int[] style={0,2,0,1,2,1,3,4,0,0,1,2,1,3,2};      // light, medium, heavy, success, sting
     // The end of a round over a wound, a wound over a warning, a warning over the shots, the shots over the rest.
-    static readonly int[] rank={1,1,0,0,1,0,4,3,2,1};
+    static readonly int[] rank={1,1,0,0,1,0,4,3,2,1,2,2,2,4,1};
     static readonly float[] scale={0,.45f,.75f,1};
     public int level=2;
     public int Count {get;private set;}

@@ -13,13 +13,14 @@ public static class TouchChecks {
         foreach(var safe in new[]{new[]{667,375},new[]{736,414},new[]{724,354},new[]{750,369},new[]{782,372},new[]{814,407},new[]{844,419},new[]{900,400},new[]{836,470},new[]{1024,748}}){
             float s=TouchLayout.Scale(safe[0],safe[1]);
             if(960*s>safe[0]+.001||480*s>safe[1]+.001)throw new Exception("unsafe frame");
+            foreach(bool tilt in new[]{false,true})
             foreach(bool left in new[]{true,false})
             foreach(float size in new[]{.95f,1.08f,1.22f})
             foreach(float inset in new[]{0,35,70})
             foreach(float lift in new[]{0,10,35}){
                 float wide=safe[0]/s,high=safe[1]/s;
-                var p=new TouchLayout(left,inset,lift,size,wide,high);
-                var slots=new[]{p.aim,p.fire,p.reload,p.swap,p.pause,p.stick,p.kit};
+                var p=new TouchLayout(left,inset,lift,size,wide,high,tilt);
+                var slots=tilt?new[]{p.aim,p.fire,p.reload,p.swap,p.pause,p.stick,p.kit}:new[]{p.aim,p.fire,p.reload,p.swap,p.pause,p.kit};
                 foreach(var a in slots){
                     int intersections=0;
                     foreach(var b in slots){
@@ -29,15 +30,22 @@ public static class TouchChecks {
                        !a.Hit(a.x+a.w/2,a.y+a.h/2)||a.Hit(a.x+a.w,a.y)||a.Hit(480,240))
                         throw new Exception("control overlap or displaced hit region: "+string.Join(" ",new[]{safe[0],safe[1],size,inset,lift,Array.IndexOf(slots,a),intersections,a.x-p.x0,p.x1-a.x-a.w,a.y-p.y0,p.y1-a.y-a.h,a.w*s,a.h*s}));
                 }
-                if((p.fire.x<480)!=left||(p.stick.x>480)!=left||(p.kit.x>480)!=left)throw new Exception("handedness");
+                if((p.fire.x<480)!=left||(p.reload.x>480)!=left||(p.kit.x>480)!=left||(p.aim.x>480)!=(tilt?!left:left)||tilt&&(p.stick.x>480)!=left)throw new Exception("handedness");
                 // Nothing lies in the middle of the picture, where the flies are.
                 foreach(var a in slots)for(float x=300;x<=660;x+=20)for(float y=130;y<=300;y+=20)if(a.Hit(x,y))throw new Exception("the middle is covered");
+                if(!tilt){
+                    // The rules of the owner for build 22: three equal large buttons, the aim in the lower corner of the other thumb, the medkit on top, the reload between them and further in.
+                    if(Math.Abs(p.kit.look-p.fire.look)>.01||Math.Abs(p.reload.look-p.fire.look)>.01)throw new Exception("the medkit and the reload are not as large as the fire");
+                    if(p.kit.w<=p.kit.look||p.reload.w<=p.reload.look||p.aim.look*s<60||p.fire.look*s<80)throw new Exception("small for a thumb "+p.aim.look*s+" "+p.fire.look*s);
+                    if(!(p.kit.CY<p.reload.CY&&p.reload.CY<p.aim.CY)||p.aim.CY<240)throw new Exception("the order of the group");
+                    float edge=left?p.x1-p.aim.CX:p.aim.CX-p.x0,inner=left?p.x1-p.reload.CX:p.reload.CX-p.x0;if(edge>p.aim.w/2+90+inset||inner<edge+20)throw new Exception("the aim is not in the corner");
+                }
                 tested++;
             }
         }
-        // The picture approved by the owner, 1672 x 941: the centre of every button and its size, at most 2 % of the screen away.
+        // The view without ARKit, with a stick. The picture approved by the owner, 1672 x 941: the centre of every button and its size, at most 2 % of the screen away.
         {
-            float s=TouchLayout.Scale(1672,941);var p=new TouchLayout(false,0,6,1.08f,1672/s,941/s);
+            float s=TouchLayout.Scale(1672,941);var p=new TouchLayout(false,0,6,1.08f,1672/s,941/s,true);
             var want=new[]{180,739,254,124,446,120,266,496,120,1496,739,264,1535,518,112};var have=new[]{p.stick,p.kit,p.reload,p.fire,p.aim};
             for(int i=0;i<have.Length;i++){
                 float x=(have[i].CX-p.x0)*s,y=(have[i].CY-p.y0)*s,d=have[i].look*s;

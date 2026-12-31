@@ -3,7 +3,7 @@ using UnityEngine;
 // Soft shadows of the insects on the surfaces the phone has found. One mesh for all of them, no lights and no shadow maps.
 public sealed class Shades : MonoBehaviour
 {
-    public const int Most=16;
+    public const int Most=40;
     readonly Vector3[] vertices=new Vector3[4*Most];
     readonly Color32[] colors=new Color32[4*Most];
     Mesh mesh; MeshRenderer view; int used;

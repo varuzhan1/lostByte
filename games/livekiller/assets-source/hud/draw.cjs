@@ -14,7 +14,8 @@ const defs=`<defs>
 </defs>`;
 const box=(w,h,s)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${s}">`;
 // A round button: the outer edge of the ring has the radius 46 in a field of 116, see Around() in Interface.cs. r is its radius on the picture.
-const disk=(r,body)=>{const w=5*46/r;return `<circle r="46.6" fill="none" stroke="#000" stroke-opacity=".32" stroke-width="2.4"/><circle r="${46-w/2}" fill="${dark}" fill-opacity=".90" stroke="${green}" stroke-width="${w}"/><g transform="scale(${46/r})">${body}</g>`;};
+// grow: how many times larger the sign is than it was drawn for.
+const disk=(r,body,grow=1)=>{const w=5*46/r;return `<circle r="46.6" fill="none" stroke="#000" stroke-opacity=".32" stroke-width="2.4"/><circle r="${46-w/2}" fill="${dark}" fill-opacity=".90" stroke="${green}" stroke-width="${w}"/><g transform="scale(${46/r*grow})">${body}</g>`;};
 const cross=(R,a,b,w,dot)=>`<g stroke="#fff" stroke-width="${w}">${[0,90,180,270].map(t=>`<path transform="rotate(${t})" d="M 0 ${-a} V ${-b}"/>`).join('')}</g><circle r="${dot}" fill="#fff"/>`;
 const bullet=(x,y,w,h)=>{const t=h*.38;return `<g transform="translate(${x} ${y})" fill="#fff"><path d="M 0 ${t-1} C ${w*.1} ${t*.55} ${w*.4} ${t*.1} ${w/2} 0 C ${w*.6} ${t*.1} ${w*.9} ${t*.55} ${w} ${t-1} Z"/><rect y="${t}" width="${w}" height="${h-t-5.6}"/><rect y="${h-4.6}" width="${w}" height="4.6"/></g>`;};
 // The sign of a biological danger, drawn by its public construction: circles of 15 and 10.5 around the middle.
@@ -46,14 +47,16 @@ function blood(){
 }
 const FRAME=`<path fill="#0b0f0e" fill-rule="evenodd" d="M 0 0 H 96 V 96 H 0 Z M 20 3 H 76 Q 93 3 93 20 V 76 Q 93 93 76 93 H 20 Q 3 93 3 76 V 20 Q 3 3 20 3 Z"/><rect x="3" y="3" width="90" height="90" rx="17" fill="none" stroke="#4fae48" stroke-width="2.2"/>`;
 const list={
+ Eye:[...sign('<path d="M -27 0 Q 0 -30 27 0 Q 0 30 -27 0 Z" fill="none" stroke="#fff" stroke-width="4.6" stroke-linejoin="round"/><circle r="8.6" fill="#fff"/>')],
+ Clock:[...sign('<circle r="24" fill="none" stroke="#fff" stroke-width="4.8"/><path d="M 0 -14 V 0 L 10 8" fill="none" stroke="#fff" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>')],
  Fire:[512,512,'-58 -58 116 116',disk(131,`<circle r="62.5" fill="none" stroke="#fff" stroke-width="9"/>${cross(0,87,36,9.6,14.5)}`)],
  FireOn:[512,512,'-58 -58 116 116',`<circle r="45" fill="none" stroke="#7af060" stroke-width="2.6"/>`],
- Reload:[384,384,'-58 -58 116 116',disk(60,turn+`<g transform="rotate(180)">${turn}</g>`+bullet(-7.6,-25,15.2,48))],
- Aim:[384,384,'-58 -58 116 116',disk(56,`<g transform="translate(-2 -1.7)"><circle r="24.2" fill="none" stroke="#fff" stroke-width="5"/>${cross(0,31,14,4,5.3)}<path d="M 18 18 L 30 30" stroke="#fff" stroke-width="6.6"/></g>`)],
- Kit:[384,384,'-58 -58 116 116',disk(60,`<path d="M -12.6 -18 V -26 A 5 5 0 0 1 -7.6 -31 H 7.4 A 5 5 0 0 1 12.4 -26 V -18" fill="none" stroke="#fff" stroke-width="4.8"/><rect x="-30.4" y="-20.2" width="60.5" height="46.2" rx="5.5" fill="#fff"/><path d="M -.2 -10 V 16.8 M -13.6 3.4 H 13.2" stroke="${dark}" stroke-width="9"/>`)],
+ Reload:[512,512,'-58 -58 116 116',disk(132,turn+`<g transform="rotate(180)">${turn}</g>`+bullet(-7.6,-25,15.2,48),2.2)],
+ Aim:[512,512,'-58 -58 116 116',disk(98,`<g transform="translate(-2 -1.7)"><circle r="24.2" fill="none" stroke="#fff" stroke-width="5"/>${cross(0,31,14,4,5.3)}<path d="M 18 18 L 30 30" stroke="#fff" stroke-width="6.6"/></g>`,1.75)],
+ Kit:[512,512,'-58 -58 116 116',disk(132,`<path d="M -12.6 -18 V -26 A 5 5 0 0 1 -7.6 -31 H 7.4 A 5 5 0 0 1 12.4 -26 V -18" fill="none" stroke="#fff" stroke-width="4.8"/><rect x="-30.4" y="-20.2" width="60.5" height="46.2" rx="5.5" fill="#fff"/><path d="M -.2 -10 V 16.8 M -13.6 3.4 H 13.2" stroke="${dark}" stroke-width="9"/>`,2.2)],
  Badge:[192,192,'-58 -58 116 116',disk(26,'')],
- On:[384,384,'-58 -58 116 116',`<circle r="44" fill="none" stroke="#7af060" stroke-width="3.8"/>`],
- Arc:[64,64,'-58 -58 116 116',`<path d="M -7.2 -43.5 A 44.1 44.1 0 0 1 7.2 -43.5" fill="none" stroke="#fff" stroke-width="4.2"/>`],      // one of 20 pieces of the ring of a reload
+ On:[512,512,'-58 -58 116 116',`<circle r="44" fill="none" stroke="#7af060" stroke-width="3.8"/>`],
+ Arc:[256,256,'-58 -58 116 116',`<path d="M -7.2 -43.5 A 44.1 44.1 0 0 1 7.2 -43.5" fill="none" stroke="#fff" stroke-width="4.2"/>`],      // one of 20 pieces of the ring of a reload
  Pause:[384,336,'0 0 96 84',`<rect x="2.6" y="2.6" width="90.8" height="78.8" rx="17" fill="${dark}" fill-opacity=".90" stroke="${green}" stroke-width="3.4"/><g fill="#fff"><rect x="31.4" y="23.6" width="11.8" height="36.8"/><rect x="54.6" y="23.6" width="11.8" height="36.8"/></g>`],
  Stick:[512,512,'-58 -58 116 116',disk(127,[0,90,180,270].map(a=>`<path transform="rotate(${a})" d="M 0 -105 L 13.4 -87.4 H -13.4 Z" fill="#fff"/>`).join(''))],
  Knob:[256,256,'-58 -58 116 116',`<circle r="46" cy="2.4" fill="#000" fill-opacity=".34" filter="url(#low)"/><circle r="46" fill="url(#knob)"/><circle r="45" fill="none" stroke="#a5a5a5" stroke-width="1.6"/>`],

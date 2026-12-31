@@ -35,21 +35,21 @@ public partial class Arena {
 
     // ---------- drops on the screen ----------
     // They stay on the glass, not in the room: they do not move with the turn of the phone, run down a little and fade.
-    struct Drop { public float x,y,size,since,life,run,power; public int cell; }
+    struct Drop { public float x,y,size,since,life,run,power; public int cell; public bool sick; }
     const int MostDrops=12;
     readonly Drop[] wet=new Drop[MostDrops];
     int splats,nextDrop;
     float bloodClock;
     static float Any(float a,float b)=>a+(b-a)*(float)dice.NextDouble();
     static readonly System.Random dice=new System.Random(5);
-    void Splash(Vector3 at,float size){
+    void Splash(Vector3 at,float size,bool sick=false){
         if(Effects<=0)return;
         var p=Quaternion.Inverse(transform.rotation)*(at-transform.position);float far=p.magnitude;
         if(far>2.6f||p.z<0&&far>.7f)return;                         // too far to reach the glass, or behind the back
         float near=Mathf.Clamp01((2.6f-far)/2.0f),big=Mathf.Clamp(size/.16f,.7f,1.8f);
         int n=Mathf.RoundToInt(Mathf.Lerp(1,6,near*near)*Mathf.Lerp(.7f,1.3f,(big-.7f)/1.1f)*Mathf.Lerp(.5f,1,Effects));
         for(int i=0;i<n;i++){
-            var d=new Drop();
+            var d=new Drop{sick=sick};
             for(int k=0;k<12;k++){d.x=Any(20,940);d.y=Any(30,430);if(Free(d.x,d.y))break;d.x=-99;}
             if(d.x<0)continue;
             float kind=Any(0,1);
@@ -62,7 +62,7 @@ public partial class Arena {
     // The middle, the health and the buttons stay clean.
     bool Free(float x,float y){
         float a=(x-480)/190,b=(y-240)/120;if(a*a+b*b<1||y<100&&(x<270||x>320&&x<640)||y<185&&x<190)return false;
-        foreach(var pad in new[]{pads.fire,pads.reload,pads.aim,pads.pause,pads.stick,pads.swap}){float u=x-pad.CX,v=y-pad.CY,r=pad.w*.5f+34;if(u*u+v*v<r*r)return false;}
+        foreach(var pad in new[]{pads.fire,pads.reload,pads.kit,pads.aim,pads.pause,pads.stick,pads.swap}){float u=x-pad.CX,v=y-pad.CY,r=pad.w*.5f+34;if(u*u+v*v<r*r)return false;}
         return true;
     }
     void Drops(){
@@ -70,7 +70,7 @@ public partial class Arena {
             var d=wet[i];float t=bloodClock-d.since;if(t<0||t>=d.life)continue;
             float alpha=d.power*Mathf.Clamp01(t*22)*Mathf.SmoothStep(0,1,(d.life-t)/(d.life*.55f)),wide=d.size*(.82f+.18f*Mathf.Clamp01(t*14)),tall=wide*(1+.10f*t);
             GUI.color=new Color(1,1,1,alpha);
-            GUI.DrawTextureWithTexCoords(new Rect(d.x-wide*.5f,d.y-wide*.5f+d.run*t,wide,tall),drops,new Rect(d.cell%4*.25f,d.cell/4*.5f,.25f,.5f));
+            GUI.DrawTextureWithTexCoords(new Rect(d.x-wide*.5f,d.y-wide*.5f+d.run*t,wide,tall),d.sick?dropsSick:drops,new Rect(d.cell%4*.25f,d.cell/4*.5f,.25f,.5f));
         }
         GUI.color=Color.white;
     }

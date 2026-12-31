@@ -5,7 +5,7 @@ using Rift;
 [RequireComponent(typeof(Camera),typeof(AudioListener))]
 public partial class Arena:MonoBehaviour {
     public GameConfig config;
-    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Story, Zone, Reward, Gear, Store, History, Gloves, Options, Controls, Privacy, Credits, Profile, Modes, Day, Honours, Data, Renewal, Diagnostics, Sound, Audition, Network, Lobby, Game, Pause, Result }
+    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Story, Zone, Reward, Gear, Store, History, Gloves, Options, Controls, Privacy, Credits, Profile, Modes, Day, Honours, Zoo, Data, Renewal, Diagnostics, Sound, Audition, Network, Lobby, Game, Pause, Result }
     Page page;
     Camera view;
     Texture2D launchIcon;
@@ -74,7 +74,7 @@ public partial class Arena:MonoBehaviour {
         return Quaternion.Euler(90,0,0)*new Quaternion(q.x,q.y,-q.z,-q.w)*Quaternion.Euler(0,0,Screen.orientation==ScreenOrientation.LandscapeRight?-90:90);
     }
     void Center(){
-        yaw=tilt=0;stick=Vector2.zero;dragging=false;lookFinger=fireFinger=stickFinger=-1;
+        yaw=tilt=0;stick=Vector2.zero;dragging=false;lookFinger=fireFinger=stickFinger=aimFinger=-1;
         gyro=SystemInfo.supportsGyroscope&&motion&&!duel&&!feed.Spatial;
         if(gyro){Input.gyro.enabled=true;neutral=Quaternion.Inverse(Sensor());}
         orientation=Screen.orientation;
@@ -112,7 +112,7 @@ public partial class Arena:MonoBehaviour {
         foreach(var pair in actors){pair.Value.SetActive(false);pool[pair.Key.skin].Push(pair.Value);}
         actors.Clear();
         foreach(var fly in falling)fly.Finish();
-        falling.Clear();splats=0;buzz.Silence();if(traces)traces.Clear();if(covers)covers.Clear();if(shades){shades.Begin();shades.End();}DropSpits();
+        falling.Clear();DropBeasts();splats=0;buzz.Silence();if(traces)traces.Clear();if(covers)covers.Clear();if(shades){shades.Begin();shades.End();}DropSpits();
     }
     void DrawUnits(){
         removed.Clear();
@@ -126,12 +126,17 @@ public partial class Arena:MonoBehaviour {
             GameObject go;
             if(!actors.TryGetValue(u,out go)){
                 go=pool[u.skin].Count>0?pool[u.skin].Pop():Forge.Insect(u.skin);
-                go.SetActive(true);{var f=go.GetComponent<Fly>();f.length=(float)u.size;f.brood=u.brood;f.Wake((float)(u.offset*1.7+u.kind));f.Dress(u.kind<Mission.Nest?u.mood:u.kind==Mission.Queen&&mission!=null&&mission.quest.mutant?Fly.Mutant:0);}go.transform.rotation=Quaternion.LookRotation(Flat(-go.transform.position));actors.Add(u,go);
+                go.SetActive(true);{var f=go.GetComponent<Fly>();f.length=(float)u.size;f.brood=u.brood;f.Wake((float)(u.offset*1.7+u.kind));f.Dress(u.kind<Mission.Nest?u.mood:u.kind==Mission.Queen&&mission!=null&&mission.quest.mutant?Fly.Mutant:0);f.Mutate(u.twist);}go.transform.rotation=Quaternion.LookRotation(Flat(-go.transform.position));actors.Add(u,go);
             }
             Transform tr=go.transform;
             tr.position=new Vector3((float)u.x,(float)u.y,(float)u.z);
             var fly=go.GetComponent<Fly>();fly.open=u.open;fly.sitting=u.stage==Stage.Rest;fly.speed=Way(u);fly.angry=u.stage==Stage.Warn||u.stage==Stage.Attack;fly.Hide((float)u.Veil);if(u.mood==Unit.Armour&&!u.shell)fly.Bare();
             float dt=Time.deltaTime;var lift=Vector3.zero;
+            if(fly.beast){
+                fly.beast.Show(u,transform.position,(float)solo.Warning(u),dt);tr.localScale=Vector3.one*(float)u.size*Mathf.Min(1,u.age/35f);
+                if(u.stage!=Stage.Attack)diving.Remove(u);else if(diving.Add(u))Feel(Haptic.Warn);
+                continue;
+            }
             if(!fly.Nest){
                 // Visual only. Leave the simulation, surface selection and the hit centre alone.
                 double dx=u.gx-u.x,dy=u.gy-u.y,dz=u.gz-u.z;
@@ -177,9 +182,16 @@ public partial class Arena:MonoBehaviour {
     void CastShades(){
         if(!shades)shades=Shades.Make();
         var found=mission!=null?mission.room:solo.walls;shades.Begin();
-        foreach(var pair in actors){Unit u=pair.Key;if(u.kind!=Mission.Nest&&u.Veil<.5)Cast(found,pair.Value.transform.position,(float)u.size*Mathf.Min(1,u.age/35f),u.stage==Stage.Rest?u.on:u.to);}
-        foreach(var fly in falling)if(!fly.Nest)Cast(found,fly.transform.position,fly.transform.localScale.x);
+        foreach(var pair in actors){Unit u=pair.Key;if(u.breed>0){Belly(found,u);continue;}if(u.kind!=Mission.Nest&&u.Veil<.5)Cast(found,pair.Value.transform.position,(float)u.size*Mathf.Min(1,u.age/35f),u.stage==Stage.Rest?u.on:u.to);}
+        foreach(var fly in falling)if(!fly.Nest&&(!fly.beast||!fly.beast.Long))Cast(found,fly.transform.position,fly.transform.localScale.x*(fly.beast?.7f:1));
         shades.End();
+    }
+    readonly double[] spot=new double[6];
+    // A long body has a row of small shadows, a broad one a single shadow under the belly.
+    void Belly(List<Surface> found,Unit u){
+        float size=(float)u.size*Mathf.Min(1,u.age/35f);
+        if(u.trail!=null&&u.air==Unit.Feet)for(int i=0;i<5;i++){u.Spot(.05+.22*i,spot);Cast(found,new Vector3((float)spot[0],(float)spot[1],(float)spot[2]),size*(u.breed==Match.Snake?.11f:.26f),u.on);}
+        else Cast(found,new Vector3((float)u.x,(float)u.y,(float)u.z),size*(u.breed==Match.Mosquito||u.breed==Match.Wasp?.6f:.85f),u.Crawls&&u.air==Unit.Feet||u.stage==Stage.Rest?u.on:null);
     }
     void Cast(List<Surface> found,Vector3 p,float size,Surface own=null){
         Surface best=null;double near=ShadeReach,side=0;
@@ -203,20 +215,34 @@ public partial class Arena:MonoBehaviour {
     readonly HashSet<Unit> diving=new HashSet<Unit>();
     // What lies exactly on the line of the shot. It is asked only at the moment of a shot: the aim is never helped or corrected.
     const float BodySize=.60f;      // the radius of the target in lengths of the body: the body, the legs and the base of the wings
-    Unit Sight(){
+    Vector3 sightAt;      // where the shot meets it: a long body is hit at the place that was aimed at
+    // ARKit may supply an asymmetric projection. Use the exact HUD pixel ray.
+    Ray Centre=>view.ViewportPointToRay(new Vector3(.5f,.5f,0));
+    Unit Sight()=>OnLine(Centre);
+    // The behaviour of the weapon in the hand. The duel keeps the exact middle: there the server decides.
+    readonly Hand hand=new Hand();Quaternion handWas;
+    Ray Barrel(){
+        var way=Centre;if(duel)return way;
+        hand.Shot(weapon,aim,Gun.kick,out double right,out double up);var t=view.transform;
+        way.direction=Quaternion.AngleAxis((float)right,t.up)*Quaternion.AngleAxis(-(float)up,t.right)*way.direction;return way;
+    }
+    Unit OnLine(Ray ray){
         if(duel||solo==null)return null;
-        // ARKit may supply an asymmetric projection. Use the exact HUD pixel ray.
-        var ray=view.ViewportPointToRay(new Vector3(.5f,.5f,0));
-        Unit nearest=null;float depth=100;
+        Unit nearest=null;float depth=100;sightAt=ray.GetPoint(6);
         foreach(var pair in actors){
             if(pair.Key.stage==Stage.Spawn||pair.Key.stage==Stage.Down)continue;
+            if(pair.Key.breed>0){
+                float to=(float)solo.Meet(pair.Key,ray.origin.x,ray.origin.y,ray.origin.z,ray.direction.x,ray.direction.y,ray.direction.z);
+                if(to<0||to>=depth||solo.Shut(ray.origin.x,ray.origin.y,ray.origin.z,ray.direction.x,ray.direction.y,ray.direction.z,to-pair.Key.size*pair.Key.kin.thick-.04))continue;
+                nearest=pair.Key;depth=to;sightAt=ray.GetPoint(to);continue;
+            }
             Vector3 pos=pair.Value.transform.position-ray.origin;
             // Also right at the lens: a fly that is around the start of the ray is hit.
             float z=Mathf.Max(0,Vector3.Dot(pos,ray.direction));
             if(z<depth&&(pos-ray.direction*z).magnitude<pair.Key.size*BodySize){
                 // Not through a table or a wall: the shot stays in them.
                 if(solo.Shut(ray.origin.x,ray.origin.y,ray.origin.z,ray.direction.x,ray.direction.y,ray.direction.z,z-pair.Key.size*.5-.04))continue;
-                nearest=pair.Key;depth=z;
+                nearest=pair.Key;depth=z;sightAt=pair.Value.transform.position;
             }
         }
         return nearest;
@@ -232,7 +258,7 @@ public partial class Arena:MonoBehaviour {
     int games,slapped;
     void StartRound(){
         previousHp=hp=duel?100:solo.hp;ammo=Gun.magazine;System.Array.Clear(pops,0,pops.Length);shownLevel=0;alarmAt=0;previousHits=shots=hits=score=result=0;
-        HapticFeedbackController.Prepare();aim=held=newBest=false;chargeAt=-1;readyAt=dryAt=0;lastSecond=-1;Center();page=Page.Game;
+        HapticFeedbackController.Prepare();aim=held=newBest=false;hand.Rest();chargeAt=-1;readyAt=dryAt=0;lastSecond=-1;Center();page=Page.Game;
         if(!duel&&!hunting){Sfx(Fx.Go);Feel(Haptic.Round);}
         Screen.sleepTimeout=SleepTimeout.NeverSleep;
     }
@@ -277,21 +303,21 @@ public partial class Arena:MonoBehaviour {
         if(ammo<=0){if(held)return;dryAt=Time.time+.8f;readyAt=Time.time+.25f;rig.Dry();sound.player.Play(weapon,EquipmentSound.Cue.Empty);Feel(Haptic.Switch);return;}
         if(gun.mode==FireMode.Swing){Strike(gun);return;}
         if(gun.mode==FireMode.Hold&&(chargeAt<0||Time.time-chargeAt<.62f||Time.time-chargeAt>3.9f))return;
-        Unit target=Sight();bool stopped=false;
+        var way=duel?Centre:Barrel();Unit target=OnLine(way);bool stopped=false;
         if(duel){
             if(!net.Online||!feed.Live||!feed.Calibrated)return;
             net.Send("fire",weapon,feed.Locked?feed.Opponent:0);
         }else{
-            var way=view.ViewportPointToRay(new Vector3(.5f,.5f,0));int parried=solo.parries;solo.Point(way.origin.x,way.origin.y,way.origin.z,way.direction.x,way.direction.y,way.direction.z);
+            int parried=solo.parries;solo.Point(way.origin.x,way.origin.y,way.origin.z,way.direction.x,way.direction.y,way.direction.z);
             if(!solo.Fire(target))return;
-            if(hunting)Tell("fire",hunt.Name(target));
+            solo.Flash();if(hunting)Tell("fire",hunt.Name(target));
             if(solo.parries>parried){target=null;stopped=true;}
             solo.Alarm(way.origin.x,way.origin.y,way.origin.z,way.direction.x,way.direction.y,way.direction.z);
         }
         readyAt=Time.time+gun.cooldown/120f+(duel?Slack:0);
-        endpoint=stopped?new Vector3((float)solo.parryX,(float)solo.parryY,(float)solo.parryZ):duel&&feed.Visible?RivalPlace(true):target==null?view.ViewportPointToRay(new Vector3(.5f,.5f,0)).GetPoint(6):actors[target].transform.position;
+        endpoint=stopped?new Vector3((float)solo.parryX,(float)solo.parryY,(float)solo.parryZ):duel&&feed.Visible?RivalPlace(true):target==null?way.GetPoint(6):sightAt;
         registered=duel?feed.Locked:solo.points>0;
-        if(stopped)Splat();else if(!duel&&target==null)Graze(view.ViewportPointToRay(new Vector3(.5f,.5f,0)),Mathf.Clamp01(gun.power/60f));
+        if(stopped)Splat();else if(!duel&&target==null)Graze(way,Mathf.Clamp01(gun.power/60f));
         if(!duel&&registered&&target!=null)Wound(target,endpoint,solo.points,target.stage==Stage.Down);
         Pulse();
         if(gun.mode==FireMode.Burst){bursts=2;Invoke(nameof(Echo),.075f);}
@@ -308,9 +334,11 @@ public partial class Arena:MonoBehaviour {
             return;
         }
         // The body itself is heard from where it is; the net of the swatter has its own slap.
-        if(dead)sound.Play(Fx.Burst,at);else if(!Melee)sound.Play(Fx.Husk,at);
-        Forge.Bleed(at,at-transform.position,(float)u.size,dead,Effects);
-        if(dead)Splash(at,(float)u.size);else if(actors.TryGetValue(u,out var go))go.GetComponent<Fly>().Struck();
+        if(dead)sound.Play(Fx.Burst,at);else if(u.breed>0&&!u.open&&u.kin.armour<.7)sound.Play(Fx.Shell,at);else if(!Melee)sound.Play(Fx.Husk,at);
+        // A long body bleeds as much as it is thick.
+        float wound=u.breed==0?(float)u.size:Mathf.Clamp((float)(u.size*System.Math.Max(u.kin.thick,u.kin.chain?0:.5)*1.6),.10f,.34f);
+        Forge.Bleed(at,at-transform.position,wound,dead,Effects,u.breed>0);
+        if(dead)Splash(at,wound,u.breed>0);else if(actors.TryGetValue(u,out var go))go.GetComponent<Fly>().Struck();
     }
     // The fly swatter: the hand goes, and the way of the net decides what is hit (Core/Match.cs).
     void Strike(Emitter gun){
@@ -320,7 +348,7 @@ public partial class Arena:MonoBehaviour {
     }
     // Something is in the middle of the screen, but the hand does not reach it.
     float farAt=-9;
-    bool Beyond(){var u=Sight();return u!=null&&(new Vector3((float)u.x,(float)u.y,(float)u.z)-transform.position).magnitude>1.30f+Match.Paddle+u.size*.6f;}
+    bool Beyond(){var u=Sight();if(u!=null&&u.breed>0)return (sightAt-transform.position).magnitude*(u.Crawls&&u.y<transform.position.y-.7?.70f:1)>1.30f+Match.Paddle;return u!=null&&(new Vector3((float)u.x,(float)u.y,(float)u.z)-transform.position).magnitude>1.30f+Match.Paddle+u.size*.6f;}
     void Blows(){
         foreach(var b in solo.blows){
             if(hunting)Tell("slap",hunt.Name(b.unit));
@@ -336,7 +364,7 @@ public partial class Arena:MonoBehaviour {
     void Next(){
         if(Reloading&&duel)return;
         int next=Following(weapon);if(next==weapon)return;
-        weapon=next;chargeAt=-1;held=false;CancelInvoke(nameof(Echo));
+        weapon=next;hand.Rest();chargeAt=-1;held=false;CancelInvoke(nameof(Echo));
         solo?.Choose(weapon);Tell("swap");
         sound.Prepare(weapon);sound.player.Switch(weapon);Feel(Haptic.Switch);
     }
@@ -407,7 +435,7 @@ public partial class Arena:MonoBehaviour {
             if(mode==FireMode.Hold?held&&!fire:fire&&(!held||mode==FireMode.Auto))Trigger();
             if(!fire)chargeAt=-1;held=fire;
             if(!duel){
-                Lead();Stance();solo.Update(Time.deltaTime);bloodClock+=Time.deltaTime;if(solo.parries>slapped&&Melee){Splat();sound.Play(Fx.Slap);Feel(Haptic.Slap);rig.Contact();}slapped=solo.parries;Blows();DrawUnits();DrawSpits();BiteSide();
+                Lead();Stance();solo.Update(Time.deltaTime);bloodClock+=Time.deltaTime;if(solo.parries>slapped&&Melee){Splat();sound.Play(Fx.Slap);Feel(Haptic.Slap);rig.Contact();}slapped=solo.parries;Blows();DrawUnits();DrawSpits();DrawBeasts();DrawInfection();BiteSide();
                 buzz.Hear(solo,transform,(float)config.balance.lungeSpeed);
                 hp=solo.hp;shots=solo.shots;hits=solo.hits;ammo=solo.Ammo;score=solo.score;
                 seconds=solo.campaign?solo.tick/120f:config.balance.trainingSeconds-solo.tick/120f;
@@ -430,8 +458,8 @@ public partial class Arena:MonoBehaviour {
         rig.gameObject.SetActive(show);if(show)rig.Look(page!=Page.Home);      // on the first page the weapon is only made ready
         if(show)rig.Pose(rig.stage?viewing:page==Page.Reward?reward:weapon,aim&&playing&&!Melee,chargeAt>=0,Reloading&&!Melee,stand,fx,feed.Live?Vector2.zero:velocity,Mathf.Clamp01((hitAt-Time.time)*4),result);
         key.intensity=Mathf.Lerp(key.intensity,feed.Live ? .6f+feed.Light:1.1f,Time.deltaTime*3);
-        Lit();sound.Bed(playing);
-        Gift();Extras();Dawn();Curtain();
+        Lit();sound.Bed(playing);HearInfection(playing);
+        Gift();Extras();Dawn();Curtain();ShowZoo();
 #if UNITY_EDITOR||LK_CAPTURE||LK_PREVIEW||LK_HARNESS
         // The real picture of the camera is never covered: the hall exists only without it.
         hall.Show((!feed.Live||feed.Simulated)&&!Photo,page==Page.Game||page==Page.Result?1:.62f);
@@ -448,8 +476,12 @@ public partial class Arena:MonoBehaviour {
         // The hand is drawn around the middle of the screen; the lens of ARKit may look a little aside of the camera.
         Vector3 f=view.ViewportPointToRay(new Vector3(.5f,.5f,0)).direction,r=Vector3.Cross(transform.up,f).normalized,u=Vector3.Cross(f,r);
         solo.Face(r.x,r.y,r.z,u.x,u.y,u.z,f.x,f.y,f.z);
+        hand.Cool(weapon,Time.deltaTime,Quaternion.Angle(handWas,transform.rotation));handWas=transform.rotation;
+        // What the player can see: the rule of harm asks for it, see Core/Fair.cs.
+        solo.wide=1/view.projectionMatrix.m00;solo.tall=1/view.projectionMatrix.m11;solo.steady=feed.Simulated||feed.Stand||!feed.Spatial||feed.Live&&feed.Tracking;solo.masked=veil??=(x,y,z)=>feed.Masked(new Vector3((float)x,(float)y,(float)z));
         solo.lens=1/(view.projectionMatrix.m11*Mathf.Tan(30*Mathf.Deg2Rad));
     }
+    System.Func<double,double,double,bool> veil;
     bool wasReloading;
     void Sfx(Fx fx)=>sound.Play(fx);
 }

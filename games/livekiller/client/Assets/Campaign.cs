@@ -24,7 +24,8 @@ public partial class Arena {
         Recall();
     }
     string Name(Quest q)=>T(q.en,q.ru);
-    string Aim(Quest q)=>q.goal=="hunt"?T("Destroy the flies: ","Уничтожь мух: ")+(solo!=null&&mission!=null&&mission.quest==q?solo.grade:Hard).Count(q.level.flies):
+    string Aim(Quest q)=>q.goal=="hunt"?(q.level.wild>0?T("Destroy the infected: ","Уничтожь заражённых: "):T("Destroy the flies: ","Уничтожь мух: "))+(solo!=null&&mission!=null&&mission.quest==q?solo.grade:Hard).Count(q.level.flies):
+        q.goal=="infection"?T("Destroy the sources and bring the infection to 0 %","Уничтожь очаги и доведи заражение до 0 %"):
         q.goal=="source"?T("Find the source: ","Найди источник: ")+q.nests:
         q.goal=="nests"?T("Destroy the nests: ","Уничтожь гнёзда: ")+q.nests:
         q.goal=="endless"?T("Hold out as long as you can","Продержись как можно дольше"):q.goal=="defend"?T("Save the cake. Waves: ","Сохрани торт. Волны: ")+q.waves.Length:
@@ -33,6 +34,12 @@ public partial class Arena {
     void StartMission(){
         solo=new Mission(quest,tuned,config.balance,null,++games*7919+System.Environment.TickCount,Hard,weapon);
         mission.zones.Confirm(0,0,0);      // the place where the player stands now is the first room
+        var wild=quest.level.breeds;if(wild!=null)for(int i=0;i<wild.Length;i++)if(wild[i]>0)Forge.Warm(i+1);
+        if(quest.champion>0)Forge.Warm(quest.champion);
+        // The stages bring their own guests; both bosses may come.
+        if(mission.Outbreak){var of=config.balance.plague.breeds;for(int b=0;b<12;b++)for(int s=0;s<5;s++)if(of[s*12+b]>0){Forge.Warm(b+1);break;}Forge.Warm(mission.bossBreed);Forge.Warm(Match.Spider);}
+        toldNews=0;newsNow=Rift.News.None;feltBoss=0;if(quest.goal=="endless"){Forge.Warm(Match.Mother);Forge.Warm(Match.Parasite);}
+        if(wild!=null&&wild.Length>3&&wild[3]>0||quest.champion==Match.Mother)Forge.Warm(Match.Spider);
         fitted=!feed.Spatial;mission.bare=feed.Spatial;sign=0;levelAt=Time.time;
     }
     Covers covers;
@@ -116,16 +123,18 @@ public partial class Arena {
     string Facts(Emitter g)=>g.mode==FireMode.Swing?T("Damage ","Урон ")+g.power+T("     Reach 1.4 m     No cartridges","     Дальность 1,4 м     Без патронов"):
         T("Damage ","Урон ")+g.power+T("     Shots per minute ","     Выстрелов в минуту ")+Mathf.RoundToInt(7200f/g.cooldown)+T("     Magazine ","     Магазин ")+g.magazine;
     string Called(int gun)=>gun==Emitter.Swatter?T("Fly Swatter","Мухобойка"):config.weapons[gun].title;
-    string Task(Mission m)=>Say(m.quest.goal=="hunt"?T("Flies ","Мухи "):m.quest.Waves?T("Waves ","Волны "):m.quest.goal=="source"?T("Sources ","Источники "):m.quest.goal=="nests"?T("Nests ","Гнёзда "):T("Phase ","Фаза "),
+    string Task(Mission m)=>Say(m.quest.goal=="hunt"?(m.quest.level.wild>0?T("Infected ","Заражённые "):T("Flies ","Мухи ")):m.quest.Waves?T("Waves ","Волны "):m.quest.goal=="source"?T("Sources ","Источники "):m.quest.goal=="nests"?T("Nests ","Гнёзда "):T("Phase ","Фаза "),
         m.quest.goal=="boss"?Mathf.Min(3,m.phase+1):m.Progress,Of(m.Total));
+    bool Counts=>mission.Left<=3||Time.time-toldAt<4;      // the line with those who are left is there
     void MissionHud(){
-        var m=mission;
+        var m=mission;if(m.Outbreak&&Chief()!=null)Pic(new Rect(Mid-156,Under-3,312,Counts?67:51),bar,new Color(ink.r,ink.g,ink.b,.62f*Quiet));
         if(m.boss!=null){
             Gauge(new Rect(Mid-150,Under+2,300,7),(float)Mathf.Max(0,m.boss.hp)/m.boss.full,m.boss.open?cyan:orange);
             string trick=Trick(m);Shade(new Rect(Mid-150,Under+10,300,18),trick??(m.boss.open?T("The shell is open: strike!","Панцирь раскрыт: бей!"):Task(m)),13,m.act==Mission.Flank||m.spits.Count>0?orange:m.boss.open?cyan:white);
-        }else{
-            if(!m.Endless)Gauge(new Rect(Mid-80,Under+3,160,5),(float)m.Progress/m.Total,cyan);
-            Shade(new Rect(Mid-140,Under+(m.Endless?3:9),280,18),m.Endless?Say(T("Wave ","Волна "),m.wave):Task(m),14,white);
+        }else if(!ChiefHud()){
+            if(m.Outbreak)InfectionLine(m.infection,Under);
+            else if(!m.Endless)Gauge(new Rect(Mid-80,Under+3,160,5),(float)m.Progress/m.Total,cyan);
+            if(!m.Outbreak)Shade(new Rect(Mid-140,Under+(m.Endless?3:9),280,18),m.Endless?Say(T("Wave ","Волна "),m.wave):Task(m),14,white);
         }
         // Beside a living boss the swarm is only its help: without it there is nothing to count.
         // How many are left is told when it changes and at the end; the rest of the time the line is not there.
@@ -133,6 +142,9 @@ public partial class Arena {
         float t=Time.time-levelAt;bool wave=sign>1&&t>=0&&t<=Opening;
         if(!wave&&(m.Left<=3||Time.time-toldAt<4)&&(m.boss==null||m.boss.hp<=0||m.Left>0))Shade(new Rect(Mid-150,Under+(m.boss!=null?28:26),300,18),Say(T("Left here: ","Осталось здесь: "),m.Left)+(m.Rooms>1?Say(T("     Room ","     Комната "),m.stage,Of(m.Rooms)):""),12,m.Left<=1?cyan:white);
         CakeHud();
+        // Beside a boss the bar belongs to it: the infection is told in words.
+        if(m.Outbreak&&Chief()!=null)Shade(new Rect(Mid-140,Under+(m.Left<=3||Time.time-toldAt<4?44:28),280,18),SickLine(m.infection),13,m.infection.stage>=5?HudTheme.Critical:white);
+        if(!wave)NewsLine(Under+(m.Outbreak&&Chief()!=null?64:48));
         if(m.Away){
             var z=m.zones.active;Pic(new Rect(230,140,500,70),bar,new Color(ink.r,ink.g,ink.b,.55f));
             Shade(new Rect(230,146,500,32),T("You have left the place of the fight","Ты вышел из места боя"),20,orange);
@@ -157,21 +169,24 @@ public partial class Arena {
     // An arrow at the edge of the screen: an attack from outside the view, the Queen, a nest after some time of searching,
     // and the nearest fly when none is in sight. It shows the side only; the player aims.
     void Arrows(){
-        var m=mission;if(m!=null&&m.Away)return;bool any=false;Transform lost=null;float near=1e9f;
+        var m=mission;if(m!=null&&m.Away)return;bool any=false,called=false;Transform lost=null;float near=1e9f;
         foreach(var pair in actors){
             var u=pair.Key;if(u.stage==Stage.Spawn)continue;
             Vector3 at=pair.Value.transform.position,s=view.WorldToScreenPoint(at);
             if(s.z>0&&s.x>0&&s.x<Screen.width&&s.y>0&&s.y<Screen.height){any=true;continue;}
             bool danger=u.stage==Stage.Warn||u.stage==Stage.Attack;
             if(danger||u.kind==Mission.Queen||u.kind==Mission.Nest&&m!=null&&!m.quest.silent&&(m.quest.goal=="nests"||u.age>120*9))Arrow(at,danger);
-            else if(u.kind<Mission.Nest&&(at-transform.position).sqrMagnitude<near){near=(at-transform.position).sqrMagnitude;lost=pair.Value.transform;}
+            else if(u.kind<Mission.Nest&&(at-transform.position).sqrMagnitude<near){near=(at-transform.position).sqrMagnitude;lost=pair.Value.transform;called=solo.Sought(u);}
         }
-        if(!any&&lost&&!(m!=null&&m.quest.silent&&m.Left>1))Arrow(lost.position,false);
+        if(!any&&lost&&!(m!=null&&m.quest.silent&&m.Left>1))Arrow(lost.position,false,called);
     }
-    void Arrow(Vector3 at,bool danger){
+    void Arrow(Vector3 at,bool danger,bool called=false){
         float half=Screen.width*.5f/scale;Vector3 p=Quaternion.Inverse(transform.rotation)*(at-transform.position);
         if(p.z>0&&Mathf.Abs(p.x)<p.z*.35f){Shade(new Rect(464,p.y>0?112:300,32,30),p.y>0?"▲":"▼",24,danger?orange:cyan);return;}
         bool right=p.x>0;float x=right?Mathf.Min(925,480+half-44):Mathf.Max(3,480-half+8);
-        Shade(new Rect(x,205,36,44),right?"►":"◄",danger?34:27,danger?orange:cyan);
+        // Beside the large buttons of the hand, not on them.
+        float y=205;if(right==left&&pads.stick.w==0){x=right?pads.kit.x-40:pads.kit.x+pads.kit.w+4;y=pads.kit.y+4;}
+        int big=danger?34:called?30+Mathf.RoundToInt(6*Mathf.PingPong(Time.time*2,1)):27;
+        Shade(new Rect(x,y,36,44),right?"►":"◄",big,danger?orange:cyan);
     }
 }

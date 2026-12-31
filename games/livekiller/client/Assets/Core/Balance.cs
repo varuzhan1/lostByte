@@ -13,14 +13,22 @@ public class Level {
     public double angry,sick;                               // shares of the aggressive and of the infected flies
     public double special;                                  // share of the rare kinds below
     public int[] kinds;                                     // their weights: golden, armoured, medic, ghost, diver
+    public double wild;                                     // share of the infected creatures that are no flies, see Beasts.cs
+    public int[] breeds;                                    // their weights, in the order of Balance.breeds
     // The level of an endless game after so many waves. Every number has a border: the crowd stays small, a warning stays long enough.
     public Level Grow(int wave){
         var l=(Level)MemberwiseClone();int n=Math.Max(0,wave-1);
         l.active=Math.Min(7,active+n/3);l.attackers=Math.Min(3,attackers+n/5);
         l.speed=speed*Math.Min(1.7,1+.045*n);l.attackSeconds=Math.Max(2,attackSeconds/Math.Min(2,1+.07*n));l.spawnSeconds=Math.Max(.6,spawnSeconds/(1+.05*n));
         l.bite=(int)Math.Round(bite*Math.Min(10,1+.03*n+.006*n*n));           // this one ends every game at last
-        l.angry=Math.Min(.4,angry+.02*n);l.sick=Math.Min(.3,sick+.015*n);l.special=Math.Min(.45,special+.025*n);
+        l.angry=Math.Min(.4,angry+.02*n);l.sick=Math.Min(.3,sick+.015*n);l.special=Math.Min(.45,special+.025*n);if(wild>0)l.wild=Math.Min(.6,wild+.02*n);
         return l;
+    }
+    // The level of an infected room at this stage. The factors of the difficulty have already been counted.
+    public Level Sick(Plague p,int stage){
+        var l=(Level)MemberwiseClone();int i=stage-1;
+        l.active=p.active[i];l.attackers=p.attackers[i];l.spawnSeconds=p.spawnSeconds[i];l.wild=p.wild[i];l.attackSeconds=Math.Max(2,p.attackSeconds[i]*attackSeconds/3);
+        l.breeds=new int[12];Array.Copy(p.breeds,i*12,l.breeds,0,12);l.sick=Math.Min(.3,.04+.05*i);l.angry=Math.Min(.35,.06+.06*i);return l;
     }
     // The same level for the chosen difficulty. Whole numbers stay whole and never fall to nothing.
     public Level With(Grade g){
@@ -48,6 +56,8 @@ public class Temper {
 public class Balance {
     public Grade[] grades;
     public Temper[] tempers;
+    public Breed[] breeds;                                  // the twelve infected species, see Beasts.cs
+    public Plague plague;                                   // the infection of the room, see Infection.cs
     public int kitHeal,kitMost,sickHealth;                  // health of one medkit, the largest stock
     public double reactSeconds,behindPart,returnSeconds;    // the shortest warning; how much longer from behind; quiet time after a pause
     public int xpNest,xpBoss,xpBonus,xpRoom,xpWave,mendHealth;

@@ -97,7 +97,7 @@ public partial class Arena {
     void AidHud(){
         bool can=solo.CanHeal;float alpha=can?1:.5f;
         var r=Round(pads.kit,HudTheme.Kit,Dip(Key.Kit,false),alpha);if(can&&solo.Low)Pic(r,HudTheme.On,white);
-        float k=pads.kit.look/120,x=pads.kit.CX+38*k,y=pads.kit.CY+39*k;
+        float k=pads.kit.look/120,x=pads.kit.CX+(Tilted?38:left?40:-40)*k,y=pads.kit.CY+39*k;
         Pic(Around(x,y,52*k),HudTheme.Badge,new Color(1,1,1,Quiet*alpha));
         Title(new Rect(x-20,y-15,40,30),Say(solo.kits),Mathf.RoundToInt(31*k),can?white:HudTheme.Off);
         if(!Application.isMobilePlatform&&Input.touchCount==0&&Tap(pads.kit)){Push(Key.Kit);UseKit();}
@@ -154,7 +154,7 @@ public partial class Arena {
         // Bites redden the edges of the screen; weak health makes them pulse.
         float red=hitAt>Time.time?Mathf.Clamp01((hitAt-Time.time)/.35f)*.85f:0;
         if(hp>0&&hp*100<=(duel?snap.maxHp:config.balance.health)*config.balance.lowHealth)red=Mathf.Max(red,.30f+.16f*Mathf.Sin(Time.time*5));
-        Drops();
+        Drops();Ills();
         if(red>0)Pic(new Rect(-origin.x/scale,-origin.y/scale,Screen.width/scale,Screen.height/scale),glow,new Color(.80f,.07f,.04f,red*(.55f+.45f*Effects)));
         if(!duel&&overhead)foreach(var pair in actors){
             var u=pair.Key;if(u.stage==Stage.Spawn||u.hp>=u.full&&u.stage!=Stage.Warn&&u.stage!=Stage.Attack)continue;
@@ -172,7 +172,7 @@ public partial class Arena {
         PauseHud();ClipHud();
         Vector2 c=Virtual(new Vector2(Screen.width*.5f,Screen.height*.5f));
         // The reticle never tells what is under it; it only confirms a hit that has already happened.
-        bool hit=Time.time<flashAt;float wide=(hit?52:45)*pads.k;
+        bool hit=Time.time<flashAt;float wide=(hit?52:45)*pads.k*(duel||Melee?1:1+.42f*Mathf.Min(1.6f,Mathf.Max(0,(float)hand.Cone(weapon,aim,Gun.kick)-(aim?0:Hand.Of(weapon).hip))));
         // Nothing lies over the reticle: during a title there is none.
         if(!Titled)Pic(new Rect(c.x-wide,c.y-wide,wide*2,wide*2),cross,hit?HudTheme.Critical:white);
         if(duel)DuelOverlay();else if(hunting){Points();if(!Early)Arrows();HuntOverlay();}else {Points();BiteHud();if(mission!=null&&mission.resting)ClearedHud();else{Arrows();if(mission!=null)MissionHud();else LevelBanner();}}
@@ -185,7 +185,7 @@ public partial class Arena {
         var f=Round(pads.fire,HudTheme.Fire,Dip(Key.Fire,held));if(held)Pic(f,HudTheme.FireOn,white);
         if(gun.mode==FireMode.Hold)Shade(new Rect(pads.fire.CX-50,pads.fire.CY+pads.fire.look*.31f,100,20),T("HOLD","УДЕРЖИ"),11,white);
         if(!Melee){var a=Round(pads.aim,HudTheme.Aim,Dip(Key.Aim,false));if(aim)Pic(a,HudTheme.On,white);ReloadHud(empty);}
-        if(!duel&&!feed.Spatial){
+        if(Tilted){
             Round(pads.stick,HudTheme.Stick,0);
             float r=pads.stick.look*.5f,far=r*.36f;
             Pic(Around(pads.stick.CX+stick.x*far,pads.stick.CY+stick.y*far,r*.82f),HudTheme.Knob,new Color(1,1,1,Quiet));

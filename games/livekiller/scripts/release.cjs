@@ -101,9 +101,28 @@ async function runTests(){
     const c=await run(name,csc,['/nologo','/out:'+path.join('builds',exe),...files.map(f=>path.normalize(f))]);
     return c.ok?run(name,path.join(root,'builds',exe),[],{code}):c;
   };
+  // The twelve infected creatures: compiled once, its parts run side by side.
+  const beasts=async()=>{
+    const c=await run('beasts',csc,['/nologo','/main:BeastTest','/r:System.Web.Extensions.dll','/out:'+path.join('builds','beast.exe'),...fs.readdirSync(path.join(root,'client/Assets/Core')).filter(f=>f.endsWith('.cs')).map(f=>path.normalize('client/Assets/Core/'+f)),path.normalize('tests/BeastTest.cs')]);
+    if(!c.ok)return c;
+    const parts=await Promise.all(['data','live','hits','world','whole'].map(p=>run('beasts',path.join(root,'builds','beast.exe'),[p])));return parts.find(r=>!r.ok)||parts[0];
+  };
+  // The infection of a room: its rules one by one, then whole games of that mode with the same players as below.
+  const infection=async()=>{
+    const core=fs.readdirSync(path.join(root,'client/Assets/Core')).filter(f=>f.endsWith('.cs')).map(f=>path.normalize('client/Assets/Core/'+f));
+    const c=await run('infection',csc,['/nologo','/o+','/main:InfectionTest','/r:System.Web.Extensions.dll','/out:'+path.join('builds','infection.exe'),...core,path.normalize('tests/InfectionTest.cs')]);
+    if(!c.ok)return c;
+    const parts=await Promise.all([['numbers','events','talk','help'],['idle'],['drawing','stories'],['twists','broken']].map(a=>run('infection',path.join(root,'builds','infection.exe'),a)));return parts.find(r=>!r.ok)||parts[0];
+  };
+  // A thousand games in five rooms: what the player sees and what the phone knows are kept apart. Compiled once, eight parts side by side.
+  const space=async()=>{
+    const c=await run('living',csc,['/nologo','/main:RoomTest','/r:System.Web.Extensions.dll','/out:'+path.join('builds','roomtest.exe'),...fs.readdirSync(path.join(root,'client/Assets/Core')).filter(f=>f.endsWith('.cs')).map(f=>path.normalize('client/Assets/Core/'+f)),path.normalize('tests/RoomTest.cs')]);
+    if(!c.ok)return c;
+    const parts=await Promise.all([['rule'],['0','60','infection'],['60','120','infection'],...Array.from({length:8},(_,i)=>[String(i*125),String(i*125+125)])].map(a=>run('living',path.join(root,'builds','roomtest.exe'),a)));return parts.find(r=>!r.ok)||parts[1];
+  };
   fs.mkdirSync(path.join(root,'builds'),{recursive:true});
   const first=[run('pipeline',process.execPath,['--test','scripts/ios.test.cjs','scripts/release.test.cjs','scripts/net.test.cjs']),backend()];
-  if(win&&exists(csc))first.push(legacy('core','core.exe',['client/Assets/Core/Balance.cs','client/Assets/Core/Match.cs','client/Assets/Core/Sense.cs','client/Assets/Core/Mission.cs','client/Assets/Core/Zones.cs','client/Assets/Core/Body.cs','client/Assets/Core/Economy.cs','client/Assets/Core/Wallet.cs','client/Assets/Core/Shop.cs','client/Assets/Core/Progress.cs','client/Assets/Core/Life.cs','client/Assets/Core/Deals.cs','client/Assets/Core/Journal.cs','tests/CoreTest.cs','tests/StoryTest.cs','tests/SurvivalTest.cs','tests/LifeTest.cs','tests/PolishTest.cs','tests/SenseTest.cs','tests/EconomyTest.cs']),legacy('layouts','touch.exe',['client/Assets/TouchLayout.cs','tests/TouchChecks.cs'],540));
+  if(win&&exists(csc))first.push(legacy('core','core.exe',['client/Assets/Core/Balance.cs','client/Assets/Core/Match.cs','client/Assets/Core/Sense.cs','client/Assets/Core/Fair.cs','client/Assets/Core/Hand.cs','client/Assets/Core/Mission.cs','client/Assets/Core/Infection.cs','client/Assets/Core/Outbreak.cs','client/Assets/Core/Zones.cs','client/Assets/Core/Body.cs','client/Assets/Core/Economy.cs','client/Assets/Core/Wallet.cs','client/Assets/Core/Shop.cs','client/Assets/Core/Progress.cs','client/Assets/Core/Life.cs','client/Assets/Core/Deals.cs','client/Assets/Core/Journal.cs','client/Assets/Core/Beasts.cs','tests/CoreTest.cs','tests/StoryTest.cs','tests/SurvivalTest.cs','tests/LifeTest.cs','tests/PolishTest.cs','tests/SenseTest.cs','tests/EconomyTest.cs']),beasts(),infection(),space(),legacy('layouts','touch.exe',['client/Assets/TouchLayout.cs','tests/TouchChecks.cs'],1080));
   else skipped.push('core, layouts: Windows csc');
   // The first part compiles the client, the others use the same file side by side.
   if(roslyn)first.push(run('rig',bash(),['scripts/harness.sh','rigs']));else skipped.push('client, sound, duel, link: Roslyn package, see scripts/harness.sh');

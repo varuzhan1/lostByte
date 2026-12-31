@@ -29,6 +29,7 @@ public partial class Arena {
             if(Array.IndexOf(args,"-rooms")>=0){OwnAll();yield return Rooms(args[Array.IndexOf(args,"-rooms")+1]);continue;}
             if(Array.IndexOf(args,"-story")>=0){yield return Chapter();continue;}
             if(Array.IndexOf(args,"-moods")>=0){quest=story.quests[0];weapon=viewing=Emitter.Swatter;StartSolo(true);bare=true;yield return new WaitForSeconds(3);levelAt=-99;yield return Moods();bare=false;ExitGame();continue;}
+            if(Array.IndexOf(args,"-living")>=0){yield return Living();continue;}
             if(Array.IndexOf(args,"-room")>=0){yield return Furnished();continue;}
             if(Array.IndexOf(args,"-detail")>=0){yield return Detail();continue;}
             if(Array.IndexOf(args,"-new")>=0){yield return Fresh();continue;}
@@ -40,6 +41,10 @@ public partial class Arena {
             if(Array.IndexOf(args,"-hunt")>=0){yield return Match2();continue;}
             if(Array.IndexOf(args,"-touch")>=0){yield return Clay();continue;}
             if(Array.IndexOf(args,"-hands")>=0){yield return Palms();continue;}
+            if(Array.IndexOf(args,"-beasts")>=0){yield return Creatures();continue;}
+            if(Array.IndexOf(args,"-extra")>=0){yield return Extra();continue;}
+            if(Array.IndexOf(args,"-stress")>=0){yield return Stress();continue;}
+            if(Array.IndexOf(args,"-wild")>=0){yield return Wild();continue;}
             if(Array.IndexOf(args,"-full")>=0){yield return Kinds();continue;}
             OwnAll();
             weapon=4;page=Page.Home;while(!rig.Shows(4))yield return null;yield return new WaitForSeconds(1);yield return Snap("home");

@@ -48,7 +48,7 @@ public sealed class Blood : MonoBehaviour
         renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows=false;
     }
-    internal void Launch(Vector3 at,Vector3 view,float scale,bool kill,float intensity,Material mat)
+    internal void Launch(Vector3 at,Vector3 view,float scale,bool kill,float intensity,Material mat,bool sick=false)
     {
         origin=at-view*.22f*scale;
         look=view;
@@ -68,6 +68,7 @@ public sealed class Blood : MonoBehaviour
             size[k]=(drop?.012f+.034f*(1-fast)*Next():.13f+.07f*Next())*(kill?1.25f:1)*scale;
             byte red=(byte)(drop?118+52*Next():128);
             var tint=new Color32(red,(byte)(4+8*Next()),(byte)(8+6*Next()),0);
+            if(sick) tint=new Color32((byte)(red*.52f),(byte)(red*.86f),(byte)(10+8*Next()),0);      // the infected creatures: a dark green fluid
             for(int i=k*4;i<k*4+4;i++) colors[i]=tint;
         }
         GetComponent<MeshRenderer>().sharedMaterial=mat;

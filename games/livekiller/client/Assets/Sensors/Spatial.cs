@@ -86,6 +86,18 @@ public sealed partial class Feed {
             agree*=.96f;differ*=.96f;if(Mathf.Abs(real-relief)<.10f+.08f*relief)agree++;else differ++;
         }
     }
+    // The measured depth says that something real stands before this place now: the drawing hides it too, see RoomDepth.cginc. Not sure: false.
+    public bool Masked(Vector3 at){
+        if(!Deep||!eye)return false;var p=eye.WorldToViewportPoint(at);if(p.z<.15f||p.z>5||p.x<0||p.x>1||p.y<0||p.y>1)return false;
+        if(!deep.TryAcquireEnvironmentDepthCpuImage(out var image))return false;
+        using(image){
+            if(image.format!=XRCpuImage.Format.DepthFloat32)return false;
+            var uv=screenToPicture.transpose.MultiplyVector(new Vector3(p.x,p.y,1))+(Vector3)screenToPicture.GetRow(3);
+            int x=(int)(uv.x*image.width),y=(int)(uv.y*image.height);if(x<0||y<0||x>=image.width||y>=image.height)return false;
+            var plane=image.GetPlane(0);float real=plane.data.ReinterpretLoad<float>(y*plane.rowStride+x*plane.pixelStride);
+            return real>.05f&&real<p.z-.12f;
+        }
+    }
     // A slow or hot phone: the room is not measured any more, what is known stays.
     public bool ease;
     static readonly System.Collections.Generic.List<ARRaycastHit> touched=new System.Collections.Generic.List<ARRaycastHit>();
@@ -267,6 +279,7 @@ public sealed partial class Feed {
         eye.ResetProjectionMatrix();eye.fieldOfView=60;eye.clearFlags=CameraClearFlags.SolidColor;
     }
 #else
+    public bool Masked(Vector3 at)=>false;
     public int Thermal=>0;
     public bool ease;
     // Without a phone the tests put up colliders of the layer of the relief.

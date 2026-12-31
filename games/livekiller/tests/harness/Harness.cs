@@ -62,7 +62,7 @@ static class Harness {
             if(m!=null&&m.Swings){target=m.units.Where(u=>u.stage!=Stage.Spawn).OrderBy(u=>u.x*u.x+u.y*u.y+u.z*u.z).FirstOrDefault();}
             if(target!=null&&actors.TryGetValue(target,out var go)){
                 // Turned towards the target the short way, also when it is behind the back.
-                var q=Quaternion.Inverse(view.transform.rotation)*(go.transform.position-view.transform.position);near=q.magnitude<1.05f&&q.z>0&&Math.Abs(q.x)<.35f;
+                var q=Quaternion.Inverse(view.transform.rotation)*(go.transform.position-view.transform.position);near=(target.Crawls&&target.y<view.transform.position.y-.7f?q.magnitude*.70f-.20f:q.magnitude-(target.Chief?(float)target.size*.5f:0))<1.05f&&q.z>0&&Math.Abs(q.x)<.35f;
                 delta=new Vector2(MathF.Atan2(q.x,q.z),MathF.Atan2(q.y,new Vector2(q.x,q.z).magnitude))*Mathf.Rad2Deg*(m.Swings?6.5f:5.2f);}
             Input.touches.Add(new Touch{fingerId=1,position=Px(500,200),deltaPosition=look?delta:Vector2.zero,phase=look?TouchPhase.Moved:TouchPhase.Began});look=true;
             if(m!=null&&m.Ammo==0&&m.recharge==0)Tap(3,Px(pads.reload.CX,pads.reload.CY));
@@ -167,7 +167,7 @@ static class Harness {
                 }
                 m.hp=100;Bot(5,60,()=>Page!="Game");
                 foreach(var pair in Get<Dictionary<Unit,GameObject>>("actors"))if(pair.Value.GetComponent<Fly>().sitting!=(pair.Key.stage==Stage.Rest))turned++;}
-            Check(Page=="Result"&&m.outcome==1,"the bot did not finish "+q.id+": "+m.Progress+"/"+m.Total+" "+Page+" hits "+m.hits+"/"+m.shots);Check(turned==0,"pose of a sitting fly");Check(stages==q.Rooms-1,"stages "+stages);Run(.1f);
+            Check(Page=="Result"&&m.outcome==1,"the bot did not finish "+q.id+": "+m.Progress+"/"+m.Total+" "+Page+" hits "+m.hits+"/"+m.shots+", alive: "+string.Join(" | ",m.units.Select(u=>$"{u.breed}/{u.kind} {u.stage} {u.x:F2},{u.y:F2},{u.z:F2} up {u.uy:F1} hp {u.hp}"))+" tilt "+Get<float>("tilt"));Check(turned==0,"pose of a sitting fly");Check(stages==q.Rooms-1,"stages "+stages);Run(.1f);
             Check(Seen("ЗАБРАТЬ")&&Seen("Задание выполнено")&&Seen("Опыт +")&&Seen("задание ")&&Seen("первая победа"),"result page with the sources of the experience");
             var own=Get<Progress>("progress");Check(own.xp-had==m.Xp+m.FirstXp+Get<Income>("income").tasks,"experience "+(own.xp-had)+" "+m.Xp);
             Console.WriteLine($"mission {q.id}: {m.tick/120}s, stars {m.Stars}, xp +{own.xp-had} = {own.xp}, hits {m.hits}/{m.shots}, weapons {own.Arsenal(story,11)}");
@@ -302,8 +302,8 @@ static class Harness {
         void Boot2(){var prefs=new Dictionary<string,object>();foreach(var k in PlayerPrefs.d)prefs[k.Key]=k.Value;foreach(var g in Stub.objects.ToArray())if(!g.dead)UnityEngine.Object.Destroy(g);arena=new GameObject("Arena",typeof(Camera),typeof(AudioListener)).AddComponent<Arena>();Get<Feed>("feed").Stand=true;}
         // Drops: only from near kills in the view, few of them, the middle and the buttons stay clean, gone after a restart.
         Boot();Start(true);var head=arena.transform;head.rotation=Quaternion.identity;Run(.2f);
-        Call("Splash",new Vector3(0,0,5),.14f);Check(Get<int>("splats")==0,"a far fly wetted the screen");Call("Splash",new Vector3(0,0,-1.5f),.14f);Check(Get<int>("splats")==0,"a fly behind wetted the screen");
-        for(int i=0;i<20;i++)Call("Splash",new Vector3(0,0,.4f),.4f);int wet=Get<int>("splats");Check(wet>0&&wet<=12,"drops "+wet);
+        Call("Splash",new Vector3(0,0,5),.14f,false);Check(Get<int>("splats")==0,"a far fly wetted the screen");Call("Splash",new Vector3(0,0,-1.5f),.14f,false);Check(Get<int>("splats")==0,"a fly behind wetted the screen");
+        for(int i=0;i<20;i++)Call("Splash",new Vector3(0,0,.4f),.4f,false);int wet=Get<int>("splats");Check(wet>0&&wet<=12,"drops "+wet);
         var drops=(Array)typeof(Arena).GetField("wet",F).GetValue(arena);foreach(var d in drops){var t=d.GetType();float x=(float)t.GetField("x").GetValue(d),y=(float)t.GetField("y").GetValue(d),life=(float)t.GetField("life").GetValue(d);if(life<=0)continue;Check(life>=.4f&&life<=2.5f,"life of a drop");Check(((x-480)/190)*((x-480)/190)+((y-240)/120)*((y-240)/120)>=1,"a drop in the middle");}
         float clock=Get<float>("bloodClock");Stub.Call(arena,"Pause");Run(1);Check(Get<float>("bloodClock")==clock,"drops go on in a pause");Click("Продолжить");Click("Готов");Check(Get<int>("splats")==wet,"drops after a pause");Call("StartSolo",true);Check(Get<int>("splats")==0,"drops after a new start");
         // Wounds: strength, order, no double tap, once at the end, silence when it is switched off.
@@ -330,6 +330,22 @@ static class Harness {
             }
         }
         for(int k=0;k<3;k++){var d=Buzz.Loop(k);double step=0;for(int i=1;i<d.Length;i++)step=Math.Max(step,Math.Abs(d[i]-d[i-1]));Check(d.All(float.IsFinite)&&Math.Abs(d[0]-d[^1])<=step,"the loop of the wings "+k+" has a seam");}
+        // Every species has its own voice: no seam, no clipping, and by its bands and its rhythm it differs from every other one.
+        Check(Buzz.own.Length==13&&Buzz.own.Where((x,i)=>i!=10).Distinct().Count()==12,"two species with one voice");
+        double[] Print(float[] d){
+            var v=new List<double>();double all=1e-9;foreach(float x in d)all+=x*x;
+            for(double hz=60;hz<7000;hz*=1.6){double e=0;double lo=Math.Exp(-2*Math.PI*hz/Buzz.Rate),hi=Math.Exp(-2*Math.PI*hz*1.6/Buzz.Rate),p1=0,p2=0;foreach(float x in d){p1=lo*p1+(1-lo)*x;p2=hi*p2+(1-hi)*x;e+=(p2-p1)*(p2-p1);}v.Add(Math.Sqrt(e/all));}
+            int over=0;for(int i=1;i<d.Length;i++)if(d[i]>0!=d[i-1]>0)over++;v.Add(Math.Log(over/(double)d.Length*Buzz.Rate/2)/4);      // its height
+            v.Add(Math.Log(d.Max(Math.Abs)/Math.Sqrt(all/d.Length))/4);      // steps or a tone that goes on
+            var part=new double[50];for(int i=0;i<d.Length;i++)part[i*50/d.Length]+=d[i]*d[i];double mean=part.Average();v.Add(Math.Sqrt(part.Average(x=>(x-mean)*(x-mean)))/mean);
+            return v.ToArray();
+        }
+        var tones=new Dictionary<int,double[]>();
+        foreach(int k in Buzz.own.Distinct()){var d=Buzz.Loop(k);double step=0;for(int i=1;i<d.Length;i++)step=Math.Max(step,Math.Abs(d[i]-d[i-1]));Check(d.All(float.IsFinite)&&d.Max(Math.Abs)<=.801&&Math.Abs(d[0]-d[^1])<=step,"the voice "+k+" has a seam");tones[k]=Print(d);if(!string.IsNullOrEmpty(folder)&&Directory.Exists(folder))Wave(Path.Combine(folder,"voice-"+k+".wav"),d);}
+        foreach(var x in tones)foreach(var y in tones)if(x.Key<y.Key){double gap=Math.Sqrt(x.Value.Zip(y.Value,(i,j)=>(i-j)*(i-j)).Sum());Check(gap>.12,$"the voices {x.Key} and {y.Key} are alike: {gap:F3}");}
+        // The layers of the infection: silent in a clean room, one more with every step, never loud, no seam.
+        for(int k=0;k<EffectSound.Layers;k++){float was=0;for(int l=0;l<=100;l++){float now=GameAudioManager.LayerGain(k,l);Check(now>=was&&now<=.6f,"a layer "+k+" at "+l);was=now;}Check(GameAudioManager.LayerGain(k,0)==0&&was>.3f,"the ends of a layer");}
+        Check(GameAudioManager.LayerGain(1,30)==0&&GameAudioManager.LayerGain(1,60)>0&&GameAudioManager.LayerGain(2,70)==0&&GameAudioManager.LayerGain(2,90)>0,"the steps of the layers");
         // Recordings: ten weapons, three takes, no clipping, no click at the ends, every one different.
         var prints=new List<double[]>();
         for(int w=1;w<=10;w++)for(int k=1;k<=3;k++){
@@ -531,16 +547,18 @@ static class Harness {
         string dir="builds/pages";Directory.CreateDirectory(dir);Arena.clock=new DateTime(2026,12,30,12,0,0);
         void Shot(string n){Run(.1f);Hud(dir+"/"+n+".png");}
         Boot();Run(1.4f);Click("Площадка");Click("Понятно");var p=Get<Progress>("progress");Shot("ru-home");
-        Click("Hud/Gift");Check(Page=="Day"&&p.duties.Count==3&&Seen("Событие: Охота на золотую муху"),"the page of the day");Shot("ru-day");
+        Click("Hud/Gift");Check(Page=="Day"&&p.duties.Count==3&&p.trials.Count==2&&Seen("Испытания недели")&&Seen("Событие: Охота на золотую муху"),"the page of the day");Shot("ru-day");
         int coins=p.Coins;Click("Забрать подарок");Check(p.giftStep==1&&p.Coins==coins+p.life.week[0].coins&&!Stub.gui.Any(g=>g.text=="Забрать подарок"),"a present");Shot("ru-day2");
-        Click("Достижения");Check(Page=="Honours"&&Seen("Первая муха"),"honours");Shot("ru-honours");Click("Сегодня");Check(Page=="Day","back to the day");Click("НАЗАД");Check(Page=="Home","home");
+        Click("Достижения");Check(Page=="Honours"&&Seen("Первая кровь")&&Seen("Уничтожь первую муху"),"honours");Shot("ru-honours");
+        Click("Бестиарий");Check(Page=="Zoo"&&Seen("Неизвестный вид")&&Seen("0 / 16"),"a bestiary of a beginner");Shot("ru-zoo0");foreach(var t in new[]{"met:spider","met:fly","met:wasp"})p.tally.Add(new Tally{id=t,n=1});p.tally.Add(new Tally{id="foe:fly",n=140});p.tally.Add(new Tally{id="foe:spider",n=7});p.tally.Add(new Tally{id="mut:fly:toxic",n=2});Run(.1f);
+        Check(Seen("3 / 16")&&Seen("Изучен полностью")&&Seen("Токсичный 2")&&Seen("Тактика."),"a studied card");Shot("ru-zoo1");Click("Атака");Check(Get<bool>("fights"),"the attack");Click("Заражённый паук");Check(Seen("Тактика откроется после 20")&&!Seen("Тактика.")&&Seen("Слабое место."),"a half studied card");Shot("ru-zoo2");Click("НАЗАД");Check(Page=="Honours","back to the honours");Click("Сегодня");Check(Page=="Day","back to the day");Click("НАЗАД");Check(Page=="Home","home");
         Click("Hud/User");Check(Seen("Следующее звание")||Seen("Высшее"),"profile");Shot("ru-profile");Click("НАЗАД");
         Click("Hud/Gear");Click("Данные и видео");Check(Page=="Data"&&!Seen("Видео игры:"),"no button of a video without the recorder");Shot("ru-data");Click("Журнал игры");Check(Get<Journal>("journal").on,"journal on");Click("Закрыть");Click("Сохранить");
-        foreach(var id in new[]{"Выживание","Одна жизнь","Охота на босса","Спаси торт"}){
+        foreach(var id in new[]{"Заражение","Выживание","Одна жизнь","Охота на босса","Спаси торт"}){
             Click("Режимы");Click(id);Run(.1f);Check(Page=="Modes"&&Seen("Рекорда пока нет"),"mode "+id);Shot("ru-mode");Click("Начать");Check(Page=="Calibration","calibration "+Page);Click("Готов");
             var m=(Mission)Get<Match>("solo");Check(m.quest.Extra&&(m.kits>0||m.quest.fragile),"a mode "+id);Run(2);Shot("ru-game-"+m.quest.id);
             var cake=Get<GameObject>("cakeView");Check((cake!=null&&cake.activeSelf)==(m.cake!=null),"the cake in "+id);
-            m.kills=m.Endless?70:3;m.wave=Math.Max(m.wave,m.Endless?4:0);if(m.quest.cake>0||m.quest.limit>0){m.phase=3;typeof(Match).GetMethod("End",F).Invoke(m,new object[]{1});}else{m.hp=1;for(int i=0;i<60*200&&!m.done;i++){m.hp=1;Stub.Frame(1/60f);}}Run(.3f);
+            m.kills=m.Endless?70:3;m.wave=Math.Max(m.wave,m.Endless?4:0);if(m.Outbreak){m.infection.level=0;m.units.Clear();typeof(Match).GetMethod("End",F).Invoke(m,new object[]{1});}else if(m.quest.cake>0||m.quest.limit>0){m.phase=3;typeof(Match).GetMethod("End",F).Invoke(m,new object[]{1});}else{m.hp=1;for(int i=0;i<60*200&&!m.done;i++){m.hp=1;Stub.Frame(1/60f);}}Run(.3f);
             Check(Page=="Result"&&p.Of(m.quest.id,false).plays==1,"result of "+id+" "+Page);Run(2);Shot("ru-coins-"+m.quest.id);Collect();Shot("ru-result-"+m.quest.id);Check(!Seen("Следующее задание"),"a next mission after a mode");Click("Режимы");Check(Page=="Modes","back to the modes "+Page);Click("НАЗАД");
         }
         Check(Get<Journal>("journal").notes.Count>=8,"notes "+Get<Journal>("journal").notes.Count);Check(p.honours.Contains("first")&&p.honours.Contains("k100")&&p.Count("survive")>0,"honours after the games");
@@ -553,7 +571,7 @@ static class Harness {
         Stub.Call(arena,"Pause");Click("Выйти");
         // A new day while the program is open, and a fresh player who has nothing open yet.
         string before=string.Join(",",p.duties.Select(d=>d.id+d.gun));Arena.clock=new DateTime(2026,12,31,0,5,0);Run(3);Check(p.today==Life.Day(new DateTime(2026,12,31))&&p.CanGift(Arena.clock.Value),"the next day");
-        Boot(all:false);Run(1.4f);Click("Площадка");Click("Понятно");Click("Режимы");Check(Seen("закрыто")&&Seen("после задания 1-1")&&!Stub.gui.Any(x=>x.text=="Начать"),"closed modes");Shot("ru-closed");
+        Boot(all:false);Run(1.4f);Click("Площадка");Click("Понятно");Click("Режимы");Check(Seen("закрыто")&&Seen("после задания 1-2")&&!Stub.gui.Any(x=>x.text=="Начать"),"closed modes");Shot("ru-closed");
         Boot(russian:false);Run(1.4f);Click("Area checked");Click("Clear");Shot("en-home");foreach(var n in new[]{"Hud/Gift","Modes","Hud/User","Hud/Gear"}){Click(n);Shot("en-"+Page);if(n=="Hud/Gift"){Click("Achievements");Shot("en-honours");}if(n=="Hud/Gear"){Click("Data and video");Shot("en-data");Click("Close");Click("Save");}else Click("BACK");}
         Click("Arsenal");Shot("en-arsenal");Click("Skins");Shot("en-paint");Click("Upgrades");Shot("en-improve");Click("Weapons");Shot("en-shop");
         Arena.clock=null;

@@ -81,8 +81,10 @@ public partial class Arena {
     }
     // ---------- first aid ----------
     static readonly Rect Onward=new Rect(355,330,250,54);
+    float kitAt=-9;      // the second touch of a hasty thumb does not spend the next medkit
     void UseKit(){
-        if(!solo.Heal())return;
+        if(Time.unscaledTime-kitAt<.8f||!solo.Heal())return;
+        kitAt=Time.unscaledTime;
         hp=previousHp=solo.hp;Sfx(Fx.Heal);Feel(Haptic.Event);
     }
     // ---------- the signal of a bite: one side, one moment ----------

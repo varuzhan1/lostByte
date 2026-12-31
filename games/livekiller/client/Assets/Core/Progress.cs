@@ -11,7 +11,7 @@ public class Tune { public string gun,part; public int level; }
 public class Look { public string gun,skin; }
 // What a game has given, line by line, for the page of the result.
 public class Income { public int kills,rooms,bonus,goal,first,tasks,total; public bool record,fresh; public List<int> guns=new List<int>();
-    public int coins; public bool all; public Bill bill=new Bill(); public List<Duty> duties=new List<Duty>(); public List<Honour> honours=new List<Honour>(); public int title=-1; }
+    public int coins; public bool all; public Bill bill=new Bill(); public List<Duty> duties=new List<Duty>(),trials=new List<Duty>(); public List<string> found=new List<string>(); public List<Honour> honours=new List<Honour>(); public int title=-1; }
 // What the player has reached. It stays on the device and holds no pictures, maps or places of the flat.
 [Serializable]
 public class Progress {
@@ -41,6 +41,8 @@ public class Progress {
     public List<Mark> marks=new List<Mark>();           // records of the modes
     public int today;                                   // the day of the tasks below
     public List<Duty> duties=new List<Duty>();
+    public int week=-1;                                 // the week of the trials below
+    public List<Duty> trials=new List<Duty>();
     public int giftDay,giftStep;                        // the last day of a present, how many have been taken
     public int title;                                   // the highest title that has been announced
     public List<string> grants=new List<string>();      // rewards of a video that have been given, by their tokens
@@ -134,6 +136,7 @@ public class Progress {
         foreach(var f in Facts(m))Record(f.Key,f.Value,Best(f.Key));
         Earn(m,shop,now,got);
         if(life!=null&&now!=DateTime.MinValue){Dawn(now);Work(Facts(m),m.byGun,m.run,got);}
+        Meet(m);
         if(life!=null){got.honours=Honours();int t=Career();if(t>title){title=t;got.title=t;}}
         return got;
     }
@@ -148,12 +151,30 @@ public class Progress {
         Action<string,int> pay=(kind,n)=>{if(n>0)wallet.Move(kind,n,id,null,m.run,false,now,e.version);};
         pay(Wallet.Enemy,b.Enemy);pay(Wallet.Boss,b.Boss);pay(Wallet.Goal,b.Usual-b.Enemy-b.Boss);
         Action<string,string,int> once=(what,which,n)=>{if(n>0)wallet.Move(Wallet.Goal,n,id,what,which,true,now,e.version);};
+        foreach(string who in b.found)once("found",who,e.found);got.found=b.found;
         once("first",id,b.first);once("stars",id,b.stars);if(q!=null)once("chapter",q.quest.chapter.ToString(),b.chapter);once("campaign","1",b.campaign);
         dayCoins+=b.Usual;got.bill=b;got.coins=b.Total;
     }
+    // ---------- the bestiary ----------
+    // What has been met, destroyed and seen as a mutation: tallies "met:", "foe:" and "twist:" with the names of the species.
+    public static readonly string[] Giants={"queen","titan","mutant"};
+    static string Giant(Match m){var q=m as Mission;string t=q==null||q.quest.champion>0?null:q.quest.trick;return t=="call"?Giants[0]:t=="flank"?Giants[1]:t=="spit"?Giants[2]:null;}
+    void Meet(Match m){
+        int flies=0;foreach(int n in m.byMood)flies+=n;Record("foe:fly",flies,false);
+        for(int i=0;i<m.met.Length;i++){var k=i==0?null:m.Kin(i);if(i>0&&k==null)continue;string id=i==0?"fly":k.id;if(m.met[i]||i==0&&flies>0||m.byBreed[i]>0)Record("met:"+id,1,true);if(i>0)Record("foe:"+id,m.byBreed[i],false);}
+        string g=Giant(m);if(g!=null&&(m.bossMet||m.bossKills>0)){Record("met:"+g,1,true);Record("foe:"+g,m.bossKills,false);}
+        var p=m.rules.plague;if(p!=null&&p.twists!=null)for(int i=1;i<m.byTwist.Length&&i<=p.twists.Length;i++)Record("twist:"+p.twists[i-1].id,m.byTwist[i],false);
+        if(p!=null)foreach(int t in m.turned){var k=m.Kin(t/10);Record("mut:"+(k==null?"fly":k.id)+":"+p.twists[t%10-1].id,1,false);}
+    }
+    public bool Met(string id){return Count("met:"+id)>0||Count("foe:"+id)>0;}
+    // 0: never met, 1: met, 2: attack and weak places, 3: everything.
+    public int Studied(Card c){if(!Met(c.id))return 0;int n=Count("foe:"+c.id),s=1;foreach(int need in c.learn)if(n>=need)s++;return s;}
+    // The infected species of this game that the player has never seen before.
+    public List<string> News(Match m){var list=new List<string>();for(int i=1;i<m.met.Length;i++)if(m.met[i]&&m.Kin(i)!=null&&!Met(m.Kin(i).id))list.Add(m.Kin(i).id);return list;}
+    int Kinds(string head){int n=0;foreach(Tally t in tally)if(t.n>0&&t.id.StartsWith(head,StringComparison.Ordinal))n++;return n;}
     // ---------- the career ----------
     public Mark Of(string mode,bool make){foreach(Mark m in marks)if(m.id==mode)return m;if(!make)return null;var n=new Mark{id=mode};marks.Add(n);return n;}
-    static bool Best(string stat){return stat=="streak"||stat=="survive"||stat=="accuracy";}
+    static bool Best(string stat){return stat=="streak"||stat=="survive"||stat=="accuracy"||stat=="kinds";}
     void Record(string id,int n,bool most){
         if(n<=0)return;foreach(Tally t in tally)if(t.id==id){t.n=most?Math.Max(t.n,n):t.n+n;return;}
         tally.Add(new Tally{id=id,n=n});
@@ -165,10 +186,14 @@ public class Progress {
         f["wins"]=won?1:0;f["clean"]=won&&m.bites==0?1:0;f["handwins"]=won&&m.onlyHand?1:0;f["accuracy"]=m.shots>=10?m.hits*100/m.shots:0;f["sharp"]=won&&m.shots>=10&&m.hits*100>=80*m.shots?1:0;
         f["rooms"]=q!=null?q.emptied:0;f["quick"]=q!=null?q.quickRooms:0;f["survive"]=q!=null&&q.Endless?m.tick/Match.Rate:0;
         f["shots"]=m.shots;f["hits"]=m.hits;f["nests"]=m.nestKills;f["hand"]=m.byGun[Emitter.Swatter];f["duels"]=0;
+        int kinds=0,twists=0;foreach(int n in m.byMood)kinds+=n;if(kinds>0)kinds=1;for(int i=1;i<m.byBreed.Length;i++)if(m.byBreed[i]>0)kinds++;foreach(int n in m.byTwist)twists+=n;
+        bool cure=won&&q!=null&&q.Outbreak;f["kinds"]=kinds;f["twists"]=twists;f["nokit"]=won&&m.healed==0?1:0;f["cured"]=cure?1:0;f["spotless"]=cure&&m.bites==0?1:0;
+        f["calm"]=cure&&q.infection!=null&&q.infection.peak<=40?1:0;f["saved"]=cure&&q.crisis?1:0;f["guards"]=won&&q!=null&&q.quest.goal=="defend"?1:0;f["hunts"]=won&&q!=null&&q.quest.mode=="bosshunt"?1:0;
         return f;
     }
     public int Count(string stat){
         if(stat=="kills")return kills;if(stat=="xp")return xp;if(stat=="guns")return guns.Count+1;if(stat=="missions"){int n=0;foreach(Medal m in medals)if(m.stars>0)n++;return n;}
+        if(stat=="species")return Kinds("met:");if(stat=="types")return Kinds("twist:");
         if(stat=="weeks")return life==null?0:giftStep/life.week.Length;
         foreach(Tally t in tally)if(t.id==stat)return t.n;return 0;
     }
@@ -181,13 +206,33 @@ public class Progress {
     public int Career(){int n=0;while(n+1<life.titles.Length&&Holds(life.titles[n+1]))n++;return n;}
     // ---------- a day ----------
     // Three tasks that this player can do today. The same day gives the same ones; a clock that was put back gives nothing new.
-    public bool Dawn(DateTime now){
+    public bool Dawn(DateTime now){bool a=Morning(now),b=Monday(now);return a||b;}
+    bool Morning(DateTime now){
         int day=Life.Day(now);if(day<=today&&duties.Count>0||day<today)return false;
         var random=new Random(day*7919+17);var list=new List<Errand>(life.duties);duties.Clear();var used=new HashSet<string>();
         Fest f=life.Today(now);
         if(f!=null&&f.duty!=null)Assign(life.Find(f.duty),random,used);
+        for(int tier=1;tier<=3&&duties.Count<3;tier++){
+            var some=list.FindAll(e=>e.tier==tier);int had=duties.Count;
+            if(had>0&&life.Find(duties[0].id).tier==tier&&f!=null&&f.duty==duties[0].id)continue;      // the task of the day of a season is one of them
+            while(duties.Count==had&&some.Count>0){int i=random.Next(some.Count);Errand e=some[i];some.RemoveAt(i);list.Remove(e);Assign(e,random,used);}
+        }
         while(duties.Count<3&&list.Count>0){int i=random.Next(list.Count);Errand e=list[i];list.RemoveAt(i);Assign(e,random,used);}
         today=day;allPaid=false;return true;
+    }
+    // Two trials of a week, in turn. A clock that was put back gives nothing again.
+    bool Monday(DateTime now){
+        int n=Life.Week(now);if(life.trials==null||life.trials.Length==0||n<week||n==week&&trials.Count>0)return false;
+        trials.Clear();week=n;var bosses=new List<Errand>();var others=new List<Errand>();foreach(Errand e in life.trials)(e.boss?bosses:others).Add(e);int turn=Math.Max(0,n);
+        Func<Errand,bool> can=e=>string.IsNullOrEmpty(e.after)||Stars(e.after)>0;
+        if(bosses.Count>0&&can(bosses[turn%bosses.Count]))trials.Add(new Duty{id=bosses[turn%bosses.Count].id});
+        for(int i=0;i<others.Count&&trials.Count<2;i++){Errand e=others[(turn+i)%others.Count];if(can(e))trials.Add(new Duty{id=e.id});}
+        return true;
+    }
+    // The boss of the week in its mode: a copy, the mode itself stays as it is.
+    public Quest Special(Quest q){
+        if(life!=null)foreach(Duty d in trials){Errand e=life.Find(d.id);if(e!=null&&e.boss&&e.champion>0&&e.mode==q.mode)return q.With(e.champion);}
+        return q;
     }
     void Assign(Errand e,Random random,HashSet<string> used){
         if(e==null||used.Contains(e.stat)||e.duel&&!life.duel||!string.IsNullOrEmpty(e.after)&&Stars(e.after)==0)return;
@@ -195,14 +240,17 @@ public class Progress {
         used.Add(e.stat);duties.Add(new Duty{id=e.id,gun=g});
     }
     void Work(Dictionary<string,int> f,int[] byGun,string run,Income got){
-        foreach(Duty d in duties){
+        Work(trials,"week "+week,got.trials,f,byGun,run,got);Work(duties,"day "+today,got.duties,f,byGun,run,got);
+        if(allPaid||duties.Count<3)return;foreach(Duty d in duties)if(!d.paid)return;
+        allPaid=got.all=true;wallet.Move(Wallet.Task,life.allDuties,"day "+today,"all",run,false,DateTime.MinValue,0);got.coins+=life.allDuties;
+    }
+    void Work(List<Duty> list,string when,List<Duty> done,Dictionary<string,int> f,int[] byGun,string run,Income got){
+        foreach(Duty d in list){
             Errand e=life.Find(d.id);if(d.paid||e==null)continue;int n;
             if(e.gun){int g=Story.Gun(d.gun);n=byGun!=null&&g>=0&&g<byGun.Length?byGun[g]:0;}else f.TryGetValue(e.stat,out n);
             d.have=Math.Min(e.need,e.most?Math.Max(d.have,n):d.have+n);
-            if(d.have>=e.need){d.paid=true;wallet.Move(Wallet.Task,e.coins,"day "+today,e.id,run,false,DateTime.MinValue,0);got.coins+=e.coins;xp+=e.xp;got.tasks+=e.xp;got.total+=e.xp;got.duties.Add(d);}
+            if(d.have>=e.need){d.paid=true;wallet.Move(Wallet.Task,e.coins,when,e.id,run,false,DateTime.MinValue,0);got.coins+=e.coins;xp+=e.xp;got.tasks+=e.xp;got.total+=e.xp;done.Add(d);}
         }
-        if(allPaid||duties.Count<3)return;foreach(Duty d in duties)if(!d.paid)return;
-        allPaid=got.all=true;wallet.Move(Wallet.Task,life.allDuties,"day "+today,"all",run,false,DateTime.MinValue,0);got.coins+=life.allDuties;
     }
     // The present of a day. A missed day loses nothing: the next present is simply taken later.
     public bool CanGift(DateTime now){return life!=null&&(giftStep==0||Life.Day(now)>giftDay);}
@@ -272,6 +320,7 @@ public class Progress {
         foreach(Mark r in o.marks){Mark x=m.Of(r.id,true);x.score=Math.Max(x.score,r.score);x.seconds=Math.Max(x.seconds,r.seconds);x.waves=Math.Max(x.waves,r.waves);x.plays=Math.Max(x.plays,r.plays);}
         foreach(Deal d in o.deals){Deal x=m.deals.Find(y=>y.id==d.id);if(x==null)m.deals.Add(d);else x.refunded|=d.refunded;}
         if(o.today>m.today){m.today=o.today;m.duties=o.duties;m.allPaid=o.allPaid;}else if(o.today==m.today)m.allPaid|=o.allPaid;
+        if(o.week>m.week){m.week=o.week;m.trials=o.trials;}else if(o.week==m.week)foreach(Duty d in o.trials){Duty x=m.trials.Find(y=>y.id==d.id);if(x!=null){x.have=Math.Max(x.have,d.have);x.paid|=d.paid;}}
         if(o.giftStep>m.giftStep){m.giftStep=o.giftStep;m.pack=o.pack;m.tickets=o.tickets;}
         m.giftDay=Math.Max(m.giftDay,o.giftDay);return m;
     }
@@ -336,7 +385,7 @@ public class Progress {
         if(tunes==null)tunes=new List<Tune>();if(looks==null)looks=new List<Look>();
         guns.RemoveAll(g=>Story.Gun(g)<0);looks.RemoveAll(l=>l==null||Story.Gun(l.gun)<0||l.skin==null);
         foreach(Tune t in tunes)if(t==null||Story.Gun(t.gun)<0||t.part==null||t.level<0||t.level>3)return false;
-        if(tally==null)tally=new List<Tally>();if(honours==null)honours=new List<string>();if(marks==null)marks=new List<Mark>();if(duties==null)duties=new List<Duty>();if(grants==null)grants=new List<string>();if(gloves==null)gloves=new List<string>();if(deals==null)deals=new List<Deal>();
+        if(tally==null)tally=new List<Tally>();if(honours==null)honours=new List<string>();if(marks==null)marks=new List<Mark>();if(duties==null)duties=new List<Duty>();if(trials==null)trials=new List<Duty>();trials.RemoveAll(t=>t==null||t.id==null);if(grants==null)grants=new List<string>();if(gloves==null)gloves=new List<string>();if(deals==null)deals=new List<Deal>();
         tally.RemoveAll(t=>t==null||t.id==null||t.n<0);marks.RemoveAll(t=>t==null||t.id==null);duties.RemoveAll(t=>t==null||t.id==null);deals.RemoveAll(t=>t==null||t.id==null);
         if(skins==null)skins=new List<string>();if(videos==null)videos=new AdDay();if(videos.seen==null)videos.seen=new List<string>();if(wallet==null)wallet=new Wallet();
         return wallet.Sound&&(version>=5||(long)spent<=(long)xp+bonus);

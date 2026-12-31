@@ -59,7 +59,7 @@ public partial class Arena {
             if(Btn(r,open?Name(q):Name(q)+"   ("+T("locked","закрыто")+")",i==mode))mode=i;
         }
         if(HuntReady&&Btn(new Rect(50,142+modes.quests.Length*52,400,45),T("Duel: two rooms, one hunt","Дуэль: две комнаты, одна охота"))){OpenHunt();return;}
-        var c=modes.quests[mode];var best=progress.Of(c.mode,false);
+        var c=Special(modes.quests[mode]);var best=progress.Of(c.mode,false);
         Title(new Rect(480,140,430,40),Name(c),27,white,false);
         Label(new Rect(480,182,430,58),T(c.briefEn,c.briefRu),18,white);
         Label(new Rect(480,244,430,26),best==null?T("No record yet","Рекорда пока нет"):T("Record: ","Рекорд: ")+best.score+(c.goal=="endless"?T("     Wave ","     Волна ")+best.waves+"     "+Minutes(best.seconds):""),17,cyan);
@@ -69,6 +69,11 @@ public partial class Arena {
         else Label(new Rect(480,300,430,40),T("Opens after the mission ","Откроется после задания ")+c.after,17,orange);
         Back();
     }
+    // In the week of its trial the boss hunt has another boss, and says so.
+    Quest Special(Quest c){
+        var q=progress.Special(c);if(q==c)return c;var b=config.balance.breeds[q.champion-1];
+        q.en=c.en+": "+b.en;q.ru=c.ru+": "+b.ru;q.briefEn="Boss of the week. Its flies come first, then the big one.";q.briefRu="Босс недели. Сначала рой, затем он сам.";return q;
+    }
     string Minutes(int s)=>s/60+":"+(s%60).ToString("00");
     // ---------- the page of the day ----------
     string Reward(Present p){
@@ -77,17 +82,23 @@ public partial class Arena {
         if(p.tickets>0)Add(T("free improvement","улучшение даром"));if(p.skin>0&&progress.giftStep<life.week.Length)Add(T("a paint","раскраска"));return s;
     }
     string Wording(Duty d){var e=life.Find(d.id);if(e==null)return d.id;return T(e.en,e.ru)+(e.gun?Called(Mathf.Max(0,Story.Gun(d.gun))):"");}
+    void Errand(Duty d,float y,float h=42){
+        var e=life.Find(d.id);if(e==null)return;
+        Nine(new Rect(50,y,490,h),plate,.9f);
+        Say(new Rect(64,y+3,330,h-10),Wording(d),28,d.paid?cyan:white,false);
+        Label(new Rect(402,y+2,130,h-9),d.paid?T("Done","Выполнено")+"  ✓":Mathf.Min(d.have,e.need)+" / "+e.need+"     +"+e.coins,14,d.paid?cyan:white);
+        if(!d.paid)Pic(new Rect(508,y+h/2-11,16,16),MenuArt.Sign("CoinS"),white);
+        Gauge(new Rect(64,y+h-6,462,3),(float)d.have/e.need,cyan);
+    }
     void DayPage(){
         Header(T("Today","Сегодня"));
         var f=life.Today(Now);
         Label(new Rect(50,134,690,24),f!=null?T("Event: ","Событие: ")+T(f.en,f.ru):T("Three tasks, new ones every day","Три задания, каждый день новые"),16,f!=null?orange:white);
         for(int i=0;i<progress.duties.Count;i++){
-            var d=progress.duties[i];var e=life.Find(d.id);if(e==null)continue;float y=164+i*66;
-            Nine(new Rect(50,y,490,60),plate,.9f);
-            Label(new Rect(66,y+4,460,24),Wording(d),16,d.paid?cyan:white);
-            Label(new Rect(66,y+26,460,18),d.paid?T("Done","Выполнено")+"  ✓":d.have+" / "+e.need+"      +"+e.coins+T(" coins"," монет")+"  +"+e.xp+T(" XP"," опыта"),13,d.paid?cyan:white);
-            Gauge(new Rect(66,y+47,458,5),(float)d.have/e.need,cyan);
+            Errand(progress.duties[i],158+i*45);
         }
+        Label(new Rect(50,293,490,20),T("Trials of the week, new ones on Monday","Испытания недели, новые в понедельник"),14,cyan);
+        for(int i=0;i<progress.trials.Count;i++)Errand(progress.trials[i],313+i*41,38);
         int day=progress.giftStep%life.week.Length;bool can=progress.CanGift(Now);if(!can)day=(progress.giftStep-1)%life.week.Length;
         Label(new Rect(570,134,342,24),T("Present of the day ","Подарок дня ")+(day+1)+" / "+life.week.Length,16,cyan);
         for(int i=0;i<life.week.Length;i++){
@@ -98,8 +109,8 @@ public partial class Arena {
         if(can){if(Btn(new Rect(570,344,342,46),T("Take the present","Забрать подарок"),true))TakeGift();}
         else if(giftToken!=null&&giftCoins>0&&Offers("gift")&&!progress.Granted(giftToken)){if(Btn(new Rect(570,344,342,46),"▶  "+Plus(progress.VideoCoins(shop.economy,"gift",giftCoins))+T(" coins"," монет")))Watch("gift",giftCoins,giftToken,null);}
         else Label(new Rect(570,344,342,46),T("The next one tomorrow. A missed day loses nothing.","Следующий завтра. Пропущенный день ничего не отнимает."),14,white);
-        Label(new Rect(316,398,410,49),T("All three tasks:  ","Все три задания:  ")+(progress.allPaid?"✓":Plus(shop.economy.allDuties)+T(" coins"," монет")),15,progress.allPaid?cyan:white);
-        Label(new Rect(50,364,490,24),T("Coins ","Монеты ")+Sum(progress.Coins)+(progress.pack>0?T("      Medkits in the bag ","      Аптечки в сумке ")+progress.pack:"")+(progress.tickets>0?T("      Free improvements ","      Улучшения даром ")+progress.tickets:""),14,cyan);
+        Label(new Rect(316,398,410,24),T("All three tasks:  ","Все три задания:  ")+(progress.allPaid?"✓":Plus(shop.economy.allDuties)+T(" coins"," монет")),15,progress.allPaid?cyan:white);
+        Label(new Rect(316,422,420,24),T("Coins ","Монеты ")+Sum(progress.Coins)+(progress.pack>0?T("      Medkits in the bag ","      Аптечки в сумке ")+progress.pack:"")+(progress.tickets>0?T("      Free improvements ","      Улучшения даром ")+progress.tickets:""),14,cyan);
         if(Btn(new Rect(50,398,250,49),T("Achievements","Достижения")))page=Page.Honours;
         Back();
     }
@@ -113,13 +124,21 @@ public partial class Arena {
     void HonoursPage(){
         int have=0;foreach(var h in life.honours)if(progress.honours.Contains(h.id))have++;
         Header(T("Achievements   ","Достижения   ")+have+" / "+life.honours.Length);
+        var all=Even(new Rect(50,138,862,250));const float high=58,gap=6;
+        honourRoll.area=all;honourRoll.most=(life.honours.Length+1)/2*(high+gap)-gap-all.height;GUI.BeginGroup(all);grouped=true;
         for(int i=0;i<life.honours.Length;i++){
-            var h=life.honours[i];bool done=progress.honours.Contains(h.id);var r=new Rect(50+i%2*434,136+i/2*32,426,29);
-            Box(r,done?cyan:panel,done?.20f:.70f);
-            Label(new Rect(r.x+10,r.y,270,r.height),(done?"✓  ":"")+T(h.en,h.ru),14,done?cyan:white);
-            Label(new Rect(r.x+282,r.y,140,r.height),done?"+"+h.coins+T(" coins"," монет"):Mathf.Min(h.need,progress.Count(h.stat))+" / "+h.need,13,done?cyan:white);
+            var h=life.honours[i];bool done=progress.honours.Contains(h.id);var r=new Rect(i%2*434,i/2*(high+gap)-honourRoll.at,428,high);if(r.y>all.height||r.y+high<0)continue;
+            Card(r,done);int now=Mathf.Min(h.need,progress.Count(h.stat));
+            Sign(new Rect(r.x+8,r.y+9,40,40),h.icon,done?HudTheme.Highlight:new Color(1,1,1,.55f));
+            Say(new Rect(r.x+58,r.y+5,270,22),T(h.en,h.ru),32,done?cyan:white,false);
+            Say(new Rect(r.x+58,r.y+26,270,18),T(h.noteEn,h.noteRu),24,HudTheme.Second,false);
+            Label(new Rect(r.x+334,r.y+4,66,22),"+"+h.coins,15,done?cyan:white);Pic(new Rect(r.x+402,r.y+7,16,16),MenuArt.Sign("CoinS"),white);
+            Label(new Rect(r.x+334,r.y+26,88,18),done?T("Received","Получено"):Sum(now)+" / "+Sum(h.need),12,done?cyan:HudTheme.Second);
+            Gauge(new Rect(r.x+58,r.y+49,360,3),(float)now/h.need,cyan);
         }
+        GUI.EndGroup();grouped=false;
         if(Btn(new Rect(50,398,250,49),T("Today","Сегодня")))page=Page.Day;
+        if(Btn(new Rect(310,398,250,49),T("Bestiary","Бестиарий")))OpenZoo(Page.Honours);
         Back();
     }
     void ProfilePage(){
@@ -146,8 +165,9 @@ public partial class Arena {
         }else Label(new Rect(480,182,430,24),T("The highest title","Высшее звание"),17,cyan);
         string marks="";foreach(var q in modes.quests){var m=progress.Of(q.mode,false);if(m!=null)marks+=(marks==""?"":"\n")+Name(q)+"   "+m.score+(q.goal=="endless"?T("   wave ","   волна ")+m.waves:"");}
         Label(new Rect(480,284,430,96),marks==""?T("The records of the modes will be here","Здесь будут рекорды режимов"):marks,16,white);
-        if(Btn(new Rect(50,398,250,49),T("Achievements","Достижения")))page=Page.Honours;
-        if(config.diagnostics&&Btn(new Rect(310,398,250,49),T("Diagnostics","Диагностика"))){if(stats==null)CaptureStats();page=Page.Diagnostics;}
+        if(Btn(new Rect(50,398,167,49),T("Achievements","Достижения")))page=Page.Honours;
+        if(Btn(new Rect(223,398,167,49),T("Bestiary","Бестиарий"))){OpenZoo(Page.Profile);return;}
+        if(config.diagnostics&&Btn(new Rect(396,398,167,49),T("Diagnostics","Диагностика"))){if(stats==null)CaptureStats();page=Page.Diagnostics;}
         if(Btn(new Rect(570,398,165,49),T("History","История")))OpenHistory();
         Back();
     }
@@ -157,6 +177,8 @@ public partial class Arena {
         if(income==null)return "";
         string s="";void Add(string x){s+=(s==""?"":"     ")+x;}
         if(income.title>=0)Add(T("New title: ","Новое звание: ")+T(life.titles[income.title].en,life.titles[income.title].ru));
+        foreach(var d in income.trials){var e=life.Find(d.id);Add(T("Trial of the week done  +","Испытание недели выполнено  +")+e.coins);}
+        foreach(string id in income.found)foreach(var b in config.balance.breeds)if(b.id==id)Add(T("New in the bestiary: ","Новое в бестиарии: ")+T(b.en,b.ru));
         foreach(var d in income.duties){var e=life.Find(d.id);Add(T("Task of the day done  +","Задание дня выполнено  +")+e.coins);}
         if(income.honours.Count==1)Add(T("Achievement: ","Достижение: ")+T(income.honours[0].en,income.honours[0].ru));
         else if(income.honours.Count>1)Add(T("Achievements: +","Достижений: +")+income.honours.Count);

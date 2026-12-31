@@ -7,7 +7,7 @@ using System.Collections.Generic;
 public sealed class Fly : MonoBehaviour
 {
     // A joint and its three axes of the model (right, up, forward) in the space of its parent, so the import of the file does not matter.
-    struct Joint
+    internal struct Joint
     {
         Transform bone; Quaternion rest; Vector3 x, y, z;
         public Joint(Transform t, Transform model)
@@ -32,7 +32,9 @@ public sealed class Fly : MonoBehaviour
     float landing, wingPhase, legTime, hand;
     const float Fade=.35f;
     // Seven flies and the first nest have the numbers of the kinds, the three nests of build 16 are 7, 8 and 9.
-    public bool Nest => kind==5||kind>6;
+    public bool Nest => kind==5||Rotten;
+    bool Rotten => kind>6&&kind<Forge.First;
+    [System.NonSerialized] public Beast beast;      // one of the infected creatures: this shell keeps its place in the store, its paint and its fall
     public float length=.13f;           // metres, for the outline
     [System.NonSerialized] public int brood;
     // ---------- the place of the model ----------
@@ -62,24 +64,32 @@ public sealed class Fly : MonoBehaviour
     public void Grow(Vector3 up,Vector3 at,float wound)
     {
         if(!body) return;
-        if(!patch) patch=Forge.Patch(transform,kind>6);
+        if(!patch) patch=Forge.Patch(transform,Rotten);
         patch.SetActive(true);
         var c=new Vector4(up.x,up.y,up.z,.004f-Vector3.Dot(up,at));
         if(Vector4.Distance(c,cut)<3e-4f&&Mathf.Abs(wound-harm)<.01f) return;
-        cut=c; harm=wound; tint=kind>6?new Color(.20f,.13f,.09f,Stage(harm)*.55f):new Color(.34f,.17f,.11f,harm*.9f); Paint();
+        cut=c; harm=wound; tint=Rotten?new Color(.20f,.13f,.09f,Stage(harm)*.55f):new Color(.34f,.17f,.11f,harm*.9f); Paint();
     }
     readonly GameObject[] signs=new GameObject[Mutant+1];
     public const int Mutant=8;
     Renderer[] skin; MaterialPropertyBlock paint; Color tint; float veil, dull; int worn;
     static readonly Color[] tints={ default,default,default,new Color(1,.70f,.16f,.80f),new Color(.62f,.68f,.74f,.45f),new Color(.45f,.85f,.55f,.35f),new Color(.62f,.80f,1,.55f),new Color(.95f,.20f,.10f,.50f),new Color(.62f,.22f,.80f,.55f) };
-    static readonly int Tint=Shader.PropertyToID("_Tint"), Veil=Shader.PropertyToID("_Veil"), Size=Shader.PropertyToID("_Size"), Dull=Shader.PropertyToID("_Dull");
+    static readonly int Tint=Shader.PropertyToID("_Tint"), Veil=Shader.PropertyToID("_Veil"), Size=Shader.PropertyToID("_Size"), Dull=Shader.PropertyToID("_Dull"), Flare=Shader.PropertyToID("_Flare");
+    float flare=1; int odd; static readonly int Odd=Shader.PropertyToID("_Twist");
+    // A rare mutation: another skin and another build, see OrbitInsect.
+    public void Mutate(int twist)
+    {
+        if(!body||odd==twist) return; odd=twist; if(!Nest&&!beast) body.localScale=Vector3.Scale(builds[worn],shapes[twist]); Paint();
+    }
+    static readonly Vector3[] shapes={ Vector3.one,new Vector3(1.16f,1.18f,.96f),new Vector3(.78f,.80f,1.22f),new Vector3(1.10f,1.02f,1),new Vector3(1.05f,1.12f,1),Vector3.one };
+    public void Shine(float power) { flare=power; if(body) Paint(); }
     // Rare kinds are built in another way: slim gold, a broad armoured one, a round medic, a long ghost, a narrow diver.
     static readonly Vector3[] builds={ Vector3.one,Vector3.one,Vector3.one,new Vector3(.88f,.92f,1.06f),new Vector3(1.13f,1.08f,1),new Vector3(1.10f,1.14f,.96f),new Vector3(.86f,.90f,1.12f),new Vector3(.88f,.88f,1.10f),Vector3.one };
     Rift.Body corpse;
     void Paint()
     {
         if(skin==null) { var all=new List<Renderer>(); foreach(var r in body.GetComponentsInChildren<Renderer>(true)) if(!r.name.StartsWith("Sign")) all.Add(r); skin=all.ToArray(); paint=new MaterialPropertyBlock(); }
-        paint.SetColor(Tint,tint); paint.SetFloat(Veil,veil); paint.SetVector(Cut,cut); paint.SetFloat(Size,length); paint.SetFloat(Dull,dull);
+        paint.SetColor(Tint,tint); paint.SetFloat(Veil,veil); paint.SetVector(Cut,cut); paint.SetFloat(Size,length); paint.SetFloat(Dull,dull); paint.SetFloat(Odd,odd); if(beast) paint.SetFloat(Flare,flare);
         foreach(var r in skin) if(r) r.SetPropertyBlock(paint);
     }
     // How much of a ghost is gone, 0 to 1. Its shadowy points stay: an attentive eye still finds it.
@@ -96,7 +106,7 @@ public sealed class Fly : MonoBehaviour
         if(!body) return;
         if(mood>0&&!signs[mood]) signs[mood]=Forge.Sign(mood,body);
         for(int i=1;i<signs.Length;i++) if(signs[i]) signs[i].SetActive(i==mood);
-        worn=mood; veil=0; if(!Nest) body.localScale=builds[mood];
+        worn=mood; veil=0; flare=1; odd=0; if(!Nest&&!beast) body.localScale=builds[mood];
         tint=tints[mood]; Paint();
     }
     Joint head, belly, tail, left, right, plateL, plateR;
@@ -112,7 +122,7 @@ public sealed class Fly : MonoBehaviour
         body=model;
         var joints=model.GetComponentsInChildren<Transform>(true);
         Joint Find(string name) { foreach(var t in joints) if(t.name==name) return new Joint(t,model); return new Joint(null,model); }
-        hand=1;
+        hand=1; if(beast) return;
         if(kind>6) { for(int i=0;i<heap.Length;i++) foreach(var t in joints) if(t.name==Heap[i]) heap[i]=new Lump(t,model); return; }
         if(kind!=5) foreach(var t in joints) if(t.name=="wing_R")
             hand=(Quaternion.Inverse(model.rotation)*(t.position-model.position)).x<0?-1:1;
@@ -126,18 +136,19 @@ public sealed class Fly : MonoBehaviour
         if(Nest&&(veil>0||harm>0)) { veil=harm=0; tint=default; Paint(); }
         fall=-1; clock=phase; sitting=open=angry=false; spread=settle=hit=0; speed=last=push=Vector3.zero;
         if(body) { body.localRotation=Quaternion.identity; body.localPosition=Vector3.zero; }
+        if(beast) { beast.Wake(phase); return; }
         Pose(0);
     }
-    public void Struck() { hit=1; }
+    public void Struck() { hit=1; if(beast) beast.Struck(); }
     // The last hit: the wings stop, the body turns over and drops to the floor.
     public void Fall(Stack<GameObject> pool,Vector3 way,List<Rift.Surface> found)
     {
-        home=pool; fall=0; room=found; if(kind>6) return;
+        home=pool; fall=0; room=found; if(Rotten) return;
         if(patch) { patch.SetActive(false); cut=new Vector4(0,0,0,1); Paint(); }
         // It keeps a half of its speed, the blow adds a little. From here the rules of a body lead it (Core/Body.cs).
-        var v=way*.45f+Vector3.up*.55f+new Vector3(Mathf.Sin(clock*7),0,Mathf.Cos(clock*5))*.45f; var p=transform.position;
+        var v=way*.45f+Vector3.up*.55f+new Vector3(Mathf.Sin(clock*7),0,Mathf.Cos(clock*5))*.45f; var p=transform.position; if(beast) v=beast.Drop(way);
         corpse=new Rift.Body { x=p.x,y=p.y,z=p.z,vx=v.x,vy=v.y,vz=v.z };
-        spin=new Vector3(290+90*Mathf.Sin(clock*3),130*Mathf.Cos(clock*2),240);
+        spin=beast&&beast.Crawls?Vector3.zero:new Vector3(290+90*Mathf.Sin(clock*3),130*Mathf.Cos(clock*2),240);
     }
     public void Finish()
     {
@@ -334,18 +345,23 @@ public sealed class Fly : MonoBehaviour
     {
         float dt=Time.deltaTime;
         clock+=dt;
-        if(!Falling) { Pose(dt); return; }
+        if(!Falling) { if(!beast) Pose(dt); return; }
         fall+=dt;
-        if(kind>6)      // a nest does not fly away: it falls in and dissolves where it was
+        if(Rotten)      // a nest does not fly away: it falls in and dissolves where it was
         {
             Pose(dt); veil=Mathf.Clamp01((fall-Collapse-Stay+.8f)/.8f); Paint(); if(patch) patch.SetActive(veil<.6f);
             if(fall>Collapse+Stay) Finish();
             return;
         }
-        corpse.Step(dt,transform.localScale.y*.12f,room);
+        corpse.Step(dt,beast?beast.Half(transform.localScale.y):transform.localScale.y*.12f,room);
         transform.position=new Vector3((float)corpse.x,(float)corpse.y,(float)corpse.z);
         if(corpse.rests) spin=Vector3.zero; else if(corpse.landed) spin*=1-Mathf.Min(.9f,dt*7);
         body.localRotation*=Quaternion.Euler(spin.x*dt,spin.y*dt,spin.z*dt);
+        if(beast)
+        {
+            beast.Lie(dt); float left=(float)corpse.End-fall; if(left<.5f) { veil=Mathf.Clamp01(1-left/.5f); Paint(); }
+            if(corpse.Over) Finish(); return;
+        }
         Pose(dt);
         float end=(float)corpse.End;
         if(fall>end-Fade) transform.localScale*=1-Mathf.Min(.9f,dt/(Mathf.Max(0,end-fall)+.02f));

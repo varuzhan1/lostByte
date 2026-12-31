@@ -14,6 +14,8 @@ class StoryTest {
  public static void Care(Mission m){if(m.resting)m.NextRoom(true);if(m.hp<=m.rules.health-m.rules.kitHeal-10)m.Heal();}
  // An automatic weapon is held for three rounds, as people do; single: one round for every decision, the measure of the builds before 16.
  public static bool single;
+ // The phone is turned towards somebody: whoever is shot at is in the picture.
+ public static void Look(Match m,Unit u){double x=u.x-m.px,y=u.y-m.py,z=u.z-m.pz,l=Math.Max(.01,Math.Sqrt(x*x+y*y+z*z)),h=Math.Max(1e-6,Math.Sqrt(x*x+z*z)),rx=z/h,rz=-x/h;x/=l;y/=l;z/=l;m.Face(rx,0,rz,y*rz,z*rx-x*rz,-y*rx,x,y,z);}
  public static Mission Play(Quest q,int seed,double aim,double pause,Action<Mission> watch=null,Grade grade=null,int gun=-1){
     int k=q.chapter>2||q.mode!=null?9:Story.Gun(q.unlock);if(gun<0)gun=k<=0?Emitter.Swatter:new[]{0,1,2,3,4}.Where(g=>g<k).Last();
     var r=new Random(seed);var m=New(q,seed,null,grade,gun);if(m.Swings)return Swat(m,seed,aim,pause,watch);double next=1;int held=0;
@@ -27,7 +29,7 @@ class StoryTest {
             if(!single&&m.guns[m.weapon].mode==FireMode.Auto){held=2;next+=.28;}
         }
         var a=m.units.Where(u=>u.stage!=Stage.Spawn).OrderBy(u=>u.stage==Stage.Attack?0:u.stage==Stage.Warn?1:u.kind==Mission.Nest?2:3).FirstOrDefault();
-        if(a!=null)m.Fire(r.NextDouble()<aim?a:null);
+        if(a!=null){Look(m,a);m.Fire(r.NextDouble()<aim?a:null);}
     }
     return m;
  }
@@ -46,6 +48,7 @@ class StoryTest {
         double t=m.tick/120.0;
         if(a!=null&&t>=next){
             double x=a.x,y=a.y,z=a.z,d=Math.Sqrt(x*x+y*y+z*z),along=(x*sy*cp+y*sp+z*cy*cp)/d;
+            if(a.Crawls&&y<-.7)d*=.70;      // the player bends to the floor, see Match.Sweep
             if(d<1.35&&along>.96){m.Fire(null);next=t+pause*(.6+.8*r.NextDouble());}
         }
         m.Update(1/60.0);Care(m);m.blows.Clear();if(watch!=null)watch(m);
@@ -81,7 +84,10 @@ class StoryTest {
             Check(m.done&&m.outcome==1,"strong player loses "+q.id+" seed "+seed+" at "+m.tick/120+" s, hp "+m.hp);
             Check(m.Progress==m.Total&&m.Stars>=1&&m.Stars<=3&&m.Xp>0,"result of "+q.id+" "+m.Progress+"/"+m.Total);
             if(q.goal=="hunt")Check(m.kills+m.burst==q.level.flies,"flies of "+q.id);
-            if(q.goal=="waves")Check(m.kills+m.burst==q.waves.Sum()&&m.wave==q.waves.Length,"waves");
+            if(q.goal=="waves"){
+                // Two missions end with a leader; those whom it has called come on top and are paid by nothing.
+                int all=q.waves.Sum()+(q.champion>0?1:0),got=m.kills+m.burst;Check(got>=all&&got<=all+(q.champion>0?m.called:0)&&m.wave==q.waves.Length,"waves of "+q.id+": "+got+" of "+all+", called "+m.called);
+            }
         }
         if(q.landing>=.3)Check(rests>3,"nobody sits down in "+q.id+": "+rests);
         if(q.goal=="boss")Check(phases==3,"phases of the boss");

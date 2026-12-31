@@ -87,6 +87,9 @@ public class Quest {
     public int bossHealth,bossCalls;       // flies called at every change of its behaviour
     public double bossSize,bossSeconds,shell;   // pause between its attacks; share of the damage that passes when it is closed
     public int accuracy;                   // per cent for the third star
+    public int champion;                   // of waves: this species (Beasts.cs) leads the last one
+    // The same mode with another boss, for the trial of a week: a few flies first, then the big one.
+    public Quest With(int breed){var q=(Quest)MemberwiseClone();q.champion=breed;q.goal="waves";q.waves=new[]{3,3};q.trick=null;q.bossHealth=0;q.limit=240;return q;}
     public int bossSkin;                   // the look of the boss: 0 is the Queen
     public bool silent;                    // no arrows to the nests: only the ear helps
     public int xp;
@@ -133,7 +136,7 @@ public class Gift { public bool placed,taken; public double x,y,z; public int ki
 // The thing that the player defends. It stands on a table, or on its own stand on the floor.
 public class Cake { public double x,y,z,stand; public int hp,full; public bool sure; public Surface top; }
 
-public class Mission : Match {
+public partial class Mission : Match {
     public Cake cake;
     Level now;                             // of an endless game: it grows with every wave
     bool giant;                            // the big fly of every fifth wave is still to come
@@ -159,7 +162,7 @@ public class Mission : Match {
     public Mission(Quest q,Emitter[] config,Balance balance,List<Surface> surfaces,int seed=1,Grade hard=null,int gun=0):base(config,balance,seed,hard){
         quest=q;plan=q.With(grade);weapon=gun;room=surfaces!=null&&surfaces.Count>0?surfaces:Surface.Plain();walls=room;level=q.number;
         real=room.Exists(o=>!o.guess);
-        now=plan.level;if(q.cake>0){cake=new Cake{hp=q.cake,full=q.cake};Serve();}
+        now=plan.level;Infect(seed);if(q.cake>0){cake=new Cake{hp=q.cake,full=q.cake};Serve();}
         spawnAt=Ticks(1.6);attackAt=spawnAt+Ticks(Now.attackSeconds);Open();
         if(q.goal=="boss")AddQueen();
         if(q.fragile)kits=0;
@@ -170,8 +173,10 @@ public class Mission : Match {
     public override bool Held { get { return resting||zones.Away(px,py,pz); } }
     public bool Away { get { return !resting&&zones.Away(px,py,pz); } }
     // Flies of this room that are still to be destroyed: in the air and still to come. Only then the room is empty.
+    protected override bool Last { get { return !Outbreak&&Left<=1; } }
     public int Left { get {
         int n=Flies+born.Count+reserve;
+        if(Outbreak)return n+seeds+Sources;
         if(quest.goal=="hunt")n+=Quota-spawned;
         if(quest.Waves){n+=left+(giant?1:0);if(!Endless)for(int i=wave;i<LastWave;i++)n+=plan.waves[i];}
         foreach(Unit u in units)if(u.kind==Nest)n+=u.brood;
@@ -183,13 +188,13 @@ public class Mission : Match {
     // What is left to do, for the line under the score.
     public int Total { get {
         if(quest.goal=="hunt")return plan.level.flies;
-        if(Endless)return 0;
+        if(Endless)return 0;if(Outbreak)return 100;
         if(quest.Waves)return plan.waves.Length;
         return quest.goal=="boss"?3:quest.nests;
     }}
     public int Progress { get {
         if(quest.goal=="hunt")return cleared;
-        if(Endless)return wave;
+        if(Endless)return wave;if(Outbreak)return 100-(int)Math.Ceiling(infection.level);
         if(quest.Waves)return done&&outcome==1?plan.waves.Length:resting?wave:wave-1;
         return quest.goal=="boss"?phase:found;
     }}
@@ -213,6 +218,7 @@ public class Mission : Match {
         if(quest.goal=="source")AddNest(Side());
         if(quest.goal=="nests"||quest.goal=="source")reserve=plan.nestGuards*(NestsHere-found);
         if(quest.Waves)StartWave(wave+1);
+        Sow();
     }
     // here: the player stays, the next stage begins in the same room. Otherwise the new place must have been confirmed in zones.
     // Returns false when nothing begins: a cleared room never fills again by itself.
@@ -255,7 +261,7 @@ public class Mission : Match {
     }
     // The room is empty when nothing is alive and nothing can come any more. A pause between waves is not a victory.
     void Check(){
-        if(done||resting||born.Count>0||Flies>0||reserve>0&&!Finished)return;
+        if(Outbreak||done||resting||born.Count>0||Flies>0||reserve>0&&!Finished)return;
         if(quest.Waves){
             if(left>0||giant||waveAt>=0)return;
             if(wave<LastWave){waveAt=tick+Ticks(rules.levelPauseSeconds);hp=Math.Min(rules.health,hp+quest.waveHeal);if(quest.Extra&&wave%5==0&&!Fragile)Gain(1);return;}
@@ -285,8 +291,9 @@ public class Mission : Match {
     }
     public const double NestBase=.58;      // the radius of its foot in lengths of the nest
     // angle: the wanted direction from the player, radians from the first view to the right. old: the nest that looks for another place.
-    bool AddNest(double angle,bool found=false,Unit old=null){
-        Surface s=null;double best=1e9,u0=0,v0=0,big=rules.flySize[Nest];
+    bool AddNest(double angle,bool found=false,Unit old=null,double small=0){
+        if(room.Count==0)return false;      // the map has just been lost: nothing to build on
+        Surface s=null;double best=1e9,u0=0,v0=0,big=small>0?small:old!=null&&old.focus?old.size:rules.flySize[Nest];
         // A small one for a room with nothing but shelves and narrow tables: it never hangs over an edge.
         for(int round=0;round<2&&s==null;round++){if(round>0)big*=.7;for(int i=0;i<90;i++){
             var c=room[random.Next(room.Count)];double a=Next(-.85,.85),b=Next(-.75,.75);
@@ -294,6 +301,9 @@ public class Mission : Match {
             if(flat<.9||found&&c.guess||!c.Holds(px+x,py+y,pz+z,big*NestBase))continue;
             double turn=Math.Atan2(x,z)-angle;turn=Math.Abs(Math.Atan2(Math.Sin(turn),Math.Cos(turn)));
             double miss=turn+Math.Max(0,Math.Abs(y/flat)-.55)*3+Math.Max(0,flat-3.6)*.5;
+            if(Outbreak&&Swings)miss+=Math.Max(0,flat-1.6)*1.5+Math.Max(0,Math.Abs(y+.2)-.7)*2;      // the hand has to reach it
+            // Not behind the back of a sofa, seen from here.
+            if(Outbreak&&probe!=null){double far=Math.Sqrt(flat*flat+y*y);if(probe(px,py,pz,x/far,y/far,z/far,far-.15,0,felt)>=0)miss+=4;}
             if(real&&c.guess)miss+=8;                   // a surface that has been seen is better than a guess
             if(Covered(px+x,py+y,pz+z,c))miss+=6;      // not behind a wall and not under a table
             foreach(Unit o in units)if(o.kind==Nest&&o!=old){double dx=o.x-x-px,dy=o.y-y-py,dz=o.z-z-pz;if(dx*dx+dy*dy+dz*dz<1)miss+=3;}
@@ -371,16 +381,18 @@ public class Mission : Match {
             if(u.to!=null&&(u.to.patch&&probe!=null||Same(u,u.to))){if(!u.to.patch)u.place=room.IndexOf(u.to);continue;}
             u.Up();base.Aim(u);
         }
-        Cling();
+        Cling();Reroot();
     }
     // The camera has found real surfaces: everybody moves over to them.
     public void Refit(List<Surface> real){
         if(cake!=null)cake.sure=false;
-        Learn(real);bare=false;if(cake!=null&&!cake.sure)Serve();
+        placed=true;Learn(real);bare=false;if(cake!=null&&!cake.sure)Serve();
         foreach(Unit u in units)if(u.kind<Nest&&u.Lands){u.Up();if(u.stage==Stage.Rest)u.stage=Stage.Patrol;base.Aim(u);}
+        // The room is smaller than the plan of the fight: the boss waits before the wall, not behind it.
+        if(boss!=null&&boss.age<Ticks(1.5)){boss.gx=boss.x;boss.gy=boss.y;boss.gz=boss.z;Inside(boss);boss.x=boss.gx;boss.y=boss.gy;boss.z=boss.gz;}
         var old=units.FindAll(u=>u.kind==Nest);units.RemoveAll(u=>u.kind==Nest);
         for(int i=0;i<old.Count;i++){
-            if(quest.goal=="source")AddNest(Side());else AddNest(((i+.5)/old.Count*2-1)*Around(Now));
+            if(quest.goal=="source")AddNest(Side());else AddNest(((i+.5)/old.Count*2-1)*Around(Now),false,old[i]);
             Replace(old[i]);
         }
     }
@@ -401,20 +413,35 @@ public class Mission : Match {
         for(int i=0;own==null&&i<12;i++){double a=i*Math.PI/6,x=px+Math.Sin(a)*.95,z=pz+Math.Cos(a)*.95;if(Covered(x,cake.y,z,null))continue;cake.x=x;cake.z=z;break;}
         cake.sure=sure;cake.top=new Surface(Place.Table,new[]{cake.x,cake.y+.13,cake.z},new[]{.11,0,0},new[]{0,0,.11});
     }
-    void Giant(){var u=new Unit(4,rules);Enter(u,Now);born.Add(u);spawned++;}
+    // The big one of every fifth wave: the huge fly, the mother of the spiders, the parasite, and again.
+    void Giant(){
+        var u=new Unit(4,rules);int breed=Endless?wave%15==10?Mother:wave%15==0?Parasite:0:quest.champion;if(breed>0&&Kin(breed)!=null)Become(u,breed);
+        Enter(u,Now);u.next=tick+Ticks(4);born.Add(u);spawned++;
+    }
+    protected override bool Known { get { return real; } }
+    protected override bool Bare { get { return bare; } }
+    protected override int Depth { get { return Endless?wave:99; } }
+    protected override void Summon(Unit u,int breed,int many){
+        for(int i=0;i<many&&called<6&&Brood()+i<4;i++){var o=Helper(u,breed,Now);if(o!=null)born.Add(o);}
+    }
+    protected override void Throw(Unit u,bool web){
+        double x=px-u.x,y=py-.03-u.y,z=pz-u.z,d=Math.Max(.1,Math.Sqrt(x*x+y*y+z*z));
+        spits.Add(new Spit{x=u.x,y=u.y+u.uy*.05,z=u.z,vx=x/d*SpitSpeed,vy=y/d*SpitSpeed,vz=z/d*SpitSpeed,web=web});spat++;
+    }
     void AddQueen(){
         boss=new Unit(Queen,rules){size=quest.bossSize,skin=quest.bossSkin>0?quest.bossSkin:Queen};
-        boss.hp=boss.full=quest.bossHealth;boss.x=px;boss.y=py+.5;boss.z=pz+Now.far+.3;boss.dartAt=int.MaxValue;
+        boss.hp=boss.full=quest.bossHealth;boss.gx=px;boss.gy=py+.5;boss.gz=pz+Now.far+.3;Inside(boss);boss.x=boss.gx;boss.y=boss.gy;boss.z=boss.gz;boss.dartAt=int.MaxValue;
         units.Add(boss);bossAt=Ticks(4);
     }
     void StartWave(int number){
         wave=number;left=WaveSize(number);if(Endless){now=plan.level.Grow(number);giant=number%5==0;}
+        else giant=quest.champion>0&&number==plan.waves.Length;
         waveAt=-1;front=Next(-1,1)*Math.PI;spawnAt=Math.Max(spawnAt,tick+Ticks(.6));
         attackAt=spawnAt+Ticks(Now.attackSeconds);
     }
     int Flies { get { int n=0;foreach(Unit u in units)if(u.kind<Nest)n++;return n; } }
     Unit Birth(Unit from){
-        var u=new Unit(from==null?Kind(Now):Hatch(from),rules);Nature(u,Now);Enter(u,Now);
+        var u=new Unit(from==null?Kind(Now):Hatch(from),rules);hatching=from!=null;Nature(u,Now);hatching=false;Enter(u,Now);
         if(from!=null){
             // Out of the opening, not out of the wall.
             double k=from.size*.3*(from.on!=null&&from.on.Side(px,py,pz)<0?-1:1);u.home=from;from.brood--;u.x=from.x;u.y=from.y;u.z=from.z;
@@ -424,13 +451,14 @@ public class Mission : Match {
     }
     protected override void Direct(){
         if(quest.limit>0&&tick>=Ticks(quest.limit)){End(-1);return;}
-        Level l=Now;int flies=Flies;
+        Watch();Spread();if(done||cleanAt>=0)return;
+        Level l=Now;int flies=Flies,crowd=Crowd(l);
         if(waveAt>=0){if(tick>=waveAt)StartWave(wave+1);}
-        else if(tick>=spawnAt&&flies<l.active){
-            bool more=quest.goal=="hunt"?spawned<Quota:quest.Waves?left>0||giant:quest.goal=="boss"?reserve>0:reserve>0&&flies<Math.Max(1,plan.nestGuards);
+        else if(tick>=spawnAt&&flies<crowd){
+            bool more=Outbreak?Sources+seeds>0||Fighting:quest.goal=="hunt"?spawned<Quota:quest.Waves?left>0||giant:quest.goal=="boss"?reserve>0:reserve>0&&flies<Math.Max(1,plan.nestGuards);
             if(more){
-                if(giant&&left==0){giant=false;Giant();}else{Birth(null);if(quest.Waves)left--;}if(quest.goal!="hunt"&&!quest.Waves)reserve--;
-                spawnAt=tick+Ticks(l.spawnSeconds*Next(.8,1.2));
+                if(giant&&left==0){giant=false;Giant();}else{Birth(null);if(quest.Waves)left--;}if(quest.goal!="hunt"&&!quest.Waves&&!Outbreak)reserve--;
+                spawnAt=tick+Ticks(l.spawnSeconds*Next(.8,1.2)*(1+.4*mercy));
             }
         }
         if(tick>=attackAt)Attack(l);
@@ -438,12 +466,16 @@ public class Mission : Match {
             if(u.stage==Stage.Down)continue;
             if(u.kind==Nest){
                 u.age++;if(u.flinch>0)u.flinch--;
-                if(u.brood<=0){if(!units.Exists(o=>o.home==u)&&!born.Exists(o=>o.home==u))dry.Add(u);}
-                else if(u.age>=u.until){if(flies+born.Count<l.active)Birth(u);u.until=u.age+Ticks(quest.nestSeconds*Next(.8,1.2));}
+                if(u.focus){if(u.age>=u.until)dry.Add(u);}
+                else if(u.brood<=0){if(!units.Exists(o=>o.home==u)&&!born.Exists(o=>o.home==u))dry.Add(u);}
+                else if(u.age>=u.until){if(flies+born.Count<crowd)Birth(u);u.until=u.age+Ticks(quest.nestSeconds*Next(.8,1.2));}
             }else if(u.kind==Queen)Rule(u,l);
+            else if(Beast(u,l)){}
             else if(u.stage==Stage.Rest)Sit(u);
             else{
                 Fly(u,l);
+                // From the next room a wall is not a place to sit down: the way to it goes through the wall.
+                if(probe!=null&&u.stage==Stage.Patrol&&u.to!=null&&u.to.place==Place.Wall&&!u.to.patch&&u.to.Side(u.x,u.y,u.z)*u.to.Side(px,py,pz)<0&&Math.Abs(u.to.Side(u.x,u.y,u.z))>.06)Aim(u);
                 if(u.stage==Stage.Patrol&&u.eats&&Near(u,.12)){Alight(u,cake.top);u.since=u.age;u.vx=u.vy=u.vz=0;u.until=u.age+Ticks(Next(5,8));}
                 else if(u.stage==Stage.Patrol&&u.to!=null&&Near(u,.10)){Alight(u,u.to);u.since=u.age;u.vx=u.vy=u.vz=0;u.until=u.age+Ticks(Next(1.4,3.4));}
             }
@@ -451,9 +483,9 @@ public class Mission : Match {
         }
         if(born.Count>0){units.AddRange(born);born.Clear();}
         if(spits.Count>0){Drip(l);if(done)return;}
-        Spend();if(done||resting)return;
+        Ail();Spend();if(done||resting)return;
         // A nest without flies dries up: with the swatter it is also a way to win.
-        if(dry.Count>0){foreach(Unit u in dry){u.stage=Stage.Down;units.Remove(u);Nested();if(done||resting)break;}dry.Clear();}
+        if(dry.Count>0){foreach(Unit u in dry){u.stage=Stage.Down;units.Remove(u);if(Outbreak){sourcesEnded++;continue;}Nested();if(done||resting)break;}dry.Clear();}
     }
     static bool Near(Unit u,double r){double x=u.gx-u.x,y=u.gy-u.y,z=u.gz-u.z;return x*x+y*y+z*z<r*r;}
     // The feet touch: the head keeps the direction of the flight.
@@ -485,6 +517,11 @@ public class Mission : Match {
                 if(felt[0]*nx+felt[1]*ny+felt[2]*nz<.995){u.on=Patch(u.gx,u.gy,u.gz,felt[0],felt[1],felt[2]);Along(u,u.hx,u.hy,u.hz);}
             }
         }
+        // Not into a gap that is narrower than the body, like the one between a bed and the wall: there is no way to take off from there.
+        if(u.creep>0&&probe!=null&&(u.age+u.turn)%senseEvery==0){
+            double nx,ny,nz;Out(u.on,out nx,out ny,out nz);double f=.03+u.size*.6;
+            if(probe(u.gx+u.hx*f+nx*.02,u.gy+u.hy*f+ny*.02,u.gz+u.hz*f+nz*.02,nx,ny,nz,.08+u.size*.6,0,felt)>=0){u.creep=0;u.hx=-u.hx;u.hy=-u.hy;u.hz=-u.hz;u.stepAt=u.age+Ticks(.4);}
+        }
         if(u.creep<=0)return;
         double go=u.creep*Step120,ex=u.gx+u.hx*go,ey=u.gy+u.hy*go,ez=u.gz+u.hz*go;
         if(!u.on.patch&&!u.on.Holds(ex+u.hx*u.size*.4,ey+u.hy*u.size*.4,ez+u.hz*u.size*.4)){u.creep=0;u.hx=-u.hx;u.hy=-u.hy;u.hz=-u.hz;u.stepAt=u.age+Ticks(Pick(.3,.8));return;}
@@ -515,29 +552,43 @@ public class Mission : Match {
         return false;
     }
     public int seats;
+    // A moth sits down on a wall.
+    bool Seat2(Unit u){
+        for(int i=0;i<14;i++){
+            var s=room[own.Next(room.Count)];if(s.place!=Place.Wall&&s.place!=Place.Ceiling||real&&s.guess)continue;
+            double a=Pick(-.9,.9),b=Pick(-.9,.9),x=s.x+s.ax*a+s.bx*b,y=s.y+s.ay*a+s.by*b,z=s.z+s.az*a+s.bz*b,flat=Flat(x-px,z-pz);
+            if(flat<.9||flat>3.6||Math.Abs(y-py)>1||Math.Abs(Math.Atan2(x-px,z-pz))>Around(Now)||!s.Holds(x,y,z)||Covered(x,y,z,s))continue;
+            u.gx=x;u.gy=y;u.gz=z;u.place=room.IndexOf(s);u.to=s;u.turnAt=u.age;u.aimAt=u.age+Ticks(7);return true;
+        }
+        return false;
+    }
     void Sit(Unit u){
         u.age++;if(u.flinch>0)u.flinch--;Mend(u);
         if(u.eats&&(u.age-u.since)%Rate==0){cake.hp=Math.Max(0,cake.hp-1);if(cake.hp==0){End(-1);return;}}
         if(Frightened(u)){Leave(u);return;}
         Walk(u);
-        u.x+=(u.gx-u.x)*.1;u.y+=(u.gy-u.y)*.1;u.z+=(u.gz-u.z)*.1;      // a soft touch
+        double nx,ny,nz;Out(u.on,out nx,out ny,out nz);double soft=(u.x-u.gx)*nx+(u.y-u.gy)*ny+(u.z-u.gz)*nz<-.01?.4:.1;
+        u.x+=(u.gx-u.x)*soft;u.y+=(u.gy-u.y)*soft;u.z+=(u.gz-u.z)*soft;      // a soft touch; out of the thing at once
         if(u.age>=u.until)Leave(u);
     }
     void Leave(Unit u){
         Surface s=u.on;u.Up();u.creep=0;u.stage=Stage.Patrol;Dart(u,Now,true);u.tookAt=u.age;u.safe=u.near=false;if(s==null)return;
         // The legs push it off the surface, then the wings carry it away.
-        double nx,ny,nz;Out(s,out nx,out ny,out nz);double k=u.wx*nx+u.wy*ny+u.wz*nz;if(k<.6){u.wx+=nx*(.6-k);u.wy+=ny*(.6-k);u.wz+=nz*(.6-k);}
+        double nx,ny,nz;Out(s,out nx,out ny,out nz);
+        double k=u.wx*nx+u.wy*ny+u.wz*nz;if(k<.6){u.wx+=nx*(.6-k);u.wy+=ny*(.6-k);u.wz+=nz*(.6-k);}
         u.vx+=nx*.5;u.vy+=ny*.5;u.vz+=nz*.5;u.ox=u.x+nx*.02;u.oy=u.y+ny*.02;u.oz=u.z+nz*.02;u.safe=true;
     }
     protected override void Aim(Unit u){
         base.Aim(u);u.Up();
         // A medic keeps near a wounded friend.
         if(u.mood==Unit.Medic&&u.kind<Nest)foreach(Unit o in units)if(o!=u&&o.kind<4&&o.hp<o.full&&o.hp>0){u.gx=o.x+Next(-.5,.5);u.gy=o.y+.3;u.gz=o.z+Next(-.5,.5);Inside(u);return;}
+        if(u.breed>0&&u.kin.fly&&u.kin.lands>0&&own.NextDouble()<u.kin.lands&&!bare&&u.age>=120&&Seat2(u))return;
         if(cake!=null&&u.kind<Nest&&u.age>=120&&!(Swings&&u.nearAt==u.age)&&random.NextDouble()<.6){
             int busy=0;foreach(Unit o in units)if(o.eats)busy++;
             if(busy<3){double a=Next(0,2*Math.PI);u.eats=true;u.gx=cake.x+Math.Cos(a)*.09;u.gz=cake.z+Math.Sin(a)*.09;u.gy=cake.y+.13;u.turnAt=u.age;u.aimAt=u.age+Ticks(7);return;}
         }
-        if(quest==null||bare||u.kind>=Nest||u.age<120||Swings&&u.nearAt==u.age||random.NextDouble()>=quest.landing)return;
+        if(quest==null||bare||room.Count==0||u.kind>=Nest||u.age<120||Swings&&u.nearAt==u.age)return;
+        if(random.NextDouble()>=quest.landing){Homeward(u);return;}      // it does not sit down: now and then back to its nest
         if(probe!=null&&own.NextDouble()<.5&&Seat(u))return;
         // Not at arm's length and not in the farthest corner of a hall.
         for(int i=0;i<10;i++){
@@ -562,11 +613,11 @@ public class Mission : Match {
     public int act,calls,stopped,spat;     // the attack now; calls begun and broken off; drops thrown
     int attacks,actHp,spew;
     double behind;
-    public class Spit { public double x,y,z,vx,vy,vz; public int age; }
+    public class Spit { public double x,y,z,vx,vy,vz; public int age,seen; public bool web; }
     public readonly List<Spit> spits=new List<Spit>();
     const double SpitSpeed=1.7,SpitSize=.15,SpitReach=.23;
     void Begin(Unit u){
-        u.stage=Stage.Warn;u.since=u.age;act=Plain;u.blindSide=false;
+        u.stage=Stage.Warn;Called(u);act=Plain;u.blindSide=false;
         if(again>0||string.IsNullOrEmpty(quest.trick)||++attacks%2!=0)return;
         act=quest.trick=="call"?Call:quest.trick=="flank"?Flank:Spew;actHp=u.hp;
         if(act==Call)calls++;
@@ -592,7 +643,10 @@ public class Mission : Match {
         }
         if(act==Spew){
             u.open=true;double k=(2.1-d)*.8/Math.Max(.01,d);u.wx=(u.x-px)*k;u.wy=(py+.15-u.y)*.8;u.wz=(u.z-pz)*k;
-            if(t<1.1)return true;
+            // Her drops must be seen on their way: first she comes before the eyes.
+            if(!Tired(u)&&Come(u,2.0,2.2))return true;
+            if(t<1.1||!JustSeen(u)&&!Tired(u))return true;
+            if(!JustSeen(u)){Retreat(u);return true;}
             // Never at once at arm's length and never through a wall: then it bites as usual.
             if(d<1.2&&t<2.5)return true;
             if(d<1.2||Blocked(u)){act=Plain;u.since=u.age;return true;}
@@ -602,11 +656,16 @@ public class Mission : Match {
         }
         return false;
     }
+    // A drop is not a bite: the one who has thrown it may be far away by now.
+    void Splashed(Level l,Unit from){Hurt(l,from);biter=null;}
     void Drip(Level l){
         for(int i=spits.Count-1;i>=0;i--){
             var s=spits[i];s.age++;s.x+=s.vx*Step120;s.y+=s.vy*Step120;s.z+=s.vz*Step120;
             double x=s.x-px,y=s.y-py,z=s.z-pz;
-            if(x*x+y*y+z*z<SpitReach*SpitReach){spits.RemoveAt(i);if(boss!=null)Bite(l,boss);if(done)return;}
+            // A drop stops at a thing of the room, and one that was never in the picture does no harm.
+            if(InFrame(s.x,s.y,s.z)&&(masked==null||s.age%6!=0||!masked(s.x,s.y,s.z)))s.seen++;
+            if(s.age%4==0&&Shut(s.x-s.vx*Step120*4,s.y-s.vy*Step120*4,s.z-s.vz*Step120*4,s.vx/SpitSpeed,s.vy/SpitSpeed,s.vz/SpitSpeed,SpitSpeed*Step120*4)){spits.RemoveAt(i);missed++;continue;}
+            if(x*x+y*y+z*z<SpitReach*SpitReach){spits.RemoveAt(i);if(s.seen<Ticks(SeenSeconds)||!steady)missed++;else if(s.web)Webbed();else if(boss!=null)Splashed(l,boss);if(done)return;}
             else if(s.age>Ticks(3)){spits.RemoveAt(i);missed++;}
         }
     }
@@ -642,13 +701,17 @@ public class Mission : Match {
             u.wx=x/n*v;u.wy=y/n*v;u.wz=z/n*v;
             if(tick>=bossAt)Begin(u);
         }else if(u.stage==Stage.Warn&&Trick(u,l,d)){push=Math.Max(push,act==Flank?20:9);
+        }else if(u.stage==Stage.Warn&&u.age-u.since>=Ticks(rules.warnSeconds*1.6*(u.blindSide?rules.behindPart:1))&&!JustSeen(u)){
+            // From behind she is heard and shown by the arrow; whoever has not turned meets her when she comes around.
+            if(Tired(u))Retreat(u);else{int since=u.since;u.open=true;push=14;if(Come(u,1.7,2.6))u.since=since;else u.since=u.age;}
         }else if(u.stage==Stage.Warn){
             u.open=true;double k=(1.7-d)*.8/Math.Max(.01,d);u.wx=(u.x-px)*k;u.wy=(u.y-py)*k*.6;u.wz=(u.z-pz)*k;
             if(u.age-u.since>=Ticks(rules.warnSeconds*1.6*(u.blindSide?rules.behindPart:1))&&(d<2.2||u.age-u.since>Ticks(3))){u.stage=Stage.Attack;u.locked=false;}
         }else if(u.stage==Stage.Attack){
             push=16;double v=rules.lungeSpeed*.85;
             if(!u.locked){u.wx=(px-u.x)/d*v;u.wy=(py-.05-u.y)/d*v;u.wz=(pz-u.z)/d*v;if(d<v*.45)u.locked=true;}
-            if(d<Reach+u.size*.5){Bite(l,u);if(done)return;Retreat(u);}
+            if(tick-u.seenAt>Ticks(GraceSeconds)&&d>Reach+u.size*.5+.15&&!Tired(u)){u.stage=Stage.Warn;u.locked=false;u.since=u.age;}
+            else if(d<Reach+u.size*.5){Bite(l,u);if(done)return;Retreat(u);}
             else if(u.locked&&(u.x-px)*u.wx+(u.y-py)*u.wy+(u.z-pz)*u.wz>0){missed++;Retreat(u);}
         }
         u.cloak=quest.mutant&&phase==2;
@@ -658,7 +721,7 @@ public class Mission : Match {
     void Goal(Unit u,double angle,double far,double high){u.gx=px+Math.Sin(angle)*far;u.gz=pz+Math.Cos(angle)*far;u.gy=py+high;Inside(u);}
     void Retreat(Unit u){u.stage=Stage.Patrol;u.open=u.blindSide=false;act=Plain;u.turnAt=0;ring=Math.Atan2(u.x-px,u.z-pz);bossAt=tick+Ticks(quest.bossSeconds*(1-.18*phase)*Next(.85,1.15));if(quest.mutant&&u.hp>0&&again<phase){again++;bossAt=tick+Ticks(1.4);}else again=0;}
     protected override int Damage(Emitter gun,Unit u){
-        if(u.kind!=Queen)return gun.power;
+        if(u.kind!=Queen)return base.Damage(gun,u);
         int harm=u.open?gun.power:Math.Max(1,(int)Math.Round(gun.power*quest.shell));
         int after=u.hp-harm,next=after*3<=u.full?2:after*3<=u.full*2?1:0;
         if(next>phase&&after>0){
@@ -668,9 +731,10 @@ public class Mission : Match {
         return harm;
     }
     protected override void Killed(Unit u){
+        Cure(u);if(Outbreak){if(u.kind==Nest){sourcesEnded++;if(u.focus)foci++;Tell(Signal.NestGone,u.x,u.y,u.z,3,u);}else if(!u.called)cleared++;return;}
         if(u.kind==Queen){phase=3;reserve=0;spits.Clear();Check();return;}
         if(u.kind==Nest){Nested();return;}
-        cleared++;Check();
+        if(!u.called)cleared++;Check();
     }
     void Nested(){
         found++;

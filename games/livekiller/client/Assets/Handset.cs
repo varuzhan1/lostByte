@@ -4,7 +4,7 @@ using Rift;
 public partial class Arena {
     float sensitivity,size,lift,calibrationStart,lastLive,sampleAt,adaptAt,relaxAt;
     bool waveChoice,resuming,settingsPending;
-    int lookFinger=-1,fireFinger=-1,stickFinger=-1,effective=-1,thermal,slow;
+    int lookFinger=-1,fireFinger=-1,stickFinger=-1,aimFinger=-1,effective=-1,thermal,slow;
     ScreenOrientation orientation;
     TouchLayout pads;
     string stats;
@@ -34,7 +34,7 @@ public partial class Arena {
     void Rest(){
         if(SystemInfo.supportsGyroscope)Input.gyro.enabled=false;
         Screen.sleepTimeout=SleepTimeout.SystemSetting;
-        gyro=false;held=false;chargeAt=-1;fireFinger=lookFinger=stickFinger=-1;stick=Vector2.zero;CancelInvoke(nameof(Echo));
+        gyro=false;held=false;chargeAt=-1;fireFinger=lookFinger=stickFinger=aimFinger=-1;stick=Vector2.zero;CancelInvoke(nameof(Echo));
         if(solo!=null)solo.charge=-1;
     }
     void OnDestroy(){
@@ -53,6 +53,7 @@ public partial class Arena {
         relaxAt=Time.unscaledTime+60;
         ApplyQuality(0);
         foreach(var stack in pool)if(stack!=null)while(stack.Count>0)Destroy(stack.Pop());
+        Forge.Cool();
         if(page!=Page.Game)Resources.UnloadUnusedAssets();
     }
     void ApplyQuality(int level){
@@ -86,7 +87,16 @@ public partial class Arena {
         tilt=Mathf.Clamp(tilt-delta.y*.12f*sensitivity,-62,62);
     }
     void Recharge(){if(Melee)return;if(Early)return;if(duel?DuelReload():solo.Reload()){sound.player.Reload(weapon);Tell("reload");}}
+    // A short touch of the aim switches it, a long one keeps it only while the thumb is there.
+    float aimAt;bool aimHeld;
     float stickTap;
+    // Without ARKit a stick turns the view. Then the lower corner belongs to it and the buttons keep their older places.
+#if LK_CAPTURE
+    bool thumbs=true;      // pictures show the screen of an iPhone, which has ARKit
+    bool Tilted=>!duel&&!feed.Spatial&&!thumbs;
+#else
+    bool Tilted=>!duel&&!feed.Spatial;
+#endif
     void Push(Vector2 p){
         var d=new Vector2(p.x-pads.stick.CX,p.y-pads.stick.CY)/(pads.stick.look*.5f);float far=d.magnitude;
         stick=far<.10f?Vector2.zero:d/far*Mathf.Min(1,(far-.10f)/.72f);      // y grows downwards, as the tilt of the camera
@@ -100,6 +110,7 @@ public partial class Arena {
             if(t.phase==TouchPhase.Canceled||t.phase==TouchPhase.Ended){
                 if(id==lookFinger)lookFinger=-1;
                 if(id==stickFinger){stickFinger=-1;stick=Vector2.zero;}
+                if(id==aimFinger){aimFinger=-1;if(aim&&aimHeld&&Time.unscaledTime-aimAt>.35f)aim=false;}
                 if(id==fireFinger){
                     fireFinger=-1;
                     if(t.phase==TouchPhase.Canceled){held=false;chargeAt=-1;}
@@ -111,8 +122,8 @@ public partial class Arena {
                 if(Pressed(p)){if(page!=Page.Game)return false;continue;}
                 if(blind)continue;
                 if(pads.fire.Hit(p.x,p.y)){if(fireFinger<0)fireFinger=id;}
-                else if(pads.aim.Hit(p.x,p.y)){if(!Melee){Push(Key.Aim);aim=!aim;}}
-                else if(!duel&&!feed.Spatial&&pads.stick.Hit(p.x,p.y)){
+                else if(pads.aim.Hit(p.x,p.y)){if(!Melee&&aimFinger<0){Push(Key.Aim);aim=!aim;aimHeld=aim;aimAt=Time.unscaledTime;aimFinger=id;}}
+                else if(Tilted&&pads.stick.Hit(p.x,p.y)){
                     // Two quick taps bring the view back to the middle.
                     if(stickFinger<0){if(Time.unscaledTime-stickTap<.3f){int pressed=fireFinger;Center();fireFinger=pressed;}stickTap=Time.unscaledTime;stickFinger=id;}
                 }
@@ -124,6 +135,7 @@ public partial class Arena {
             if(id==stickFinger)Push(p);
             if(id==lookFinger&&!gyro&&!feed.Spatial)Swipe(t.deltaPosition/scale);
         }
+        if(Input.touchCount==0)aimFinger=-1;
         if(Input.touchCount==0&&stickFinger>=0){stickFinger=-1;stick=Vector2.zero;}
         if(Input.touchCount==0&&fireFinger>=0){fireFinger=-1;held=false;chargeAt=-1;}
         if(Application.isMobilePlatform||Input.touchCount>0)return fire;

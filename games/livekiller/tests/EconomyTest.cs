@@ -6,7 +6,9 @@ using Rift;
 // Coins: the catalogue, the wallet, the bill of a game, the moving of old saves, videos. Report(): months of play with the real rules.
 static class EconomyTest {
  static int checks;
- static void Check(bool ok,string label){System.Threading.Interlocked.Increment(ref checks);if(!ok)throw new Exception("economy: "+label);}
+ // The infected creatures except the two leaders: those are bosses.
+    static int Common(Mission m){return m.byBreed.Sum()-m.byBreed[Match.Mother]-m.byBreed[Match.Parasite];}
+     static void Check(bool ok,string label){System.Threading.Interlocked.Increment(ref checks);if(!ok)throw new Exception("economy: "+label);}
  static System.Web.Script.Serialization.JavaScriptSerializer js=new System.Web.Script.Serialization.JavaScriptSerializer();
  static T Read<T>(string name){return js.Deserialize<T>(File.ReadAllText("client/Assets/Resources/"+name+".json"));}
  static Balance n=Read<Balance>("Balance");static Story story=Read<Story>("Story"),modes=Read<Story>("Modes");static Shop shop=Read<Shop>("Shop");static Life life=Read<Life>("Life");
@@ -27,12 +29,12 @@ static class EconomyTest {
     Check(shop.guns.Select(g=>g.price).SequenceEqual(new[]{0,150,350,600,900,1250,1650,2100,2600,3200,4000})&&shop.guns.Sum(g=>g.price)==16800,"prices of the weapons");
     Check(Enumerable.Range(0,11).Select(i=>shop.FullPrice(raw[i],i)).SequenceEqual(new[]{2910,2910,3492,3492,4365,4365,5238,5238,5820,5820,560}),"prices of the improvements "+string.Join(",",Enumerable.Range(0,11).Select(i=>shop.FullPrice(raw[i],i))));
     Check(shop.skins.Select(s=>s.price).SequenceEqual(new[]{0,150,200,450,600,1000,1250,1500,1800,3500}),"prices of the paints");
-    Check(life.week.Select(w=>w.coins).SequenceEqual(new[]{5,10,15,20,25,30,75})&&life.duties.Select(d=>d.coins).SequenceEqual(new[]{10,15,15,20,20,25,25,25})&&e.allDuties==20&&e.adMost==165,"presents and tasks");
+    Check(life.week.Select(w=>w.coins).SequenceEqual(new[]{5,10,15,20,25,30,75})&&life.duties.All(d=>d.tier==1?d.coins>=15&&d.coins<=25:d.tier==2?d.coins>=30&&d.coins<=50:d.tier==3&&d.coins>=60&&d.coins<=100)&&life.trials.All(d=>d.coins>=60&&d.coins<=100)&&e.allDuties==20&&e.adMost==165,"presents and tasks");
     // Every kind of a wrong number is found.
     Action<Action<Shop,Life>,string> spoil=(change,what)=>{var s=Read<Shop>("Shop");var l=Read<Life>("Life");change(s,l);Check(s.Faults(story,l,raw,n).Count>0,"not found: "+what);};
     spoil((s,l)=>s.guns[3].price=-5,"a negative price");spoil((s,l)=>s.guns[3].gun="LK-W01","a repeated weapon");spoil((s,l)=>s.guns=s.guns.Take(9).ToArray(),"a weapon without a price");spoil((s,l)=>s.guns[4].factor=0,"a factor");
     spoil((s,l)=>s.skins[2].id="sand","a repeated paint");spoil((s,l)=>s.parts[0].cost[1]=1,"a cheaper level");spoil((s,l)=>s.economy.foes=s.economy.foes.Skip(1).ToArray(),"an enemy without coins");spoil((s,l)=>s.economy.grades=new[]{1.0},"grades");
-    spoil((s,l)=>s.economy.ads[0].coins=99,"videos above the limit");spoil((s,l)=>l.duties[0].after="9-9","a task of a missing mission");spoil((s,l)=>s.economy=null,"no economy");
+    spoil((s,l)=>s.economy.ads[0].coins=99,"videos above the limit");spoil((s,l)=>l.duties[0].after="9-9","a task of a missing mission");spoil((s,l)=>l.trials[0].after="9-9","a trial of a missing mission");spoil((s,l)=>s.economy=null,"no economy");
     // An improvement is what its price says: ten, twenty, thirty per cent, as near as whole numbers allow; the pace of a gun never changes.
     for(int g=0;g<11;g++)for(int k=0;k<=3;k++){int level=k;var t=shop.Tune(raw[g],x=>level);
         // A level that has been paid for adds one unit at least: with a damage of 8 or 9 that is a little more than ten per cent.
@@ -72,7 +74,7 @@ static class EconomyTest {
     // Endless games: waves have a price that grows slowly and a border.
     int before=0;for(int wave=1;wave<60;wave++){var m=End("survival",-1);m.wave=wave;m.byMood[0]=999;m.bossKills=wave/5;var b=Bill.Of(m,Fresh(),e,story.quests,1);Check(b.Total>=before&&b.Total<=e.flyMost+e.waveMost&&b.first==0,"wave "+wave+" "+b.Total);before=b.Total;}
     // A real game: every kill is counted in exactly one line; the same game pays once.
-    foreach(string id in new[]{"1-1","1-3","1-5","3-1","3-5"})for(int seed=1;seed<3;seed++){var m=StoryTest.Play(Q(id),seed,.8,.45,null,n.grades[1],8);Check(m.kills>0&&m.byMood.Sum()+m.nestKills+m.bossKills==m.kills,"kills of "+id+": "+m.byMood.Sum()+"+"+m.nestKills+"+"+m.bossKills+" of "+m.kills);p=Fresh();int c=p.Add(m,shop,day0).coins;Check(p.Coins==c&&p.Add(m,shop,day0).coins==0&&p.Coins==c,"a game twice");p=Copy(p);Check(!p.Add(m,shop,day0).fresh&&p.Coins==c,"a game twice after a restart");}
+    foreach(string id in new[]{"1-1","1-3","1-5","3-1","3-5"})for(int seed=1;seed<3;seed++){var m=StoryTest.Play(Q(id),seed,.8,.45,null,n.grades[1],8);Check(m.kills>0&&m.byMood.Sum()+m.nestKills+m.bossKills+Common(m)==m.kills,"kills of "+id+": "+m.byMood.Sum()+"+"+m.nestKills+"+"+m.bossKills+"+"+Common(m)+" of "+m.kills);p=Fresh();int c=p.Add(m,shop,day0).coins;Check(p.Coins==c&&p.Add(m,shop,day0).coins==0&&p.Coins==c,"a game twice");p=Copy(p);Check(!p.Add(m,shop,day0).fresh&&p.Coins==c,"a game twice after a restart");}
     // A very long day: above the border ordinary coins become fewer, one-time ones stay, the next day is a new one.
     p=Fresh();for(int i=0;i<60;i++){var m=End("1-2");m.byMood[1]=20;p.Add(m,shop,day0);}int day=p.dayCoins;Check(day>=e.dayMost&&day<e.dayMost*3,"a long day "+day);{var m=End("2-1");m.byMood[1]=20;got=p.Add(m,shop,day0);Check(got.bill.part<=e.dayLess&&got.bill.Fixed==35&&got.bill.Usual<=10,"after the border "+got.bill.Usual);m=End("1-2");m.byMood[1]=20;Check(p.Add(m,shop,day0.AddDays(1)).bill.part==1,"the next day");}
     // Experience, score and coins do not know each other.

@@ -360,14 +360,19 @@ public sealed class Rig : MonoBehaviour
         arms.body.SetActive(true);
         arms.clips.Stop();
         arms.clips.Play("Idle");
-        velocity=recoil=quiet=0;
+        velocity=recoil=quiet=aside=lean=0;
         reloading=inspecting=false;swing=-1;
         Trim(weapon);
     }
 
     public void Fire()
     {
-        velocity=Min(28,velocity+16*kick);
+        var nature=Rift.Hand.Of(Max(0,equipped));
+        float stiff=nature.stiff/18;
+        velocity=Min(28*stiff,velocity+16*kick*stiff);
+        // To the sides in turn, a little less after a pause: the figure is the same as that of the shots.
+        if(quiet>.45f) round=0;
+        aside=Clamp(aside+(round%2==0?1:-1)*(round==0?.5f:1)*nature.side*kick*16*stiff,-28*stiff,28*stiff);round++;
         if(equipped<0) return;
         quiet=0;inspecting=false;
 #if UNITY_5_3_OR_NEWER
@@ -379,6 +384,8 @@ public sealed class Rig : MonoBehaviour
         clips["GameAction"].time=0;
     }
 
+    float aside,lean;      // the push to a side, by the same spring
+    int round;
     // Set by the workshop: the strength of the kick and the way back of the hand after a blow.
     public float kick=1, recover=1;
     // The paint of every weapon; asked again when the answer may have changed.
@@ -503,13 +510,17 @@ public sealed class Rig : MonoBehaviour
         inertia=Vector2.Lerp(inertia,Vector2.ClampMagnitude(sway,130)*.036f,blend);
         // Analytic critical damping of a unit mass after each impulse. It is stable for any step, so a slow frame is not cut.
         float full=Min(.5f,Time.deltaTime);
-        const float w=18;
+        var nature=Rift.Hand.Of(Max(0,equipped));
+        float w=nature.stiff;
         float u=velocity+w*recoil;
         float decay=Exp(-w*full);
         recoil=(recoil+u*full)*decay;
         velocity=(velocity-w*u*full)*decay;
+        float v=aside+w*lean;
+        lean=(lean+v*full)*decay;
+        aside=(aside-w*v*full)*decay;
         float force=Clamp01(intensity);
-        float kick=recoil*force*(1-ADS*.7f);
+        float kick=recoil*force*(1-ADS*.7f),roll=lean*force*(1-ADS*.7f);
         float idle=(1-ADS*.85f)*force;
         // The clips lower the arms; without a model yet nothing is shown.
         // Long weapons come closer: the stock belongs to the shoulder, not to the picture.
@@ -531,11 +542,11 @@ public sealed class Rig : MonoBehaviour
         var grip=longArm?new Vector3(.10f,-.14f,.42f):new Vector3(.07f,-.13f,.46f);
         // A heavy thing follows the hands late: the turn leans it, the recoil also shakes it a little sideways.
         var turnBy=Quaternion.Euler(
-            -4*kick+ADS*Min(2.2f,recoil*5)+hurt*3-inertia.y*idle-4*roundEnd+breath*idle*.35f,
-            -inertia.x*idle+kick*.9f*Sin(time*37)+drift*idle*.30f,
-            hurt*4-5*roundEnd-inertia.x*idle*.55f);
+            -5.2f*nature.up*kick+ADS*Min(2.2f,recoil*5)+hurt*3-inertia.y*idle-4*roundEnd+breath*idle*.35f,
+            -inertia.x*idle+2.6f*roll+drift*idle*.30f,
+            hurt*4-5*roundEnd-inertia.x*idle*.55f-3.4f*roll);
         transform.localRotation=turnBy*hold;
-        transform.localPosition=settled+new Vector3(0,kick*.004f,-kick*.035f)+turnBy*(grip-hold*grip);
+        transform.localPosition=settled+new Vector3(roll*.006f,kick*.005f*nature.up,-kick*.042f*nature.back)+turnBy*(grip-hold*grip);
     }
 
     static readonly string[] Busy={ "GameAction","ResourceRestore","Empty","Inspect","Equip" };

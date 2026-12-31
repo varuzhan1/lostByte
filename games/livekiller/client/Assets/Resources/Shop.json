@@ -1,11 +1,11 @@
 {
   "economy": {
     "version": 1,
-    "foes": [{"id": "calm", "coins": 1}, {"id": "infected", "coins": 2}, {"id": "fast", "coins": 2}, {"id": "armour", "coins": 3}, {"id": "medic", "coins": 3}, {"id": "ghost", "coins": 4}, {"id": "diver", "coins": 4}, {"id": "gold", "coins": 8}, {"id": "nest", "coins": 5}, {"id": "boss", "coins": 20}, {"id": "final", "coins": 35}],
+    "foes": [{"id": "calm", "coins": 1}, {"id": "infected", "coins": 2}, {"id": "fast", "coins": 2}, {"id": "armour", "coins": 3}, {"id": "medic", "coins": 3}, {"id": "ghost", "coins": 4}, {"id": "diver", "coins": 4}, {"id": "gold", "coins": 8}, {"id": "worm", "coins": 1}, {"id": "roach", "coins": 2}, {"id": "mosquito", "coins": 2}, {"id": "spider", "coins": 3}, {"id": "wasp", "coins": 3}, {"id": "scorpion", "coins": 4}, {"id": "centipede", "coins": 4}, {"id": "snake", "coins": 8}, {"id": "beetle", "coins": 4}, {"id": "moth", "coins": 2}, {"id": "nest", "coins": 5}, {"id": "boss", "coins": 20}, {"id": "final", "coins": 35}],
     "finalBoss": "3-5",
     "flyMost": 30, "nestMost": 30,
     "waveFirst": 2, "waveStep": 3, "waveMore": 1, "waveLast": 5, "waveMost": 60,
-    "first": 25, "again": 8, "clean": 5, "sharp": 5, "stars": 10, "chapter": 75, "campaign": 200, "sharpPercent": 80,
+    "first": 25, "again": 8, "clean": 5, "sharp": 5, "cure": 8, "fast": 5, "fastSeconds": 90, "found": 5, "twistMost": 12, "stars": 10, "chapter": 75, "campaign": 200, "sharpPercent": 80,
     "grades": [0.8, 1.0, 1.3],
     "dayMost": 300, "dayLess": 0.25,
     "duelWin": 15, "duelDraw": 7, "duelLoss": 3, "duelDay": 10, "duelPaid": false,

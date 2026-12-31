@@ -58,7 +58,7 @@ public class Shop {
         foreach(int n in new[]{e.flyMost,e.nestMost,e.waveFirst,e.waveStep,e.waveLast,e.waveMost,e.first,e.again,e.clean,e.sharp,e.stars,e.chapter,e.campaign,e.dayMost,e.duelWin,e.duelDraw,e.duelLoss,e.duelDay,e.allDuties,e.adMost})no(n<=0,"a reward below one");
         no(e.first<=e.again||e.sharpPercent<1||e.sharpPercent>99||e.dayLess<=0||e.dayLess>1||e.waveMore<0,"rewards of a mission");
         int most=0;foreach(AdKind a in e.ads){no(!ids.Add("a"+a.id)||a.most<=0||a.coins<0,"video "+a.id);most+=a.coins*a.most;}no(most!=e.adMost,"videos give "+most);
-        if(life!=null){foreach(Errand d in life.duties)no(!ids.Add("d"+d.id)||d.need<=0||d.coins<=0||!string.IsNullOrEmpty(d.after)&&Array.Find(story.quests,q=>q.id==d.after)==null,"task "+d.id);foreach(Present p in life.week)no(p.coins<0||p.kits<0,"present");foreach(Honour h in life.honours)no(!ids.Add("o"+h.id)||h.coins<0,"honour "+h.id);}
+        if(life!=null){foreach(Errand d in life.duties)no(!ids.Add("d"+d.id)||d.need<=0||d.coins<=0||!string.IsNullOrEmpty(d.after)&&Array.Find(story.quests,q=>q.id==d.after)==null,"task "+d.id);if(life.trials!=null)foreach(Errand d in life.trials)no(!ids.Add("d"+d.id)||d.need<=0||d.coins<=0||!string.IsNullOrEmpty(d.after)&&Array.Find(story.quests,q=>q.id==d.after)==null,"trial "+d.id);foreach(Present p in life.week)no(p.coins<0||p.kits<0,"present");foreach(Honour h in life.honours)no(!ids.Add("o"+h.id)||h.coins<0,"honour "+h.id);}
         return bad;
     }
     public Part Find(string id){foreach(Part p in parts)if(p.id==id)return p;return null;}

@@ -14,11 +14,12 @@ public class AdKind { public string id; public int coins,most; }      // coins: 
 [Serializable]
 public class Economy {
     public int version;
-    public Foe[] foes;                           // by the mood of a fly, then nest, boss, final
+    public Foe[] foes;                           // by the mood of a fly, by the name of a creature, then nest, boss, final
     public string finalBoss;                     // the mission with the last boss
     public int flyMost,nestMost;                 // the most coins of one game for flies and for nests
     public int waveFirst,waveStep,waveMore,waveLast,waveMost;      // endless modes: coins of a wave, every waveStep waves waveMore of them more, up to waveLast; the most of one game
     public int first,again,clean,sharp,stars,chapter,campaign;
+    public int cure,fast,fastSeconds,found,twistMost;   // a room without infection; quicker than so many seconds; an infected species met for the first time; the most coins of one game for mutations
     public int sharpPercent;
     public double[] grades;                      // easy, medium, hard
     public int dayMost;                          // ordinary coins of a day at the full price; after it dayLess of them, after twice as many dayLess of that, and so on
@@ -36,18 +37,19 @@ public class Economy {
 }
 // The coins of one game, line by line. Ordinary lines are multiplied together, the others are fixed.
 public class Bill {
-    public int flies,nests,bosses,waves,again,clean,sharp;                 // before the factor
+    public int flies,nests,bosses,waves,again,clean,sharp,twists,cure,fast;  // before the factor
     public int first,stars,chapter,campaign;                               // fixed, once in a life
+    public List<string> found=new List<string>();public int finds;          // new species, once in a life each
     public double factor=1,part=1;                                         // difficulty with the day of the calendar; less after a long day
-    public int Raw { get { return flies+nests+bosses+waves+again+clean+sharp; } }
+    public int Raw { get { return flies+nests+bosses+waves+again+clean+sharp+twists+cure+fast; } }
     public int Usual { get { return Economy.Round(Raw*factor*part); } }
-    public int Fixed { get { return first+stars+chapter+campaign; } }
+    public int Fixed { get { return first+stars+chapter+campaign+finds; } }
     public int Scaled(int n){return Economy.Round(n*factor*part);}           // one ordinary line alone
     public int Total { get { return Usual+Fixed; } }
     public int Extra { get { return Usual-Raw; } }                         // what the factor has added or taken
     // The parts for the history of the wallet; together they are exactly the total.
-    public int Enemy { get { return Economy.Round((flies+nests+waves)*factor*part); } }
-    public int Boss { get { return Economy.Round((flies+nests+waves+bosses)*factor*part)-Enemy; } }
+    public int Enemy { get { return Economy.Round((flies+nests+waves+twists)*factor*part); } }
+    public int Boss { get { return Economy.Round((flies+nests+waves+twists+bosses)*factor*part)-Enemy; } }
     public int Goal { get { return Total-Enemy-Boss; } }
 
     // Looks at a finished game and at what the player has already been paid for. Changes nothing.
@@ -55,7 +57,9 @@ public class Bill {
         var b=new Bill();if(m==null||!m.campaign)return b;
         var q=m as Mission;
         for(int i=0;i<m.byMood.Length&&i<Economy.Moods.Length;i++)b.flies+=m.byMood[i]*e.Coins(Economy.Moods[i]);
+        for(int i=1;i<m.byBreed.Length;i++){var k=m.Kin(i);if(k!=null&&k.danger>0&&m.byBreed[i]>0)b.flies+=m.byBreed[i]*e.Coins(k.id);}      // the two bosses are paid as bosses, they have no price of their own
         b.flies=Math.Min(e.flyMost,b.flies);b.nests=Math.Min(e.nestMost,m.nestKills*e.Coins("nest"));
+        b.twists=Math.Min(e.twistMost,m.twistCoins);b.found=p.News(m);b.finds=b.found.Count*e.found;
         b.bosses=m.bossKills*e.Coins(q!=null&&q.quest.id==e.finalBoss?"final":"boss");
         if(q!=null&&q.Endless){
             for(int w=1;w<q.wave;w++)b.waves+=Math.Min(e.waveLast,e.waveFirst+(w-1)/Math.Max(1,e.waveStep)*e.waveMore);
@@ -67,6 +71,7 @@ public class Bill {
         if(!p.Paid("first",id))b.first=e.first;else b.again=e.again;
         if(m.bites==0)b.clean=e.clean;
         if(m.shots>=10&&m.hits*100>e.sharpPercent*m.shots)b.sharp=e.sharp;
+        if(q!=null&&q.Outbreak){b.cure=e.cure;if(m.tick<e.fastSeconds*Match.Rate)b.fast=e.fast;}
         if(q==null||q.quest.Extra)return b;
         if(q.Stars==3&&!p.Paid("stars",id))b.stars=e.stars;
         b.Close(q.quest,p,e,campaign);return b;

@@ -43,6 +43,8 @@ public partial class Arena {
             if(Array.IndexOf(args,"-hands")>=0){yield return Palms();continue;}
             if(Array.IndexOf(args,"-beasts")>=0){yield return Creatures();continue;}
             if(Array.IndexOf(args,"-extra")>=0){yield return Extra();continue;}
+            if(Array.IndexOf(args,"-reality")>=0){yield return Reality();continue;}
+            if(Array.IndexOf(args,"-lifelike")>=0){yield return Lifelike();continue;}
             if(Array.IndexOf(args,"-stress")>=0){yield return Stress();continue;}
             if(Array.IndexOf(args,"-wild")>=0){yield return Wild();continue;}
             if(Array.IndexOf(args,"-full")>=0){yield return Kinds();continue;}

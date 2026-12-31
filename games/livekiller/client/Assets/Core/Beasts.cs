@@ -109,17 +109,22 @@ public partial class Match {
     }
     bool Room(Breed b){if(b.fly)return true;if(Bare)return false;foreach(Surface s in walls)if(Firm(s)&&Stands(b,s)&&s.place!=Place.Ceiling)return true;return false;}
     int Alive(int breed){int n=0;foreach(Unit u in units)if(u.breed==breed&&!u.called)n++;return n;}
+    // Species that the player has not reached in the campaign yet never come; null: everything may come. debut: the one that is met here for the first time.
+    protected bool[] shut;protected int debut;
+    public bool Shut(int breed){return breed>0&&shut!=null&&breed<shut.Length&&shut[breed];}
     // Which species comes now, 0 for a fly. Asked only in levels that have them.
     int Species(Level l){
         if(rules.breeds==null)return 0;
         if(packLeft>0&&!hatching){packLeft--;var p=Kin(packOf);if(p!=null&&Alive(packOf)<p.most&&Room(p))return packOf;packLeft=0;}
+        // The new one is the second that comes, and comes again until there has been one.
+        if(debut>0&&spawned>0&&!met[debut]&&Alive(debut)==0&&Weight(l,debut)>0)return debut;
         if(random.NextDouble()>=l.wild)return 0;
         int sum=0;for(int i=0;i<l.breeds.Length;i++)sum+=Weight(l,i+1);if(sum==0)return 0;
         int pick=random.Next(sum);
         for(int i=0;i<l.breeds.Length;i++){pick-=Weight(l,i+1);if(pick<0){var b=Kin(i+1);if(b.pack>1){packOf=i+1;packLeft=b.pack-1;}return i+1;}}
         return 0;
     }
-    int Weight(Level l,int breed){var b=Kin(breed);return b==null||b.wave>Depth||hatching&&!b.fly||Alive(breed)>=b.most||!Room(b)?0:l.breeds[breed-1];}
+    int Weight(Level l,int breed){var b=Kin(breed);return b==null||Shut(breed)||b.wave>Depth||hatching&&!b.fly||Alive(breed)>=b.most||!Room(b)?0:l.breeds[breed-1];}
     public void Become(Unit u,int breed){
         var b=Kin(breed);u.breed=breed;u.kin=b;u.skin=9+breed;u.mood=Unit.Calm;u.shell=false;u.size=b.size*(u.kind==4?1:Pick(.92,1.08));u.hp=u.full=b.hp;
     }
@@ -145,7 +150,7 @@ public partial class Match {
             if(probe!=null&&probe(x+nx*.45,y+ny*.45,z+nz*.45,-nx,-ny,-nz,.36,.05,other)>=0)continue;      // something stands there
             double a=Math.Abs(Math.Atan2(x-px,z-pz)),worth=Pick(0,1)-Math.Abs(flat-2.3)*.35-(a>Around(l)?2:0)+(s.place==Place.Ceiling?.3:0);
             if(Veiled(x,y+.05,z,s))worth+=u.exposed?-3:b.hides>0?.8:0;
-            if(worth>top){top=worth;best=s;bx=x;by=y;bz=z;}
+            if(worth>top&&Within(x+nx*.05,y+ny*.05,z+nz*.05)<=0){top=worth;best=s;bx=x;by=y;bz=z;}
         }
         if(best==null)return false;
         u.offset=Next(-3,3);u.turn=own.Next(120);u.air=Unit.Feet;u.hunt=u.stunned=false;u.lift=u.coil=u.stab=0;u.next=tick+Ticks(5);

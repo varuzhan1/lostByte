@@ -145,7 +145,7 @@ public partial class Arena {
             if(snap==null&&Row(1,T("Try again","Повторить"),true))net.error=null;
             Back();return;
         }
-        if(page!=Page.Intro&&page!=Page.Lobby&&page!=Page.Result&&page!=Page.Reward&&page!=Page.Home&&page!=Page.Gear&&page!=Page.Store&&page!=Page.Story&&Btn(new Rect(812,40,100,42),ru?"EN":"RU")){ru=!ru;Save();}
+        if(page!=Page.Intro&&page!=Page.Lobby&&page!=Page.Result&&page!=Page.Reward&&page!=Page.Home&&page!=Page.Gear&&page!=Page.Store&&page!=Page.Story&&page!=Page.Alert&&page!=Page.Found&&Btn(new Rect(812,40,100,42),ru?"EN":"RU")){ru=!ru;Save();}
         switch(page){
         case Page.Intro:
             if(launchIcon)GUI.DrawTexture(new Rect(411,55,138,138),launchIcon);
@@ -186,6 +186,8 @@ public partial class Arena {
         case Page.Day: DayPage();break;
         case Page.Honours: HonoursPage();break;
         case Page.Zoo: ZooPage();break;
+        case Page.Alert: AlertPage();break;
+        case Page.Found: FoundPage();break;
         case Page.Data: DataPage();break;
         case Page.Renewal: RenewalPage();break;
         case Page.Diagnostics:

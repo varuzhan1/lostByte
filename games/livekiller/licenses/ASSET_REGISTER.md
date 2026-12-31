@@ -21,7 +21,7 @@ Forge.cs собирает мух из моделей FLY и генерирует
 | Замок, дужка, пятно света, капли (`Resources/Hud`) | `assets-source/hud/draw.cjs` | LostByte |
 | Значки, панели и кнопки боя и меню (`Resources/Hud`) | `assets-source/hud/draw.cjs` | LostByte |
 | Монета, полёт монет, комната и мухи меню (`Resources/Menu`) | `assets-source/menu/*.py` в Blender 4.5 | LostByte |
-| Пятнадцать картинок заданий (`Resources/Missions`) | `assets-source/menu/missions.py` в Blender 4.5: свои сцены, утверждённые модели FLY-01…06 и N01…03 | LostByte |
+| Тридцать картинок заданий (`Resources/Missions`) | `assets-source/menu/missions.py` в Blender 4.5: свои сцены, утверждённые модели FLY-01…06 и N01…03, существа Specimens 02…12 и змея `Resources/Beasts/SP-08` | LostByte |
 | Миниатюры оружия `Resources/Menu/Gun-*` | Снимки моделей самой игры (`Capture/Shots.cs -thumbs`) | Права моделей, см. выше |
 | Шрифт Roboto (`Resources/Fonts`) | Google | Apache License 2.0 |
 

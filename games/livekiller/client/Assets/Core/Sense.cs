@@ -46,6 +46,12 @@ public partial class Match {
     readonly double[] other2=new double[3];
 
     void Sense(Unit u){
+        // On its way back out of a thing: a quick movement of a few steps, not a jump.
+        if(u.backing>0){
+            double x=u.ox-u.x,y=u.oy-u.y,z=u.oz-u.z,far=Math.Sqrt(x*x+y*y+z*z),go=Math.Min(far,.035);u.backing--;
+            if(far>1e-6){u.x+=x/far*go;u.y+=y/far*go;u.z+=z/far*go;}
+            if(far-go<.001)u.backing=0;if(u.backing>0){u.vx=u.vy=u.vz=0;return;}
+        }
         double v=Math.Sqrt(u.vx*u.vx+u.vy*u.vy+u.vz*u.vz),dx=u.vx,dy=u.vy,dz=u.vz,n=v;
         if(v<.08){dx=u.wx;dy=u.wy;dz=u.wz;n=Math.Sqrt(dx*dx+dy*dy+dz*dz);}
         bool turned=n>.08&&(dx*u.sx+dy*u.sy+dz*u.sz)/n<.86||u.age-u.tookAt<30;
@@ -61,9 +67,11 @@ public partial class Match {
                     double ex=u.ox+x/d*t-u.gx,ey=u.oy+y/d*t-u.gy,ez=u.oz+z/d*t-u.gz;
                     // Only the surface it comes down on may be touched, not the side of the thing beside it.
                     if(t>=0&&!(u.Lands&&ex*ex+ey*ey+ez*ez<.05&&(u.to==null||Math.Abs(other[0]*u.to.nx+other[1]*u.to.ny+other[2]*u.to.nz)>.6))){
-                        double back=Math.Max(0,t-.03);u.x=u.ox+x/d*back;u.y=u.oy+y/d*back;u.z=u.oz+z/d*back;held++;
+                        double back=Math.Max(0,t-.03),atx=u.x,aty=u.y,atz=u.z;u.x=u.ox+x/d*back;u.y=u.oy+y/d*back;u.z=u.oz+z/d*back;held++;
                         if(t<.03){double off=.03-t;u.x+=other[0]*off;u.y+=other[1]*off;u.z+=other[2]*off;}      // slowly pressed against it: a finger's breadth away again
                         double into=u.vx*other[0]+u.vy*other[1]+u.vz*other[2];if(into<0){u.vx-=other[0]*into*1.4;u.vy-=other[1]*into*1.4;u.vz-=other[2]*into*1.4;}
+                        double rx=atx-u.x,ry=aty-u.y,rz=atz-u.z,step=Math.Sqrt(rx*rx+ry*ry+rz*rz);
+                        if(step>.035){u.ox=u.x;u.oy=u.y;u.oz=u.z;u.safe=true;u.backing=12;u.x=atx-rx/step*.035;u.y=aty-ry/step*.035;u.z=atz-rz/step*.035;u.vx=u.vy=u.vz=0;u.near=false;return;}
                     }
                 }
             }

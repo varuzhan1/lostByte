@@ -176,7 +176,7 @@ class BeastTest {
             if(m.tick<next||m.done)continue;next=m.tick+50;var u0=m.units.Where(u=>u.stage!=Stage.Spawn&&u.stage!=Stage.Down).OrderBy(u=>u.kind==Mission.Nest?1:0).FirstOrDefault();if(u0==null)continue;m.weapon=3;m.cooldown=0;m.recharge=0;m.rounds[3]=9;m.Fire(u0);
         }
         Check(m.done&&m.outcome==1,q.id+" "+seed+" does not end: left "+m.Left);for(int b=1;b<13;b++)seen[b]+=m.byBreed[b];Check(q.id!="1-1"||m.byBreed.Sum()==0,"creatures in the first mission");
-        if(q.champion>0)Check(m.byBreed[q.champion]==1,q.id+" without its leader");
+        if(q.champion>0)Check(q.champion>=Match.Mother?m.byBreed[q.champion]==1:m.byBreed[q.champion]>0,q.id+" without its leader");
     }
     for(int b=1;b<13;b++)Check(seen[b]>0,n.breeds[b-1].id+" was never met in the campaign");
     Console.WriteLine("met: "+string.Join(" ",n.breeds.Select((b,i)=>b.id+" "+seen[i+1])));

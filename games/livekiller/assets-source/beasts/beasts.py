@@ -20,6 +20,9 @@ S = {
  '10': dict(name='Mother spider', unit=3.2, mid=(.1, 1.0), tris=(30000, 13000, 4800, 1500), hair=(9000, 3200, 900, 0), body='Thorax', size=2048),
  '11': dict(name='Moth', unit=2.9, mid=(.35, 2.25), tris=(20000, 9000, 3400, 1000), hair=(9000, 3400, 1000, 0), body='Flight'),
  '12': dict(name='Parasite', unit=2.8, mid=(0, 1.75), tris=(30000, 13000, 4600, 1500), body='Mantle', size=2048)}
+# Models after real animals, with their own clean meshes (LostByte-OS/animation-studio/Spider-Real and Snake-Real).
+if os.environ.get('BEAST_REAL'):
+    S['08'].update(own=True, straight=True, far=.0042, size=2048); S['04'].update(hair=(30000, 12000, 3600, 500), own=True, size=2048)
 DETAIL = {'Virus', 'Striae', 'Capillary', 'Stripes', 'Venation', 'Veins', 'Cords', 'Scutes', 'Shields', 'Nares', 'Rostral'}      # only pictures
 CLEAR = {'Film', 'Membrane'}; GLOW = {'Virus', 'Blisters'}; STRIP = .035
 def log(*a): print('BEAST', *a, flush=True)
@@ -38,12 +41,15 @@ class Piece:
         for i, v in enumerate(m.vertices):
             for k, g in enumerate(list(v.groups)[:2]): s.b[i, k] = names[g.group]; s.w[i, k] = g.weight
         s.w[s.w.sum(1) == 0, 0] = 1; s.w /= s.w.sum(1, keepdims=True); b = o.active_material.node_tree.nodes['Principled BSDF']; s.rough = b.inputs['Roughness'].default_value; s.alpha = b.inputs['Alpha'].default_value
+        # Glow, alpha and roughness of every point, when the source has them.
+        s.surf = None; q = m.color_attributes.get('Surface')
+        if q: s.surf = np.empty(n*4, 'f'); q.data.foreach_get('color', s.surf); s.surf = s.surf.reshape(-1, 4)
         # Every part was added in one go: its vertices follow each other.
         reach = np.arange(n); np.maximum.at(reach, s.tri.min(1), s.tri.max(1)); top = np.maximum.accumulate(reach); ends = np.flatnonzero(top == np.arange(n)); s.isle = np.searchsorted(ends, np.arange(n))
     def cut(s, keep):
         """The same piece with only these islands."""
         q = object.__new__(Piece); q.__dict__.update(s.__dict__); v = keep[s.isle]; new = np.cumsum(v)-1; t = s.tri[v[s.tri[:, 0]]]
-        q.co, q.col, q.b, q.w, q.isle, q.tri = s.co[v], s.col[v], s.b[v], s.w[v], s.isle[v], new[t]; return q
+        q.surf = None if s.surf is None else s.surf[v]; q.co, q.col, q.b, q.w, q.isle, q.tri = s.co[v], s.col[v], s.b[v], s.w[v], s.isle[v], new[t]; return q
     def span(s):
         n = s.isle.max()+1; lo = np.full((n, 3), 1e9); hi = -lo; np.minimum.at(lo, s.isle, s.co); np.maximum.at(hi, s.isle, s.co); return np.linalg.norm(hi-lo, axis=1)
 def bend(p, mats):
@@ -54,7 +60,7 @@ def solid(name, pieces, names, extra=True):
     o = bpy.data.objects.new(name, m); bpy.context.scene.collection.objects.link(o)
     if extra:
         a = m.color_attributes.new('Paint', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.c_[np.concatenate([p.col for p in pieces]), np.ones(len(co))].astype('f').ravel())
-        a = m.color_attributes.new('Data', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.concatenate([np.tile([1. if p.name in GLOW else .0 if p.name != 'Brood' else .55, p.alpha, p.rough, 1], (len(p.co), 1)) for p in pieces]).astype('f').ravel())
+        a = m.color_attributes.new('Data', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.concatenate([p.surf if getattr(p, 'surf', None) is not None else np.tile([1. if p.name in GLOW else .0 if p.name != 'Brood' else .55, p.alpha, p.rough, 1], (len(p.co), 1)) for p in pieces]).astype('f').ravel())
     if names:
         b, w = np.concatenate([p.b for p in pieces]), np.concatenate([p.w for p in pieces])
         for i, n in enumerate(names):
@@ -203,6 +209,7 @@ def rig(sp, names, heads, T, K, moves):
     return ob
 # ---------- pictures ----------
 def bake(sp, low, high, size, out):
+    far = S[sp].get('far', .030)
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; pr = bpy.context.preferences.addons['cycles'].preferences; pr.compute_device_type = 'CUDA'; pr.get_devices(); sc.cycles.device = 'GPU' if any(d.type == 'CUDA' for d in pr.devices) else 'CPU'
     for d in pr.devices: d.use = d.type == 'CUDA'
     m = bpy.data.materials.new('source'); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); at = t.nodes.new('ShaderNodeAttribute'); em = t.nodes.new('ShaderNodeEmission'); ou = t.nodes.new('ShaderNodeOutputMaterial'); t.links.new(at.outputs['Color'], em.inputs[0]); t.links.new(em.outputs[0], ou.inputs[0])
@@ -211,7 +218,7 @@ def bake(sp, low, high, size, out):
     images = {}; lm = bpy.data.materials.new('low'); lm.use_nodes = True; node = lm.node_tree.nodes.new('ShaderNodeTexImage'); lm.node_tree.nodes.active = node
     for l in low:
         if l: l.data.materials.clear(); l.data.materials.append(lm)
-    b = sc.render.bake; b.use_selected_to_active = True; b.margin = 10; b.normal_space = 'TANGENT'; far = .030
+    b = sc.render.bake; b.use_selected_to_active = True; b.margin = 10; b.normal_space = 'TANGENT'
     for name, kind, samples in (('Paint', 'EMIT', 6), ('Data', 'EMIT', 4), ('Normal', 'NORMAL', 4), ('Shade', 'AO', 24)):
         i = images[name] = bpy.data.images.new(name, size, size, float_buffer=True); i.colorspace_settings.name = 'Non-Color'; node.image = i; at.attribute_name = name if kind == 'EMIT' else 'Paint'; sc.cycles.samples = samples
         i.generated_color = dict(Paint=(.05, .04, .03, 1), Data=(0, 1, .5, 1), Normal=(.5, .5, 1, 1), Shade=(1, 1, 1, 1))[name]; first = True
@@ -235,6 +242,8 @@ def one(sp, src, out):
     # Only now everything goes to the frame of the game.
     y, z = k['mid']; K = Matrix.Rotation(math.pi, 4, 'Z') @ Matrix.Scale(1/k['unit'], 4) @ Matrix.Translation((0, -y, -z)); KT = [K @ t for t in T]; bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.fps = 30
     KN = np.array(K); hair = None
+    # A source that was built straight needs no straightening.
+    if k.get('straight'): KT = [K]*len(names)
     for p in pieces: p.co = bend(p, KT)
     # Feelers as thin as a hair vanish between the pixels of a phone: a little thicker they stay.
     for p in pieces:
@@ -251,33 +260,54 @@ def one(sp, src, out):
         keep = span > (.10 if p.name not in ('Spurs', 'Teeth', 'Claw', 'Tarsus') else .05)
         if keep.any(): bases.append(p.cut(keep))
     if sp == '08': bases = [p for p in bases if p.name not in ('Orbit',)]
+    # A source that brings its own clean meshes and its own layout of the picture.
+    own = np.load(os.path.join(src, f'{sp}-Motion-low.npz')) if k.get('own') else None; ready = []
+    def made(level):
+        p = object.__new__(Piece); p.co, p.tri, p.b, p.w = (own[q+str(level)] for q in ('co', 'tri', 'b', 'w')); p.co = p.co.astype('f'); p.tri = p.tri.astype('i'); p.co = bend(p, KT); return p
+    # Parts that touch each other, like the jaws of a shut mouth, stand apart while the pictures are made.
+    apart = own is not None and 'g0' in own.files
+    if apart:
+        for p in pieces: p.home = p.co; p.co = p.co+np.c_[p.surf[:, 3]*.25, np.zeros((len(p.co), 2))].astype('f')
+    if own is not None: bases = [made(0)]
     N = [clean(n) for n in names]; high = solid('High', solids, None); highc = solid('HighC', clears, None) if clears else None
-    body = solid('Body', bases, N, False); film = solid('Film', films, N, False) if films else None; full = count(high)+(count(highc) if highc else 0); raw = count(body); fewer(body, k['tris'][0])
+    body = solid('Body', bases, N, False); film = solid('Film', films, N, False) if films else None; full = count(high)+(count(highc) if highc else 0); raw = count(body); own is None and fewer(body, k['tris'][0])
     if film: fewer(film, 2600 if sp in ('03', '05') else 1500)
-    both = [o for o in (film, body) if o]; only(*both); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(72), island_margin=.0022, area_weight=.2, scale_to_bounds=False); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(margin=.0022, rotate=True); bpy.ops.object.mode_set(mode='OBJECT')
+    both = [o for o in (film, body) if o]; only(*both)
+    def lay(o, level): o.data.uv_layers.new(name='UVMap').data.foreach_set('uv', own[f'uv{level}'].astype('f').ravel())
+    if own is not None: lay(body, 0)
+    else: bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(72), island_margin=.0022, area_weight=.2, scale_to_bounds=False); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(margin=.0022, rotate=True); bpy.ops.object.mode_set(mode='OBJECT')
     for o in both:
         uv = o.data.uv_layers[0]; uv.name = 'UVMap'; a = np.empty(len(uv.data)*2, 'f'); uv.data.foreach_get('uv', a); a = a.reshape(-1, 2); a[:, 1] = STRIP+a[:, 1]*(1-STRIP); a = np.clip(a, 0, 1); uv.data.foreach_set('uv', a.ravel())
-    size = k.get('size', 1024); px = bake(sp, (body, film), (high, highc), size, out); base = px['Paint'][..., :3]; data = px['Data']; shade = px['Shade'][..., 0]; nor = px['Normal'][..., :3]
+    def move(s):
+        c = np.empty(len(body.data.vertices)*3, 'f'); body.data.vertices.foreach_get('co', c); c[::3] += s*.25*own['g0']; body.data.vertices.foreach_set('co', c); body.data.update()
+    if apart: move(1)
+    size = k.get('size', 1024); px = bake(sp, (body, film), (high, highc), size, out)
+    if apart: move(-1)
+    base = px['Paint'][..., :3]; data = px['Data']; shade = px['Shade'][..., 0]; nor = px['Normal'][..., :3]
     # Hairs: swatches of their colours, dark at the root.
     rows = int(size*STRIP); r = np.random.default_rng(5)
     if hair is not None:
         c = hair.col[::7]; order = np.argsort(c.sum(1)); q = c[order[np.linspace(0, len(order)-1, SW).astype(int)]]
         for i in range(SW):
             x0, x1 = i*size//SW, (i+1)*size//SW
-            for y_ in range(rows): g = y_/rows; base[y_, x0:x1] = q[i]*(.45+.75*g); data[y_, x0:x1, :3] = (0, 1, .62); shade[y_, x0:x1] = .55+.45*g; nor[y_, x0:x1] = (.5, .5, 1)
+            for y_ in range(rows): g = y_/rows; base[y_, x0:x1] = q[i]*(.45+.75*g); data[y_, x0:x1, :3] = (0, 1, .62 if own is None else .80); shade[y_, x0:x1] = .55+.45*g; nor[y_, x0:x1] = (.5, .5, 1)
     mask = np.stack([np.zeros_like(shade), np.clip(shade*1.05, 0, 1), data[..., 0], 1-data[..., 2]], -1); code = f'SP-{sp}'
     save(os.path.join(out, code+'_BaseColor.png'), np.dstack([base, data[..., 1]]), True, True); save(os.path.join(out, code+'_Normal.png'), nor, False, False); save(os.path.join(out, code+'_Mask.png'), mask, False, True)
     # Levels of detail with their blades.
     levels = [body]
-    for i, want in enumerate(k['tris'][1:], 1):
+    if own is not None:
+        for i in (1, 2, 3): c = solid(f'Body{i}', [made(i)], N, False); lay(c, i); c.data.materials.append(body.data.materials[0]); levels.append(c)
+    for i, want in enumerate(k['tris'][1:] if own is None else (), 1):
         c = body.copy(); c.data = body.data.copy(); sc.collection.objects.link(c); c.name = c.data.name = f'Body{i}'; fewer(c, want); levels.append(c)
     if hair is not None:
         v = hair.co.reshape(-1, 7, 3); root = v[:, :3].mean(1); tip = v[:, 6]; ln = np.linalg.norm(tip-root, axis=1); lum = hair.col[::7].sum(1); rank = np.searchsorted(np.sort(lum), lum)/len(lum); b0 = hair.b[::7, 0]; tot = len(root)
         from mathutils.kdtree import KDTree
-        me = body.data; kd = KDTree(len(me.vertices)); [kd.insert(q.co, i) for i, q in enumerate(me.vertices)]; kd.balance(); score = r.random(tot)**(1/np.maximum(ln, 1e-6)**1.2); pick = np.argsort(-score)
+        me = body.data; kd = KDTree(len(me.vertices)); [kd.insert(q.co, i) for i, q in enumerate(me.vertices)]; kd.balance(); score = r.random(tot)**(1/np.maximum(ln, 1e-6)**(1.2 if own is None else .6)); pick = np.argsort(-score)
         for o, n in zip(levels, k['hair']):
             if n == 0: continue
-            s = pick[:n]; n = len(s); d = tip[s]-root[s]; axis = np.cross(d, r.normal(size=(len(s), 3))); axis /= np.linalg.norm(axis, axis=1, keepdims=True); wide = np.minimum(.0085, .0016*math.sqrt(tot/n))*(1 if sp != '11' else .8); a, b_, c = root[s]-d*.10-axis*wide/2, root[s]-d*.10+axis*wide/2, tip[s]+d*.06
+            s = pick[:n]; n = len(s); d = tip[s]-root[s]; axis = np.cross(d, r.normal(size=(len(s), 3))); axis /= np.linalg.norm(axis, axis=1, keepdims=True); wide = np.minimum(.0085, .0016*math.sqrt(tot/n))*(1 if sp != '11' else .8)
+            if own is not None: wide = (np.clip(ln[s]*.055, .0009, .0020)*(k['hair'][0]/n)**.4)[:, None]
+            a, b_, c = root[s]-d*.10-axis*wide/2, root[s]-d*.10+axis*wide/2, tip[s]+d*.06
             co = np.stack([a, b_, c], 1).reshape(-1, 3); p = object.__new__(Piece); p.co = co; p.tri = np.arange(len(co)).reshape(-1, 3); p.b = np.c_[np.repeat(b0[s], 3), np.zeros(len(co), 'i')]; p.w = np.tile([1., 0.], (len(co), 1)); h = solid('h', [p], N, False)
             u = h.data.uv_layers.new(name='UVMap'); x = (np.minimum(SW-1, (rank[s]*SW).astype(int))+.5)/SW; e = STRIP/rows; u.data.foreach_set('uv', np.stack([np.stack([x-.004, np.full(n, 1.5*e)], 1), np.stack([x+.004, np.full(n, 1.5*e)], 1), np.stack([x, np.full(n, STRIP-3*e)], 1)], 1).astype('f').ravel()); h.data.materials.append(o.data.materials[0])
             nn = np.array([me.vertices[kd.find(q)[1]].normal for q in root[s]]); dn = d/np.linalg.norm(d, axis=1, keepdims=True); nn = nn*.8+dn*.35; nn /= np.linalg.norm(nn, axis=1, keepdims=True)

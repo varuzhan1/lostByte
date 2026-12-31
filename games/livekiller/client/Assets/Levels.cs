@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using Rift;
 
-// The campaign "Swarm Protocol": three chapters, five cards with pictures, a line about the chosen mission.
+// The campaign "Swarm Protocol": six chapters, five cards with pictures, a line about the chosen mission.
 // The rules of opening, the stars and the coins live in Core (Progress, Bill): the page only shows them.
 public partial class Arena {
     enum Sheet { None, Grade, Coins, Mission }
@@ -29,12 +29,17 @@ public partial class Arena {
     int First(int chapter)=>Array.FindIndex(story.quests,q=>q.chapter==chapter);
     string ChapterName(int n)=>(ru?story.chaptersRu:story.chaptersEn)[n-1];
     void Advise(string s){hint=s;hintTill=Time.unscaledTime+2.6f;}
-    void Launch(Quest q){quest=q;playedAt=Time.unscaledTime;Calibrate(true);}
+    void Launch(Quest q){quest=q;playedAt=Time.unscaledTime;if(!Warns(q))Calibrate(true);}
+    // Why a mission is still closed: the one before it, or the rank of the account.
+    string Why(int i){
+        var before=story.quests[i-1];if(progress.Stars(before.id)==0)return T("Win the mission «","Пройди задание «")+Name(before)+T("» first","», чтобы открыть это");
+        return T("Account level ","Нужен уровень аккаунта ")+story.quests[i].rank+T(" is needed, now ",", сейчас ")+progress.Rank;
+    }
     // The first mission that has not been won yet; in a finished chapter the last one.
     void ShowChapter(int n){
         int from=story.quests[chosen].chapter;if(n==from||n<1||n>story.chaptersEn.Length)return;
         int i=First(n);
-        if(!progress.Open(story.quests,i)){Advise(T("Win the chapter «","Пройди главу «")+ChapterName(n-1)+T("» to open this one","», чтобы открыть эту"));Sfx(Fx.Click);return;}
+        if(!progress.Open(story.quests,i)){Advise(progress.Stars(story.quests[i-1].id)>0?Why(i):T("Win the chapter «","Пройди главу «")+ChapterName(n-1)+T("» to open this one","», чтобы открыть эту"));Sfx(Fx.Click);return;}
         while(progress.Stars(story.quests[i].id)>0&&i+1<story.quests.Length&&story.quests[i+1].chapter==n)i++;
         turnTo=n>from?1:-1;turnAt=Time.unscaledTime;hintTill=0;Choose(i);
     }
@@ -86,11 +91,13 @@ public partial class Arena {
         Sheets();
     }
     void Tab(int n,int chapter){
-        var place=At(213+(n-1)*418,124,407,82);var r=Deep(place);bool on=n==chapter,open=progress.Open(story.quests,First(n));int won=0,all=0;
+        // The chosen chapter is wide and has its name, the others only their number.
+        const float broad=527,small=198,gap=14;float left=47+(n-1)*(small+gap)+(n>chapter?broad-small:0);
+        bool on=n==chapter;var place=At(left,124,on?broad:small,82);var r=Deep(place);bool open=progress.Open(story.quests,First(n));int won=0,all=0;
         foreach(var q in story.quests)if(q.chapter==n){all++;if(progress.Stars(q.id)>0)won++;}
         Nine(r,on?plateHot:plate,on||open?1:.55f);Color c=on?night:open?HudTheme.Second:HudTheme.Off;
-        Say(Inside(r,.07f,0,.68f,1),ChapterName(n).ToUpperInvariant(),40,c);
-        if(open)Say(Inside(r,.77f,0,.18f,1),won+"/"+all,29,c);else Sign(Inside(r,.80f,.22f,.12f,.56f),"Locked",c);
+        if(on){Say(Inside(r,.05f,0,.76f,1),n+". "+ChapterName(n).ToUpperInvariant(),38,c);Say(Inside(r,.83f,0,.13f,1),won+"/"+all,29,c);}
+        else{Say(Inside(r,.04f,0,.66f,1),T("CH. ","ГЛАВА ")+n,25,c);if(open)Say(Inside(r,.70f,0,.26f,1),won+"/"+all,24,c);else Sign(Inside(r,.70f,.24f,.22f,.52f),"Locked",c);}
         if(Press(new Rect(place.x,place.y-3,place.width,place.height+8)))ShowChapter(n);
     }
     void MissionCard(int i,Rect place,float come){
@@ -114,7 +121,7 @@ public partial class Arena {
         if(open)Stars(Inside(r,.14f,.865f,.72f,.095f),stars,starredAt[i]>0?had:3,starredAt[i]);
         Veil(r,come);
         if(!Press(place))return;
-        if(open)Choose(i);else Advise(T("Win the mission «","Пройди задание «")+Name(story.quests[i-1])+T("» first","», чтобы открыть это"));
+        if(open)Choose(i);else Advise(Why(i));
     }
     void Panel(Quest q){
         float now=Time.unscaledTime,fresh=Calm?1:Ease((now-Mathf.Max(chosenAt,turnAt))/.15f),come=Come(6);var c=white;c.a=.3f+.7f*fresh;
@@ -179,7 +186,7 @@ public partial class Arena {
         Label(At(684,188,760,104),T(q.briefEn,q.briefRu),Pt(29),HudTheme.Second);
         int row=0;void Line(string name,string value){float y=300+row++*54;Say(At(684,y,250,48),name,26,HudTheme.Highlight,false);Say(At(944,y,500,48),value,28,white,false);}
         Line(T("Goal","Цель"),Aim(q));
-        if(q.goal=="boss")Line(T("Boss","Босс"),Name(q));
+        if(q.goal=="boss")Line(T("Boss","Босс"),Name(q));else if(q.champion>0){var b=config.balance.breeds[q.champion-1];Line(T("Leader","Вожак"),T(b.en,b.ru));}
         if(q.Rooms>1)Line(T("Rooms or stages","Комнат или этапов"),q.Rooms.ToString());
         if(q.silent)Line(T("Special","Особенность"),T("No signs, only the sound","Без указателей, только звук"));
         Line(T("Difficulty","Сложность"),Named(config.balance.grades[grade]));

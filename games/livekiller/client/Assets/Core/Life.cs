@@ -27,6 +27,7 @@ public class Errand {
     public bool gun;                       // with one of the weapons of the player
     public bool duel;                      // only while the network duel is on
     public int tier;                       // 1 simple, 2 medium, 3 hard: a day has one of each
+    public string beast;                   // the card of the bestiary that also opens this task
     public string mode;public int champion;   // a trial of the week: this mode gets another boss in that week (Beasts.cs); 0: its own one
     public bool boss;
 }

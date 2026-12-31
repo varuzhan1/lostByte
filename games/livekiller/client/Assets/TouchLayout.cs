@@ -21,7 +21,7 @@ public struct TouchLayout {
             float u=(a-CX)/w*2,v=(b-CY)/h*2;return u*u+v*v<1;
         }
     }
-    public Pad fire,aim,reload,swap,pause,stick,kit;
+    public Pad fire,aim,reload,swap,pause,stick,kit,change;      // change: the other weapon, near the thumb that fires
     public float k,x0,y0,x1,y1;      // the size of one pixel of the picture; the edges of the safe area
     // The medkit, the reload and the fire have one diameter, the owner's rule of build 22. The aim lies in the lower corner of the other thumb.
     const float Edge=40,Gap=18,More=7,Free=298;      // More: a finger may miss the picture of a button by so much. Free: here the middle of the picture begins, in units
@@ -50,6 +50,8 @@ public struct TouchLayout {
         aim=Place(left,room,Edge+a+(r-a)*.4f,aimY,a);
         reload=Place(left,room,side,midY,r);
         fire=Place(!left,inset,44+r,high-70-r-rise,r);
+        float c=68*f,under=(pause.y+pause.h-y0)/k+c+More+(left?72:48);      // under the pause and the points
+        change=Place(!left,inset,44+r,System.Math.Max(under,high-70-2*r-rise-Gap-14-c),c);
     }
     static float Aside(float want,float down){return (float)System.Math.Sqrt(System.Math.Max(0,want*want-down*down));}
     Pad Place(bool right,float inset,float side,float down,float radius){
@@ -63,6 +65,7 @@ public struct TouchLayout {
         reload=Corner(left,inset,up,sx+86*f,sy+243*f,60*f);
         fire=Corner(!left,inset,up,fx,fy,132*f);
         aim=Corner(!left,inset,up,fx-39*f,fy+221*f,56*f);
+        change=Corner(!left,inset,up,fx+112*f,fy+192*f,58*f);
         // The largest buttons, raised to the very top, stop under the panel of cartridges.
         kit.y=System.Math.Max(kit.y,swap.y+swap.h+1);
     }

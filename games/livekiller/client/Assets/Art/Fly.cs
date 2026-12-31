@@ -17,6 +17,7 @@ public sealed class Fly : MonoBehaviour
             var back=Quaternion.Inverse(t.parent.rotation)*model.rotation;
             x=back*Vector3.right; y=back*Vector3.up; z=back*Vector3.forward;
         }
+        public bool At(out Vector3 p) { p=bone?bone.position:Vector3.zero; return bone; }
         public void Turn(float a,float b,float c)
         {
             if(bone) bone.localRotation=Quaternion.AngleAxis(b,y)*Quaternion.AngleAxis(a,x)*Quaternion.AngleAxis(c,z)*rest;
@@ -140,6 +141,12 @@ public sealed class Fly : MonoBehaviour
         Pose(0);
     }
     public void Struck() { hit=1; if(beast) beast.Struck(); }
+    // Where its feet are now, for the shadows under them.
+    public int Soles(Vector3[] list)
+    {
+        if(beast) return beast.Soles(list); if(!body||Nest||settle<.6f) return 0;
+        int n=0; for(int i=0;i<6;i++) if(feet[i].At(out var p)) list[n++]=p; return n;
+    }
     // The last hit: the wings stop, the body turns over and drops to the floor.
     public void Fall(Stack<GameObject> pool,Vector3 way,List<Rift.Surface> found)
     {

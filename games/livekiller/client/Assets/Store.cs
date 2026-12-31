@@ -134,9 +134,11 @@ public partial class Arena {
         int at=viewing==Emitter.Swatter?0:viewing+1;
         int hit=Line(config.weapons.Length,at,(i,r)=>{int g=Shelved(i);Thumb(Inside(r,.08f,.06f,.84f,.62f),g,PaintOf(g),white);Tag(r,shop.Price(g),Owns(g),g==weapon,false);});
         if(hit>=0&&hit!=at){viewing=Shelved(hit);Face();}
-        Say(At(1155,690,462,44),Handling(config.weapons[viewing]),22,HudTheme.Second);
+        Say(At(1155,690,462,44),Slot(viewing)+Handling(config.weapons[viewing]),22,HudTheme.Second);
         MainGun(At(1155,748,462,137));
     }
+    // The swatter is always in the first hand, the second place belongs to one bought weapon.
+    string Slot(int g)=>g==Emitter.Swatter?T("Slot 1, always with you. ","Слот 1, всегда с тобой. "):g==progress.Second(story)?T("Slot 2. ","Слот 2. "):"";
     // Buy, choose or chosen: the same button in the shop and in the arsenal.
     void MainGun(Rect r){
         int g=viewing;

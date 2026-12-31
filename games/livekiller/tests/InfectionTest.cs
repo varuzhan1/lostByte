@@ -90,7 +90,7 @@ static class InfectionTest {
  // The missions of the story keep their goals. The infection only follows them and is gone at the end.
  static void Stories(){
     foreach(var q in story.quests)for(int seed=1;seed<=2;seed++){
-        var m=StoryLike(q,seed);string who=q.id+"/"+seed;Check(m.done&&m.outcome==1,who+" "+m.outcome+" left "+m.Left);Check(m.infection!=null&&!m.infection.own,who);
+        var m=StoryLike(q,seed);string who=q.id+"/"+seed;Check(m.done&&m.outcome==1,who+" "+m.outcome+" left "+m.Left);Check(m.infection!=null&&m.infection.own==(q.goal=="infection"),who);
         for(int k=0;k<60*6&&m.Fade(1/60.0);k++){}Check(m.infection.level==0&&m.infection.blooms.Count==0,who+": green is left "+m.infection.level);
     }
     var a=New(1,1,0,null,"1-1");Check(a.infection.level==n.plague.campaign[0],"the first mission begins at "+a.infection.level);
@@ -99,7 +99,7 @@ static class InfectionTest {
     var m=new Mission(q,Emitter.Arsenal(),n,null,seed,n.grades[0],0);m.bare=true;m.Stand(0,0,0,0);m.Refit(Room());double last=101;int room=0;
     for(int i=0;i<120*500&&!m.done;i++){
         m.hp=100;m.Update(1/120.0);if(m.resting)m.NextRoom(true);if(m.stage!=room){room=m.stage;last=101;}
-        Check(m.infection.level<=last+.3,q.id+": it grows in a mission of the story");last=m.infection.level;
+        Check(q.goal=="infection"||m.infection.level<=last+.3,q.id+": it grows in a mission of the story");last=m.infection.level;
         if(i%40==0){var u=m.units.FirstOrDefault(o=>o.stage!=Stage.Spawn);if(u!=null){m.cooldown=0;m.rounds[0]=9;m.Fire(u);}}
         if(i%120==0)Places(m,q.id);
     }

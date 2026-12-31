@@ -32,14 +32,15 @@ public partial class Arena {
         q.goal=="waves"?T("Survive the waves: ","Отрази волны: ")+q.waves.Length:q.Extra?T("Bring down the Queen in time","Победи Королеву, пока есть время"):T("Defeat: ","Победи: ")+Name(q);
     static string Dots(int stars)=>stars>=3?"★★★":stars==2?"★★☆":stars==1?"★☆☆":"☆☆☆";
     void StartMission(){
-        solo=new Mission(quest,tuned,config.balance,null,++games*7919+System.Environment.TickCount,Hard,weapon);
+        solo=new Mission(quest,tuned,config.balance,null,++games*7919+System.Environment.TickCount,Hard,weapon,progress.Closed(config.balance,quest));
         mission.zones.Confirm(0,0,0);      // the place where the player stands now is the first room
-        var wild=quest.level.breeds;if(wild!=null)for(int i=0;i<wild.Length;i++)if(wild[i]>0)Forge.Warm(i+1);
-        if(quest.champion>0)Forge.Warm(quest.champion);
+        var wild=quest.level.breeds;if(wild!=null)for(int i=0;i<wild.Length;i++)if(wild[i]>0&&!mission.Shut(i+1))Forge.Warm(i+1);
+        void Warm(int breed){if(breed>0&&!mission.Shut(breed))Forge.Warm(breed);}
+        Warm(quest.champion);
         // The stages bring their own guests; both bosses may come.
-        if(mission.Outbreak){var of=config.balance.plague.breeds;for(int b=0;b<12;b++)for(int s=0;s<5;s++)if(of[s*12+b]>0){Forge.Warm(b+1);break;}Forge.Warm(mission.bossBreed);Forge.Warm(Match.Spider);}
-        toldNews=0;newsNow=Rift.News.None;feltBoss=0;if(quest.goal=="endless"){Forge.Warm(Match.Mother);Forge.Warm(Match.Parasite);}
-        if(wild!=null&&wild.Length>3&&wild[3]>0||quest.champion==Match.Mother)Forge.Warm(Match.Spider);
+        if(mission.Outbreak){var of=config.balance.plague.breeds;for(int b=0;b<12;b++)for(int s=0;s<5;s++)if(of[s*12+b]>0){Warm(b+1);break;}Warm(mission.bossBreed);Warm(Match.Spider);}
+        toldNews=0;newsNow=Rift.News.None;feltBoss=0;if(quest.goal=="endless"){Warm(Match.Mother);Warm(Match.Parasite);}
+        if(wild!=null&&wild.Length>3&&wild[3]>0||quest.champion==Match.Mother)Warm(Match.Spider);
         fitted=!feed.Spatial;mission.bare=feed.Spatial;sign=0;levelAt=Time.time;
     }
     Covers covers;
@@ -72,11 +73,11 @@ public partial class Arena {
     bool Owns(int gun)=>progress.Has(story,gun);
     int Following(int gun){
         if(hunting)return Hunt.Kit[(System.Array.IndexOf(Hunt.Kit,gun)+1)%Hunt.Kit.Length];
-        if(!duel)return progress.After(story,gun,config.weapons.Length);
+        if(!duel)return progress.Other(story,gun);      // the swatter and the second weapon
         for(int i=1;i<=10;i++)if(Owns((gun+i)%10))return (gun+i)%10;      // a duel knows only the ten weapons with cartridges
         return 0;
     }
-    void Take(int gun){if(!Owns(gun))return;weapon=viewing=gun;progress.gun=Story.Id(gun);Keep();}
+    void Take(int gun){if(!Owns(gun))return;weapon=viewing=gun;progress.Hold(story,gun);Keep();}
     void Rewards(){
         rig.closed=page==Page.Reward&&Time.unscaledTime-rewardFrom<OpenAt;
         Hands.Wear(page==Page.Gloves?fitting:progress.Glove(shop));
@@ -186,6 +187,7 @@ public partial class Arena {
         bool right=p.x>0;float x=right?Mathf.Min(925,480+half-44):Mathf.Max(3,480-half+8);
         // Beside the large buttons of the hand, not on them.
         float y=205;if(right==left&&pads.stick.w==0){x=right?pads.kit.x-40:pads.kit.x+pads.kit.w+4;y=pads.kit.y+4;}
+        var c=pads.change;if(c.w>0&&x<c.x+c.w&&x+36>c.x&&y<c.y+c.h&&y+44>c.y){x=right?c.x-40:c.x+c.w+4;y=c.y+c.h/2-22;}
         int big=danger?34:called?30+Mathf.RoundToInt(6*Mathf.PingPong(Time.time*2,1)):27;
         Shade(new Rect(x,y,36,44),right?"►":"◄",big,danger?orange:cyan);
     }

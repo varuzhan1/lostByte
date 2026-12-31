@@ -113,7 +113,7 @@ static class PolishTest {
     var seen=new HashSet<int>();
     foreach(var q in story.quests.Where(q=>q.nests>0))for(int seed=1;seed<=5;seed++){
         var m=New(q.id,seed);var nests=m.units.Where(u=>u.kind==Mission.Nest).ToArray();
-        foreach(var u in nests){seen.Add(u.skin);Check(u.skin>=Mission.NestWet&&u.skin<=Mission.NestLeaf&&(u.skin==Mission.NestLeaf)==(q.chapter==3),"a model of "+q.id);}
+        foreach(var u in nests){seen.Add(u.skin);Check(u.skin>=Mission.NestWet&&u.skin<=Mission.NestLeaf&&(u.skin==Mission.NestLeaf)==(q.chapter>2),"a model of "+q.id);}
         // Whoever comes out belongs to the nest.
         for(int i=0;i<120*40&&!m.done;i++){m.hp=100;m.Update(1/120.0);foreach(var u in m.units)if(u.home!=null&&u.kind<4&&u.home.skin!=Mission.NestLeaf){bool big=u.kind>1;if(q.level.mix[big?0:2]+q.level.mix[big?1:3]>0&&q.level.mix[big?2:0]+q.level.mix[big?3:1]>0)Check(big==(u.home.skin==Mission.NestPear),"a stranger out of a nest in "+q.id+": "+u.kind+" of "+u.home.skin);}}
     }

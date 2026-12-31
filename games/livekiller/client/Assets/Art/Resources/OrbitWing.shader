@@ -11,10 +11,12 @@ Shader "Orbit/Wing"
             Blend SrcAlpha OneMinusSrcAlpha
             Cull Off
             CGPROGRAM
+            #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
             #include "RoomDepth.cginc"
+            #include "RoomLight.cginc"
             sampler2D _MainTex; float _Veil; half4 _Room;
             struct Film
             {
@@ -50,8 +52,10 @@ Shader "Orbit/Wing"
                 half nv=abs(dot(n,v));
                 half still=step(f.uv.x,.5);
                 half3 play=.5+.5*cos(6.283*(nv*1.4+f.uv.y*1.3+half3(0,.33,.67)));
-                half glint=pow(saturate(abs(dot(n,normalize(v+half3(-.3,.9,-.2))))),24)*still;
+                half glint=pow(saturate(abs(dot(n,normalize(v+RoomKey(half3(-.309,.928,-.206)))))),24)*still;
                 c.rgb=lerp(c.rgb,c.rgb*.6+play*.5,.18*still)+glint*.35;
+                // The room is seen in the film where the eye looks along it.
+                half edge=pow(1-nv,3)*still; c.rgb+=RoomSeen(half3(.42,.45,.47),reflect(-v,n),.35)*edge*.30;
                 c.rgb*=_Room.rgb;
                 c.a=saturate(c.a+c.a*(1-nv)*.5+glint*.22*step(.02,c.a))*(1-_Veil*.9)*seen;
                 return c;

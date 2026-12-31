@@ -128,6 +128,7 @@ public partial class Arena {
                     if(stickFinger<0){if(Time.unscaledTime-stickTap<.3f){int pressed=fireFinger;Center();fireFinger=pressed;}stickTap=Time.unscaledTime;stickFinger=id;}
                 }
                 else if(pads.swap.Hit(p.x,p.y)){Push(Key.Ammo);Next();}
+                else if(pads.change.Hit(p.x,p.y)){Push(Key.Change);Next();}
                 else if(pads.reload.Hit(p.x,p.y)){Push(Key.Reload);Recharge();}
                 else if(!duel&&lookFinger<0)lookFinger=id;
             }

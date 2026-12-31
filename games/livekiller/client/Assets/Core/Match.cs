@@ -63,7 +63,7 @@ public partial class Unit {
     } }
     // Its senses, see Sense.cs: the thing before it, the way along it, the last good place.
     public bool near,solid,safe,hid,blind;
-    public int turn,nearSince,senseAt,markAt,tried;
+    public int turn,nearSince,senseAt,markAt,tried,backing;
     public double sx,sy,sz,bx,by,bz,nx,ny,nz,tx,ty,tz,ox,oy,oz,mx,my,mz;
     public bool cloak;           // a boss that hides like a ghost
     // How much of it cannot be seen, 0 to 1. Always in full view while it threatens and after a hit.
@@ -255,7 +255,7 @@ public partial class Match {
     protected static double Around(Level l){return Math.PI*(l.around<=0?1:Math.Min(1,l.around));}
     // It comes from the edge of the room at any side.
     protected void Enter(Unit u,Level l){
-        if(u.Crawls){if(Emerge(u,l))return;if(u.kind==4){Become(u,Parasite);}else Plainly(u);}      // no ground has been found: something with wings comes
+        if(u.Crawls){if(Emerge(u,l))return;if(u.kind==4&&!Shut(Parasite)){Become(u,Parasite);}else Plainly(u);}      // no ground has been found: something with wings comes
         if(u.Chief)u.next=tick+Ticks(4);
         u.offset=Next(-3,3);
         double a=Entry(l),d=l.far+.5;
@@ -627,6 +627,7 @@ public partial class Match {
     public int lastHarm,biteMood;      // of the last bite; "bites" counts the accepted ones, each has one signal
     public double biteX,biteZ;         // where it came from
     public bool Protected { get { return tick<safeUntil; } }
+    public int Left(int gun){return guns[gun].mode==FireMode.Swing?1:rounds[gun];}
     public void Choose(int gun){weapon=gun;recharge=0;charge=swing=-1;}      // an interrupted reload gives nothing
     public bool Reload(){
         if(done||Held||Swings||recharge>0||rounds[weapon]>=guns[weapon].magazine) return false;

@@ -23,6 +23,7 @@ Shader "Orbit/Film"
             #pragma fragment frag
             #include "UnityCG.cginc"
             #include "RoomDepth.cginc"
+            #include "RoomLight.cginc"
             sampler2D _MainTex,_Mask; float _Veil,_Flare; half4 _Room;
             struct Film { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; half3 n : TEXCOORD1; half3 v : TEXCOORD2; float4 screen : TEXCOORD3; };
             Film vert(appdata_base v)
@@ -34,9 +35,9 @@ Shader "Orbit/Film"
             {
                 half4 c=tex2D(_MainTex,f.uv); half4 m=tex2D(_Mask,f.uv); half3 v=normalize(f.v),n=normalize(f.n);
                 half nv=abs(dot(n,v)),edge=pow(1-nv,3);
-                half glint=pow(saturate(abs(dot(n,normalize(v+half3(-.3,.9,-.2))))),28);
+                half glint=pow(saturate(abs(dot(n,normalize(v+RoomKey(half3(-.309,.928,-.206)))))),28);
                 half3 play=.5+.5*cos(6.283*(nv*1.3+f.uv.y+half3(0,.33,.67)));
-                half3 lit=c.rgb*(.55+.6*nv)*m.g+play*.05*c.a+glint*.45+edge*half3(.20,.24,.22);
+                half3 lit=c.rgb*(.55+.6*nv)*m.g+play*.05*c.a+glint*.45+edge*RoomSeen(half3(.42,.50,.46),reflect(-v,n),.3)*.48;
                 lit=lit*_Room.rgb+c.rgb*m.b*_Flare*.45;
                 return half4(lit,saturate(c.a+edge*.25*step(.02,c.a)+glint*.3*step(.02,c.a))*(1-_Veil)*(1-RoomHides(f.screen)));
             }

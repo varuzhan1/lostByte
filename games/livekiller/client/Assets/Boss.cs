@@ -51,5 +51,6 @@ public partial class Arena {
             want=Color.Lerp(Color.white,feed.Warmth,.35f)*power;
         }
         lamp=Color.Lerp(lamp,want,1-Mathf.Exp(-3*Time.deltaTime));lamp.a=1;Shader.SetGlobalColor(Lamp,lamp);
+        RoomLight.Step(effective==0||duel?null:feed.Around,feed.AroundBytes,feed.AroundTurn,Time.deltaTime);
     }
 }

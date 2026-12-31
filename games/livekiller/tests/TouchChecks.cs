@@ -20,7 +20,7 @@ public static class TouchChecks {
             foreach(float lift in new[]{0,10,35}){
                 float wide=safe[0]/s,high=safe[1]/s;
                 var p=new TouchLayout(left,inset,lift,size,wide,high,tilt);
-                var slots=tilt?new[]{p.aim,p.fire,p.reload,p.swap,p.pause,p.stick,p.kit}:new[]{p.aim,p.fire,p.reload,p.swap,p.pause,p.kit};
+                var slots=tilt?new[]{p.aim,p.fire,p.reload,p.swap,p.pause,p.stick,p.kit,p.change}:new[]{p.aim,p.fire,p.reload,p.swap,p.pause,p.kit,p.change};
                 foreach(var a in slots){
                     int intersections=0;
                     foreach(var b in slots){
@@ -30,7 +30,7 @@ public static class TouchChecks {
                        !a.Hit(a.x+a.w/2,a.y+a.h/2)||a.Hit(a.x+a.w,a.y)||a.Hit(480,240))
                         throw new Exception("control overlap or displaced hit region: "+string.Join(" ",new[]{safe[0],safe[1],size,inset,lift,Array.IndexOf(slots,a),intersections,a.x-p.x0,p.x1-a.x-a.w,a.y-p.y0,p.y1-a.y-a.h,a.w*s,a.h*s}));
                 }
-                if((p.fire.x<480)!=left||(p.reload.x>480)!=left||(p.kit.x>480)!=left||(p.aim.x>480)!=(tilt?!left:left)||tilt&&(p.stick.x>480)!=left)throw new Exception("handedness");
+                if((p.fire.x<480)!=left||(p.change.x<480)!=left||(p.reload.x>480)!=left||(p.kit.x>480)!=left||(p.aim.x>480)!=(tilt?!left:left)||tilt&&(p.stick.x>480)!=left)throw new Exception("handedness");
                 // Nothing lies in the middle of the picture, where the flies are.
                 foreach(var a in slots)for(float x=300;x<=660;x+=20)for(float y=130;y<=300;y+=20)if(a.Hit(x,y))throw new Exception("the middle is covered");
                 if(!tilt){

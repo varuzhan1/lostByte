@@ -1,4 +1,4 @@
-# The pictures of the fifteen missions of the campaign. Own scenes; the flies FLY-01...06 and the nests N01...03 are the approved models.
+# The pictures of the thirty missions of the campaign. Own scenes; the flies FLY-01...06 and the nests N01...03 are the approved models.
 # blender -b --factory-startup -P missions.py -- STUDIO OUT WIDTH SAMPLES [id ...]
 import os,sys; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from insect import *
@@ -259,7 +259,103 @@ def m35():      # the Mutant spits
         con=wall('con',(.13,.12,.14),.8,.5); box((0,3.4,1),(9,.2,6),con,0)
     boss(6,lambda m,w:(tint(m,(.13,.035,.19),.62),tint(w,(.55,.35,.75),.35,None,None,True)),floor,(0,0,-158),(-.10,-1.75,.16),(.0,0,.06),42,3.4,.15,(((-1.2,-1.5,1.7),(0,0,0),.7,52,(.86,.90,1)),((1.3,1.2,1.4),(0,0,.1),.8,115,(.60,1,.55)),((-1.6,1.2,.8),(0,0,0),.6,70,(.68,.45,1)),((-.4,-1.0,-.2),(0,-.3,.1),.2,1.2,(.2,1,.1))),spikes)
 
-for name in ONLY or ['1-1','1-2','1-3','1-4','1-5','2-1','2-2','2-3','2-4','2-5','3-1','3-2','3-3','3-4','3-5']:
+# ---------- chapters 4, 5 and 6: the infected creatures, the approved models of the specimens ----------
+SPECIMENS=os.path.join(WORK,'Specimens04-08')
+# frame: of the action "Move + Attack"; the length of the body becomes 1. The snake is the one of the game, laid down by its own bones.
+def creature(n,frame=1,length=3.0):
+    key='S%d-%d'%(n,frame)
+    if key in kinds: return kinds[key]
+    with bpy.data.libraries.load(os.path.join(SPECIMENS,'%02d-Motion.blend'%n)) as (f,t): t.objects=[o for o in f.objects if o!='Studio']
+    got=[o for o in t.objects if o]; sk=[o for o in got if o.type=='ARMATURE'][0]; kids=[o for o in got if o.type=='MESH']
+    for o in [sk]+kids: bpy.context.collection.objects.link(o); o.hide_render=False
+    for o in kids:
+        o.parent=sk; o.matrix_parent_inverse.identity()
+        for mod in o.modifiers:
+            if mod.type=='ARMATURE': mod.object=sk
+    freeze(sk,frame); sk.location=(0,-90,0); kinds[key]=(sk,kids); sk['part']=1/length; return kinds[key]
+def put(k,at,turn,size=1): return fly(k,at,turn,size*k[0]['part'])
+def serpent(at,turn,size,bend):
+    path=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../client/Assets/Resources/Beasts/SP-08')
+    had=set(bpy.data.objects); bpy.ops.import_scene.fbx(filepath=path+'.fbx',use_anim=False); got=[o for o in bpy.data.objects if o not in had]
+    m=bpy.data.materials.new('snake'); m.use_nodes=True; t=m.node_tree; b=t.nodes['Principled BSDF']
+    def tex(name,plain=True):
+        i=t.nodes.new('ShaderNodeTexImage'); i.image=bpy.data.images.load(path+'_'+name+'.png'); i.image.colorspace_settings.name='Non-Color' if plain else 'sRGB'; return i
+    t.links.new(tex('BaseColor',False).outputs[0],b.inputs['Base Color']); q=t.nodes.new('ShaderNodeNormalMap'); t.links.new(tex('Normal').outputs[0],q.inputs['Color']); t.links.new(q.outputs[0],b.inputs['Normal']); b.inputs['Roughness'].default_value=.36
+    sk=[o for o in got if o.type=='ARMATURE'][0]
+    for o in got:
+        if o.type!='MESH': continue
+        if o.name.split('.')[0]!='Body': o.hide_render=True; continue
+        o.data.materials.clear(); o.data.materials.append(m)
+    bend(sk); r=bpy.data.objects.new('hold',None); bpy.context.collection.objects.link(r); sk.parent=r; r.location=at; r.rotation_euler=[R(x) for x in turn]; r.scale=(size,)*3; return sk
+KEY=((-1.3,-1.4,1.8),(0,0,0),.8,62,(.84,.94,1)); GREEN=((1.3,1.3,1.4),(0,0,.1),.8,95,(.62,1,.62)); COLD=((-1.6,1.4,.7),(0,0,0),.6,32,(.68,.88,1))
+def lit(*a):
+    for x in a or (KEY,GREEN,COLD): area(*x)
+def m41():      # a centipede comes down the wall of a corridor
+    con=wall('con',(.19,.20,.19),.85,.35); box((0,.35,0),(6,.2,6),con,0); pipe=metal('pipe',(.10,.11,.11),.45,.8,.4,18)
+    for x in (-.62,.70): rod((x,.12,-3),(x,.12,3),.07,.07,pipe)
+    put(creature(7,20,5.2),(.02,.06,.05),(90,180,14),1.55); s=kind('sit',1); fly(s,(-.44,.18,-.62),(90,0,40),.22); fly(s,(.40,.18,.72),(90,0,-20),.22)
+    lit(((-1.7,-1.5,1.6),(0,0,0),.5,70,(.86,.95,1)),((1.7,-.9,-1.0),(0,0,0),.6,22,(.45,1,.42))); mist((0,-1,0),(4,3.6,4),.03); shot((.25,-2.5,-.55),(0,.1,.02),44,(0,.0,-.35),2.8,.2)
+def m42():      # the raised sting
+    ground(-.30); put(creature(6,1,3.6),(0,.15,-.27),(0,0,28),1.15); lit(); mist((0,3,1),(9,7,5),.014); shot((.10,-1.62,.10),(.0,0,.10),40,(0,-.5,-.1),3.0,.15)
+def curl(way):
+    def go(sk):
+        chain=[b for b in sk.pose.bones if b.name.lower().startswith(('spine','trunk','body','link','neck','bone'))] or list(sk.pose.bones); print('SNAKE',[b.name for b in sk.pose.bones][:40],flush=True)
+        for i,b in enumerate(chain): b.rotation_mode='XYZ'; b.rotation_euler=way(i,len(chain))
+    return go
+def m43(): snake_scene(False)
+def m45(): snake_scene(True)
+def snake_scene(big):
+    ground(-.30,(.040,.040,.036)); serpent((0,.35,-.27) if not big else (0,.45,-.27),(0,0,0),4.6 if not big else 5.6,curl(lambda i,n:(0,0,R(24*math.sin(i*.75)))))
+    if big: window((.2,5.5,1.5),2.2,2.6,3); area((.2,5.2,1.8),(0,0,.2),1.6,190,(.60,.80,1))
+    lit(); mist((0,3,1),(9,7,5),.018 if not big else .04); shot((.16,-1.55,.18 if not big else .06),(.0,.1,-.02),38,(0,-.55,-.1),3.0,.15)
+def m44():      # the guards of the nests
+    con=wall('con',(.19,.185,.165),.85,.25); box((0,.12,0),(6,.2,6),con,0); wood=wall('lath',(.13,.09,.055),.7,.0)
+    for i in range(7): box((0,.0,-1.35+i*.45),(3.2,.05,.07),wood,.004,(0,random.uniform(-3,3),0))
+    for n,at,t,s in ((1,(-.36,-.05,.78),20,.66),(2,(.34,-.05,.30),60,.70),(3,(-.30,-.05,-.30),10,.68),(1,(.34,-.05,-.86),-70,.62)): nest(n,at,(90,0,t),s,1.8)
+    put(creature(4,1),(.26,-.25,.86),(90,0,160),.52); put(creature(6,1,3.6),(-.22,-.22,.24),(90,0,205),.56); put(creature(7,20,5.2),(.02,-.2,-.62),(90,0,75),.86)
+    lit(((-1.7,-2.0,1.9),(0,0,0),.6,95,(.88,.95,1)),((1.6,-.8,-1),(0,-.4,0),.6,18,(.5,1,.45))); shot((.0,-3.4,.0),(0,0,0),46,(0,-.3,0),3.2,.15)
+def m51():      # small and large ones of one species
+    ground(-.30,(.040,.043,.045)); k=creature(9,1); put(k,(.05,.15,-.28),(0,0,24),1.05); put(k,(-.62,1.3,-.28),(0,0,-10),.6); put(k,(.72,1.6,-.28),(0,0,45),.6)
+    put(creature(5,30),(-.30,1.0,.52),(10,0,-20),.55); lit(); spores(60,(-1,-.6,-.2),(1,2,1),.006); mist((0,3,1),(9,7,5),.016); shot((.08,-1.85,.28),(.0,0,.08),42,(0,-.45,0),3.2,.15)
+def m52():      # the largest scorpion before the others
+    ground(-.34); k=creature(6,1,3.6); put(k,(0,.45,-.31),(0,0,-22),1.5); put(creature(2,1),(-.56,-.35,-.31),(0,0,35),.40); put(creature(5,30),(.58,1.1,.80),(10,0,20),.52)
+    con=wall('con',(.13,.13,.12),.8,.5); box((0,3.6,1),(9,.2,6),con,0); lit(((-1.3,-1.4,1.8),(0,0,0),.7,55,(.88,.95,1)),((1.4,1.5,1.5),(0,0,.2),.8,150,(.60,1,.55)),COLD); mist((0,2,1),(8,5,5),.03); shot((.22,-1.95,.02),(.0,0,.22),36,(0,-.5,0),3.2,.15)
+def m53():      # the Queen again, thin as a ghost
+    boss(6,lambda m,w:(tint(m,(.10,.20,.12),.55),ghost(m,.45),ghost(w,.25)),lambda:(ground(-.44),eggs(-.35,150,.62,size=.055),[fly(kind('house',1,110),p,(8,10,z),.42) for p,z in (((-.72,1.2,.85),200),((.70,1.6,1.05),150),((.05,2.2,1.25),180))]),(0,0,-205),(.12,-1.72,.26),(.03,0,.04),41)
+def m54():      # the mother of horseflies has grown horns
+    boss(5,lambda m,w:tint(m,(.10,.16,.07),.55),lambda:ground(-.42,(.036,.040,.034)),(0,0,-138),(-.14,-1.75,-.02),(-.02,0,.04),42,3.2,.15,None,spikes)
+def m55():      # the mother of the spiders on her eggs
+    ground(-.36,(.036,.034,.036)); eggs(-.33,190,.85,size=.05); put(creature(10,1),(0,.35,-.28),(0,0,14),1.15); k=creature(4,1)
+    for at,z,s in (((-.55,-.52,-.31),35,.26),((.52,-.38,-.31),-20,.24),((.74,.7,-.31),10,.28)): put(k,at,(0,0,z),s)
+    lit(); mist((0,3,1),(9,7,5),.018); shot((.06,-1.95,.34),(.0,0,.06),40,(0,-.5,0),3.2,.15)
+def roots(seed,count,z=None,wallat=None):
+    m=metal('root',(.05,.075,.03),.35,0,.6,20,(.12,.9,.05),.10); random.seed(seed)
+    for i in range(count):
+        a=random.uniform(0,6.283); p=Vector((0,0,0)); w=random.uniform(.012,.030)
+        for j in range(9):
+            a+=random.uniform(-.55,.55); q=p+Vector((math.cos(a),math.sin(a),0))*.17; f=lambda v:(v.x,v.y+1.6,z) if wallat is None else (v.x,wallat,v.y)
+            rod(f(p),f(q),w,w*.86,m); ball(f(q),(w,)*3,m,parts=10); p=q; w*=.86
+def m61():      # a green room
+    con=wall('con',(.15,.18,.15),.8,.5); flo=wall('floor',(.07,.085,.07),.22,.3); room(3.4,6,3,con,flo,1); window((.4,5.9,1.6),1.1,1.4,2.2); roots(4,16,.02); roots(9,12,None,5.86)
+    for n,at,t in ((2,(0,1.6,.10),0),(1,(-1.0,3.2,.08),40),(3,(.95,3.8,.08),80)): nest(n,at,(0,0,t),.8,3.2)
+    put(creature(2,1),(-.35,.75,.03),(0,0,200),.42); fly(kind('house',1,110),(.35,1.0,1.35),(8,10,160),.34); fly(kind('house',1,110),(-.42,2.1,1.7),(8,10,200),.34)
+    area((.4,5.6,1.8),(0,1,.4),1.1,90,(.62,.95,.75)); area((-1.1,-.8,2.4),(0,1.6,0),.6,52,(.82,.95,1)); area((0,1.7,.55),(0,1.7,0),.4,7,(.25,1,.15)); mist((0,3,1.5),(3.3,6,2.9),.06,(.62,.95,.70)); shot((.1,-1.5,1.25),(0,1.9,.72),33,(0,1.4,.3),3.2,.25)
+def m62():      # six nests on roots
+    con=wall('bark',(.15,.17,.14),.85,.28); box((0,0,0),(6,.2,6),con,0); roots(3,26,None,-.12); random.seed(5)
+    for i,at in enumerate(((-.38,.92),(.40,.66),(-.02,.16),(-.50,-.42),(.46,-.36),(.04,-.98))): nest(i%3+1,(at[0],-.10,at[1]),(90,0,i*50),.60,2.0)
+    put(creature(9,1),(.30,-.16,.22),(90,0,150),.44); fly(kind('house',1,110),(-.30,-.8,.55),(15,20,-140),.26); fly(kind('house',1,110),(.42,-.9,-.70),(5,-10,150),.26)
+    lit(((-1.8,-1.5,2.0),(0,0,.1),.7,80,(.86,.95,1)),((1.8,-.9,-1.2),(0,0,0),.6,24,(.45,1,.40))); shot((-.10,-3.35,.02),(0,0,0),48,(0,-.2,0),2.8,.1)
+def m63():      # the Mutant before the source
+    def floor(): ground(-.30,(.030,.036,.030)); nest(2,(.0,1.7,.42),(62,0,0),1.25,3.4); nest(3,(-.62,2.0,.10),(50,0,40),.8,3); nest(1,(.66,2.0,.12),(50,0,-30),.8,3)
+    boss(6,lambda m,w:(tint(m,(.08,.10,.06),.70),tint(w,(.45,.75,.40),.35,None,None,True)),floor,(0,0,-164),(.10,-1.70,.10),(.0,0,.07),40,3.2,.15,None,spikes)
+def m64():      # the first one
+    ground(-.62); put(creature(12,1,2.6),(0,.15,-.95),(0,0,10),1.10); roots(6,12,-.57); spores(110,(-1,-.8,-.5),(1,2,1.2),.007); lit(); area((0,.1,.25),(0,-.6,0),.3,4,(.3,1,.2)); mist((0,3,1),(9,7,5),.022); shot((.06,-2.15,.12),(.0,0,.06),42,(0,-.4,.1),3.2,.15)
+def m65():      # the source itself, in its hall
+    con=wall('con',(.12,.15,.12),.8,.5); flo=wall('floor',(.06,.075,.06),.22,.3); room(4.2,8,3.4,con,flo,1); roots(8,22,.02); put(creature(12,60,2.6),(0,3.0,-.50),(0,0,0),1.8)
+    for i,at in enumerate(((-1.25,2.0),(1.25,2.2),(-1.35,4.6),(1.35,4.8))): nest(i%3+1,(at[0],at[1],.10),(0,0,i*70),.85,3.4)
+    area((0,6.6,2.2),(0,3,1.4),1.6,260,(.45,1,.40)); area((-1.4,-.6,3.0),(0,2.6,1.3),.7,110,(.84,.95,1)); area((0,2.6,.5),(0,3,1.5),.5,20,(.3,1,.2)); spores(150,(-1.6,.3,.2),(1.6,5,2.8),.010); mist((0,4,1.7),(4.1,8,3.3),.06,(.62,.95,.70)); shot((.15,-1.35,1.15),(0,3,1.45),34,(0,2.6,1.4),3.2,.25)
+
+for name in ONLY or ['%d-%d'%(c,n) for c in range(1,7) for n in range(1,6)]:
     reset(); random.seed(int(name[0])*10+int(name[2]))
     try: globals()['m'+name.replace('-','')](); render(OUT+'/'+name+'.png'); print('DONE',name,flush=True)
     except Exception as e: import traceback; traceback.print_exc(); print('FAIL',name,flush=True)

@@ -117,8 +117,8 @@ class LifeTest {
         if(c.breed>0){var k=New("1-1").Kin(c.breed);Check(k.id==c.id&&k.danger==c.danger&&k.ru==c.ru,"a card and its species "+c.id);}}
     for(int i=1;i<13;i++)Check(zoo.cards.Any(c=>c.breed==i),"a species without a card "+i);
     var p=Fresh();var spider=zoo.cards.First(c=>c.id=="spider");Check(p.Studied(spider)==0,"unknown");
-    var m=Won("1-1",50);m.met[Match.Spider]=true;var got=p.Add(m,shop,day0);Check(p.Studied(spider)==1&&got.found.SequenceEqual(new[]{"spider"})&&got.bill.finds==5,"met for the first time");
-    m=Won("1-1",51);m.met[Match.Spider]=true;m.byBreed[Match.Spider]=6;got=p.Add(m,shop,day0);Check(p.Studied(spider)==2&&got.found.Count==0&&got.bill.finds==0,"never paid twice");
+    var m=Won("3-3",50);m.met[Match.Spider]=true;var got=p.Add(m,shop,day0);Check(p.Studied(spider)==1&&got.found.SequenceEqual(new[]{"spider"})&&got.bill.finds==5,"met for the first time");
+    m=Won("3-3",51);m.met[Match.Spider]=true;m.byBreed[Match.Spider]=6;got=p.Add(m,shop,day0);Check(p.Studied(spider)==2&&got.found.Count==0&&got.bill.finds==0,"never paid twice");
     m=Won("1-1",52);m.byBreed[Match.Spider]=14;p.Add(m,shop,day0);Check(p.Studied(spider)==3&&p.Met("fly")&&p.Count("foe:spider")==20,"everything is known");
     m=Won("1-5",53);p.Add(m,shop,day0);Check(p.Met("queen")&&!p.Met("titan")&&p.Count("foe:queen")==1,"the Queen");
     // Mutations: a limit for one game, all five make a collector, once.
@@ -179,8 +179,8 @@ class LifeTest {
     string path=Path.Combine(Path.GetTempPath(),"lk-life-"+System.Diagnostics.Process.GetCurrentProcess().Id+".json");Action clean=()=>{foreach(string f in Directory.GetFiles(Path.GetTempPath(),Path.GetFileName(path)+"*"))File.Delete(f);};clean();
     string v3="{\"version\":3,\"xp\":1100,\"spent\":300,\"kills\":120,\"sick\":4,\"hard\":1,\"gun\":\"LK-W02\",\"guns\":[\"LK-W01\",\"LK-W02\",\"LK-W03\",\"LK-W04\",\"LK-W05\"],\"medals\":[{\"id\":\"1-1\",\"stars\":2,\"best\":5,\"plays\":1}],\"tunes\":[{\"gun\":\"LK-W01\",\"part\":\"recoil\",\"level\":2}],\"looks\":[{\"gun\":\"LK-W01\",\"skin\":\"sand\"}]}";
     File.WriteAllText(path,v3);var o=Progress.Load(path,x=>js.Deserialize<Progress>(x));o.Settle(story,shop,life);
-    Check(o.version==5&&o.xp==1100&&o.kills==120&&o.Arsenal(story,11)==6&&o.Level(0,"recoil")==2&&o.Skin(shop,0)=="sand"&&o.honours.Contains("k100")&&o.Owns(shop.Paint("sand"),0)&&o.Owns(shop.Paint("sand"),5)&&!o.Owns(shop.Paint("moss"),0)&&o.Coins==800+life.honours.Where(h=>o.honours.Contains(h.id)).Sum(h=>h.coins)&&o.duties.Count==0,"from version 3");
-    Check(o.Save(path,x=>js.Serialize(x))&&File.ReadAllText(path+".v3")==v3,"the way back");o=Progress.Load(path,x=>js.Deserialize<Progress>(x));int b=o.Coins;o.Settle(story,shop,life);Check(o.version==5&&o.Coins==b,"honours or the moving twice");clean();
+    Check(o.version==Progress.Version&&o.xp==1100&&o.kills==120&&o.Arsenal(story,11)==6&&o.Level(0,"recoil")==2&&o.Skin(shop,0)=="sand"&&o.honours.Contains("k100")&&o.Owns(shop.Paint("sand"),0)&&o.Owns(shop.Paint("sand"),5)&&!o.Owns(shop.Paint("moss"),0)&&o.Coins==800+life.honours.Where(h=>o.honours.Contains(h.id)).Sum(h=>h.coins)&&o.duties.Count==0,"from version 3");
+    Check(o.Save(path,x=>js.Serialize(x))&&File.ReadAllText(path+".v3")==v3,"the way back");o=Progress.Load(path,x=>js.Deserialize<Progress>(x));int b=o.Coins;o.Settle(story,shop,life);Check(o.version==Progress.Version&&o.Coins==b,"honours or the moving twice");clean();
  }
  static void Notes(){
     var j=new Journal();Check(!j.Write("game",day0)&&j.notes.Count==0,"without a permission");j.Allow(true);Check(j.Write("game",day0,3,"1-1")&&!j.Write("photo",day0)&&j.notes.Count==1,"only known names");for(int i=0;i<900;i++)j.Write("win",day0);Check(j.notes.Count==Journal.Most&&j.notes.Select(x=>x.id).Distinct().Count()==Journal.Most,"a border");j.Allow(false);Check(j.notes.Count==0,"taken back");

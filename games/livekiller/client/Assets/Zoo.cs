@@ -13,14 +13,14 @@ public partial class Arena {
     float zooZoom=1,zooTouched=-9;
     Page zooBack=Page.Profile;
     void OpenZoo(Page back){
-        if(zoo==null)zoo=JsonUtility.FromJson<Bestiary>(Resources.Load<TextAsset>("Bestiary").text);
+        Zoology();cageAt=new Rect(292,138,300,254);
         if(back!=Page.Zoo)zooBack=back;page=Page.Zoo;Choose(zoo.cards[card]);
     }
     void Choose(Card c){card=Array.IndexOf(zoo.cards,c);fights=false;zooTurn=new Vector2(150,14);zooSpin=Vector2.zero;zooZoom=1;tellRoll.at=tellRoll.speed=0;Encage();}
     string Named(Card c)=>progress.Studied(c)>0?T(c.en,c.ru):T("Unknown","Неизвестный вид");
     void ZooPage(){
-        int met=0;foreach(var c in zoo.cards)if(progress.Studied(c)>0)met++;
-        Header(T("Bestiary   ","Бестиарий   ")+met+" / "+zoo.cards.Length);
+        int met=0;foreach(var c in zoo.cards)if(progress.Opened(c.id))met++;
+        Header(T("Bestiary   ","Бестиарий   ")+T("opened ","открыто ")+met+" / "+zoo.cards.Length);
         // The list.
         var r=new Rect(50,138,232,309);const float h=43,gap=5;int hit=-1;
         zooRoll.area=r;zooRoll.most=zoo.cards.Length*(h+gap)-gap-r.height;r=Even(r);GUI.BeginGroup(r);grouped=true;
@@ -29,6 +29,7 @@ public partial class Arena {
             var q=Deep(p);Card(q,i==card);
             Label(new Rect(q.x+10,q.y,28,q.height),(i+1).ToString("00"),13,s>0?cyan:HudTheme.Second);
             Say(new Rect(q.x+38,q.y+2,q.width-48,24),Named(c),28,s>0?white:HudTheme.Second,false);
+            if(s==0)Pic(new Rect(q.xMax-30,q.y+10,20,20),MenuArt.Sign("Locked"),HudTheme.Second);
             for(int k=0;k<3;k++)Box(new Rect(q.x+38+k*22,q.y+30,18,3),k<s?cyan:panel,k<s?1:.9f);
             if(Press(p))hit=i;
         }
@@ -41,7 +42,7 @@ public partial class Arena {
         else
 #endif
             Label(cageAt,"…",30,HudTheme.Second,true);
-        if(known==0)Shade(new Rect(cageAt.x,cageAt.yMax-34,cageAt.width,24),T("Meet it in the room to open the card","Встреть его в комнате, чтобы открыть карточку"),13,white);
+        if(known==0)Shade(new Rect(cageAt.x,cageAt.yMax-34,cageAt.width,24),T("Closed species","Закрытый вид"),13,white);
         else{
             if(Btn(new Rect(292,400,146,47),T("Movement","Движение"),!fights))fights=false;
             if(Btn(new Rect(446,400,146,47),T("Attack","Атака"),fights)){fights=true;fightAt=0;}
@@ -53,7 +54,7 @@ public partial class Arena {
         for(int i=0;i<5;i++)Box(new Rect(x+94+i*18,173,14,5),i<now.danger&&known>0?i>2?orange:cyan:panel,1);
         int kills=progress.Count("foe:"+now.id);
         Label(new Rect(x+190,166,w-190,18),T("Destroyed  ","Уничтожено  ")+kills,13,white);
-        Label(new Rect(x,183,w,22),known==0?T("Not met yet","Ещё не встречался"):known==1?T("Met. The attack opens after ","Встречен. Атака откроется после ")+now.learn[0]:known==2?T("Studied. The tactics open after ","Изучен. Тактика откроется после ")+now.learn[1]:T("Studied completely","Изучен полностью"),13,cyan);
+        Label(new Rect(x,183,w,22),known==0?T("Not opened yet","Ещё не открыт"):known==1?T("Met. The attack opens after ","Встречен. Атака откроется после ")+now.learn[0]:known==2?T("Studied. The tactics open after ","Изучен. Тактика откроется после ")+now.learn[1]:T("Studied completely","Изучен полностью"),13,cyan);
         string tale="";void Add(string head,string t){tale+=(tale==""?"":"\n\n")+head+"  "+t;}
         if(known>0)Add(T("Behaviour.","Поведение."),T(now.wayEn,now.wayRu));
         if(known>1){Add(T("Attack.","Атака."),T(now.biteEn,now.biteRu));Add(T("Weak place.","Слабое место."),T(now.weakEn,now.weakRu));}
@@ -62,9 +63,18 @@ public partial class Arena {
             string seen="";var all=config.balance.plague.twists;foreach(var t in all){int n=progress.Count("mut:"+now.id+":"+t.id);if(n>0)seen+=(seen==""?"":", ")+T(t.en,t.ru)+" "+n;}
             Add(T("Mutations.","Мутации."),seen==""?T("None found yet","Пока не найдены"):seen);
         }
+        if(known==0)Terms(now,x,w);
         var box=Even(new Rect(x,206,w,186));text.fontSize=13;text.alignment=TextAnchor.UpperLeft;float tall=tale==""?0:text.CalcHeight(new GUIContent(tale),w-4);
         tellRoll.area=box;tellRoll.most=tall-box.height;GUI.BeginGroup(box);text.normal.textColor=white;GUI.Label(new Rect(0,-tellRoll.at,w-4,tall+8),tale,text);GUI.EndGroup();
         if(Btn(new Rect(745,398,167,49),T("BACK","НАЗАД"))){Uncage();page=zooBack;}
+    }
+    // What opens a closed species, and how far the player is.
+    void Terms(Card c,float x,float w){
+        var q=progress.Debut(c.id);if(q==null)return;int done=progress.Toward(q,out int all),rank=0;foreach(var o in story.quests)if(o.chapter<=q.chapter)rank=Mathf.Max(rank,o.rank);
+        Pic(new Rect(x,212,30,30),MenuArt.Sign("Locked"),cyan);Label(new Rect(x+40,206,w-40,44),T("Win the mission «","Пройди задание «")+Name(q)+"»",16,white);
+        Label(new Rect(x,254,w,22),T("Chapter ","Глава ")+q.chapter+". "+ChapterName(q.chapter),14,HudTheme.Second);
+        Label(new Rect(x,284,w,22),T("Missions won  ","Пройдено заданий  ")+done+" / "+all,14,white);Gauge(new Rect(x,308,w,5),(float)done/all,cyan);
+        if(rank>0){Label(new Rect(x,322,w,22),T("Account level  ","Уровень аккаунта  ")+progress.Rank+" / "+rank,14,progress.Rank>=rank?cyan:orange);Gauge(new Rect(x,346,w,5),Mathf.Min(1,progress.Rank/(float)rank),progress.Rank>=rank?cyan:orange);}
     }
     // The finger turns the model; two fingers bring it nearer.
     void TurnZoo(float dt){
@@ -107,7 +117,7 @@ public partial class Arena {
         beastShown.transform.position=Den;beastShown.transform.localScale=Vector3.one*(float)pose.size;
     }
     void ShowZoo(){
-        if(page!=Page.Zoo){if(keeper)Uncage();return;}
+        if(page!=Page.Zoo&&page!=Page.Found){if(keeper)Uncage();return;}
         var c=zoo.cards[card];float dt=Mathf.Min(.05f,Time.unscaledDeltaTime);
         if(!beastShown){if(c.breed>0&&!Forge.Warmed&&Time.unscaledTime-encaged<4)return;Pose(c);}
         if(!keeper){
@@ -117,7 +127,7 @@ public partial class Arena {
             scenery=lab.GetComponent<MeshRenderer>().sharedMaterial=new Material(Resources.Load<Shader>("OrbitStage"));scenery.mainTexture=Resources.Load<Texture2D>("Menu/Lab");scenery.color=new Color(.62f,.62f,.62f);
             float high=2*8*Mathf.Tan(13*Mathf.Deg2Rad);lab.transform.localPosition=new Vector3(0,high*.05f,8);lab.transform.localScale=new Vector3(high*1.35f*16/9,high*1.35f,1);
         }
-        bool known=progress.Studied(c)>0;Live(pose,dt,known&&fights);
+        bool known=page==Page.Found?!Shape:progress.Studied(c)>0;Live(pose,dt,known&&fights);
         var tr=beastShown.transform;var fly=beastShown.GetComponent<Fly>();var ahead=Den+Vector3.forward*2;
         var mid=Den;
         if(fly.beast){tr.position=Den;fly.beast.Show(pose,ahead,pose.kin==null?1:(float)pose.kin.attack.warn,dt);if(pose.trail!=null)mid=Den-Vector3.forward*(float)pose.size*(pose.breed==Match.Snake?.30f:.42f);}

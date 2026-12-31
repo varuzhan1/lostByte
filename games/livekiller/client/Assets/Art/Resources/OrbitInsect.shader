@@ -26,6 +26,7 @@ Shader "Orbit/Insect"
         #include "UnityCG.cginc"
         #include "Lighting.cginc"
         #include "RoomDepth.cginc"
+        #include "RoomLight.cginc"
         half4 _Tint; float _Veil; float4 _Cut;
         half4 _Room;      // brightness and colour of the real room, set by the game every frame
         float _Size, _Dull, _Alive, _Flare;
@@ -136,7 +137,7 @@ Shader "Orbit/Insect"
                     else if(_Twist<4.5) { float3 c=Cell(s.uv*22); half k=smoothstep(.40,.12,c.x)*step(.60,c.z); paint=lerp(half3(.020,.010,.026)+paint*.14,half3(.15,.20,.014),k); m.a=.86; m.b*=.4; shine=half3(.085,.13,.006)*k*(.55+.45*sin(_Time.y*3+c.z*40)); }
                     else { float3 c=Cell(s.uv*12); half k=smoothstep(.11,.015,c.y); paint*=.30; m.b=0; shine=half3(.22,.85,.62)*(k+.10*smoothstep(.5,0,c.x))*(.55+.45*sin(_Time.y*2.4-c.z*5)); }
                 }
-                half3 key=normalize(_WorldSpaceLightPos0.xyz+half3(-.31,.68,-.25));
+                half3 key=RoomKey(normalize(_WorldSpaceLightPos0.xyz+half3(-.31,.68,-.25)));
                 half nv=saturate(dot(n,v)),nl=saturate(dot(n,key));
                 half3 h=normalize(v+key),h2=normalize(v+half3(0,.35,0));
                 half rough=max(.12,1-m.a),a=rough*rough,a2=a*a;
@@ -146,15 +147,21 @@ Shader "Orbit/Insect"
                 spec=lerp(spec,spec*(.45+1.2*film),m.b*.6*(1-_Alive));
                 half3 fresnel=spec+(1-spec)*pow(1-nv,5)*(1-rough*.8);
                 fresnel*=1-_Dull;      // flattened parts have edge normals and would turn white
-                half3 sky=lerp(half3(.34,.32,.30),half3(.95,1.02,1.10),n.y*.5+.5)*m.g;
+                // Deep folds are darker than the picture alone says, and no shine comes out of them. Something that stands low gets less light from below.
+                half cave=saturate(m.g*1.3-.1);
+                half3 sky=RoomSeen(lerp(half3(.34,.32,.30),half3(.95,1.02,1.10),n.y*.5+.5),n,.94)*m.g*lerp(.72,1,saturate(n.y*.8+.75));
                 half3 lit=paint*(1-m.r*.75)*(sky*.85+1.35*nl+.55*nv*m.g);
                 half d1=saturate(dot(n,h)),d2=saturate(dot(n,h2));
                 half g1=a2/max(1e-3,pow(d1*d1*(a2-1)+1,2)),g2=a2/max(1e-3,pow(d2*d2*(a2-1)+1,2));
-                lit+=fresnel*(min(g1,14)*nl*.55+min(g2,8)*nv*.18);
+                lit+=fresnel*cave*(min(g1,14)*nl*.62+min(g2,8)*nv*.16);
+                // Short hairs and dry chitin are pale where the eye looks along them.
+                lit+=(paint*1.3+.010)*pow(1-nv,3)*rough*rough*sky*.8*(1-_Dull);
                 // The picture of a bright room in the shell: a window above, a pale wall around.
                 half3 r=reflect(-v,n);
                 half window=smoothstep(.42,.80,r.y)*smoothstep(rough*1.4,0,abs(r.x-.25)-.35);
-                lit+=fresnel*m.g*(lerp(half3(.30,.28,.26),half3(.75,.82,.90),r.y*.5+.5)+window*1.6*(1-rough));
+                lit+=fresnel*m.g*cave*RoomSeen(lerp(half3(.30,.28,.26),half3(.75,.82,.90),r.y*.5+.5)+window*1.6*(1-rough),r,rough*.9);
+                // An eye is a drop of glass: a small bright point of the lamp stays in it.
+                half glass=smoothstep(.86,.95,m.a)*(1-m.r); lit+=glass*smoothstep(.955,.99,dot(r,key))*.8*(1-_Dull);
                 lit*=_Room.rgb;
                 // The pale rim does not get dark: a dark fly is still seen in a dark room.
                 lit+=pow(1-saturate(abs(dot(normalize(s.n),v))),4)*half3(.13,.15,.17)*lerp(1.7,1,saturate(_Room.g*1.6-.6))*(1-_Dull);

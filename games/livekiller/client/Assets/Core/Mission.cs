@@ -90,6 +90,11 @@ public class Quest {
     public int champion;                   // of waves: this species (Beasts.cs) leads the last one
     // The same mode with another boss, for the trial of a week: a few flies first, then the big one.
     public Quest With(int breed){var q=(Quest)MemberwiseClone();q.champion=breed;q.goal="waves";q.waves=new[]{3,3};q.trick=null;q.bossHealth=0;q.limit=240;return q;}
+    public string[] meets;                 // cards of the bestiary that are met here for the first time: a victory opens them
+    public int rank;                       // the rank of the account that this mission asks for, the first one of a chapter
+    public double mutants;                 // chance of a rare mutation; 0: the usual one of its chapter
+    public bool last;                      // of an infected room: the boss always comes, after the last source
+    public bool Meets(string card){return meets!=null&&Array.IndexOf(meets,card)>=0;}
     public int bossSkin;                   // the look of the boss: 0 is the Queen
     public bool silent;                    // no arrows to the nests: only the ear helps
     public int xp;
@@ -120,6 +125,7 @@ public class Story {
     public Quest[] quests;
     public string first;                   // the weapon everybody has from the beginning
     public string[] chaptersEn,chaptersRu;
+    public string[] alertsEn,alertsRu;     // the warning before every chapter, and the last one after the campaign
     // The number of a weapon in Emitter.Arsenal: LK-W01 is 0, the swatter LK-W00 comes last.
     public static int Gun(string id){
         int n;if(string.IsNullOrEmpty(id)||id.Length!=6||!int.TryParse(id.Substring(4),out n)||n<0||n>10)return -1;
@@ -159,8 +165,9 @@ public partial class Mission : Match {
     double front;
     bool real;                             // the phone has found something in this room
     readonly List<Unit> born=new List<Unit>(),dry=new List<Unit>();
-    public Mission(Quest q,Emitter[] config,Balance balance,List<Surface> surfaces,int seed=1,Grade hard=null,int gun=0):base(config,balance,seed,hard){
-        quest=q;plan=q.With(grade);weapon=gun;room=surfaces!=null&&surfaces.Count>0?surfaces:Surface.Plain();walls=room;level=q.number;
+    public Mission(Quest q,Emitter[] config,Balance balance,List<Surface> surfaces,int seed=1,Grade hard=null,int gun=0,bool[] closed=null):base(config,balance,seed,hard){
+        shut=closed;quest=q;if(q.meets!=null&&balance.breeds!=null)for(int i=0;i<balance.breeds.Length;i++)if(balance.breeds[i].fly?q.Meets(balance.breeds[i].id):q.Meets(balance.breeds[i].id)&&i+1!=q.champion)debut=i+1;
+        plan=q.With(grade);weapon=gun;room=surfaces!=null&&surfaces.Count>0?surfaces:Surface.Plain();walls=room;level=q.number;
         real=room.Exists(o=>!o.guess);
         now=plan.level;Infect(seed);if(q.cake>0){cake=new Cake{hp=q.cake,full=q.cake};Serve();}
         spawnAt=Ticks(1.6);attackAt=spawnAt+Ticks(Now.attackSeconds);Open();
@@ -255,6 +262,8 @@ public partial class Mission : Match {
         foreach(Surface s in room){if(s==own||s.guess)continue;double t=s.Hit(px,py,pz,dx/d,dy/d,dz/d);if(t>0&&t<d-.03)return true;}
         return false;
     }
+    // The place on a found plane is inside a thing that stands or hangs before it: a wall goes on behind a wardrobe.
+    bool Filled(double x,double y,double z,Surface s){double nx,ny,nz;Out(s,out nx,out ny,out nz);return Within(x+nx*.05,y+ny*.05,z+nz*.05)>0;}
     protected override double Entry(Level l){
         if(quest==null||quest.fronts==0)return base.Entry(l);
         return front+(quest.fronts==2&&spawned%2==1?Math.PI:0)+Next(-.55,.55);
@@ -305,7 +314,7 @@ public partial class Mission : Match {
             // Not behind the back of a sofa, seen from here.
             if(Outbreak&&probe!=null){double far=Math.Sqrt(flat*flat+y*y);if(probe(px,py,pz,x/far,y/far,z/far,far-.15,0,felt)>=0)miss+=4;}
             if(real&&c.guess)miss+=8;                   // a surface that has been seen is better than a guess
-            if(Covered(px+x,py+y,pz+z,c))miss+=6;      // not behind a wall and not under a table
+            if(Filled(px+x,py+y,pz+z,c))miss+=8;else if(Covered(px+x,py+y,pz+z,c))miss+=6;      // not behind a wall and not under a table
             foreach(Unit o in units)if(o.kind==Nest&&o!=old){double dx=o.x-x-px,dy=o.y-y-py,dz=o.z-z-pz;if(dx*dx+dy*dy+dz*dz<1)miss+=3;}
             if(found&&old!=null){double dx=old.x-x-px,dy=old.y-y-py,dz=old.z-z-pz;miss+=.8*Math.Sqrt(dx*dx+dy*dy+dz*dz);}
             if(miss<best){best=miss;s=c;u0=a;v0=b;}
@@ -415,13 +424,16 @@ public partial class Mission : Match {
     }
     // The big one of every fifth wave: the huge fly, the mother of the spiders, the parasite, and again.
     void Giant(){
-        var u=new Unit(4,rules);int breed=Endless?wave%15==10?Mother:wave%15==0?Parasite:0:quest.champion;if(breed>0&&Kin(breed)!=null)Become(u,breed);
-        Enter(u,Now);u.next=tick+Ticks(4);born.Add(u);spawned++;
+        int breed=Endless?wave%15==10?Mother:wave%15==0?Parasite:0:quest.champion;bool leads=breed==0||breed==Mother||breed==Parasite;if(Shut(breed))breed=0;
+        // Another species leads as its own enlarged mutation.
+        var u=new Unit(leads?4:0,rules);if(breed>0&&Kin(breed)!=null){Become(u,breed);if(!leads)Alter(u,1);}
+        Enter(u,Now);if(leads)u.next=tick+Ticks(4);born.Add(u);spawned++;
     }
     protected override bool Known { get { return real; } }
     protected override bool Bare { get { return bare; } }
     protected override int Depth { get { return Endless?wave:99; } }
     protected override void Summon(Unit u,int breed,int many){
+        if(Shut(breed))return;
         for(int i=0;i<many&&called<6&&Brood()+i<4;i++){var o=Helper(u,breed,Now);if(o!=null)born.Add(o);}
     }
     protected override void Throw(Unit u,bool web){
@@ -446,6 +458,8 @@ public partial class Mission : Match {
             // Out of the opening, not out of the wall.
             double k=from.size*.3*(from.on!=null&&from.on.Side(px,py,pz)<0?-1:1);u.home=from;from.brood--;u.x=from.x;u.y=from.y;u.z=from.z;
             if(from.on!=null){u.x+=from.on.nx*k;u.y+=from.on.ny*k;u.z+=from.on.nz*k;}
+            // A nest behind the back of a sofa: the young one comes out over it, not inside it.
+            double deep=Within(u.x,u.y,u.z);if(deep>0&&!u.Crawls){double d=Far(u),go=Math.Min(d-.6,deep+.05+u.size*.5);if(go>0){u.x+=(px-u.x)/d*go;u.y+=(py-u.y)/d*go;u.z+=(pz-u.z)/d*go;}}
         }
         born.Add(u);spawned++;return u;
     }
@@ -557,7 +571,7 @@ public partial class Mission : Match {
         for(int i=0;i<14;i++){
             var s=room[own.Next(room.Count)];if(s.place!=Place.Wall&&s.place!=Place.Ceiling||real&&s.guess)continue;
             double a=Pick(-.9,.9),b=Pick(-.9,.9),x=s.x+s.ax*a+s.bx*b,y=s.y+s.ay*a+s.by*b,z=s.z+s.az*a+s.bz*b,flat=Flat(x-px,z-pz);
-            if(flat<.9||flat>3.6||Math.Abs(y-py)>1||Math.Abs(Math.Atan2(x-px,z-pz))>Around(Now)||!s.Holds(x,y,z)||Covered(x,y,z,s))continue;
+            if(flat<.9||flat>3.6||Math.Abs(y-py)>1||Math.Abs(Math.Atan2(x-px,z-pz))>Around(Now)||!s.Holds(x,y,z)||Covered(x,y,z,s)||Filled(x,y,z,s))continue;
             u.gx=x;u.gy=y;u.gz=z;u.place=room.IndexOf(s);u.to=s;u.turnAt=u.age;u.aimAt=u.age+Ticks(7);return true;
         }
         return false;
@@ -594,7 +608,7 @@ public partial class Mission : Match {
         for(int i=0;i<10;i++){
             int n=random.Next(room.Count);var s=room[n];double a=Next(-.9,.9),b=Next(-.9,.9);
             double x=s.x+s.ax*a+s.bx*b,y=s.y+s.ay*a+s.by*b,z=s.z+s.az*a+s.bz*b,dx=x-px,dy=y-py,dz=z-pz,flat=Math.Sqrt(dx*dx+dz*dz);
-            if(flat<.9||flat>4||Math.Abs(dy)>flat*.75||Math.Abs(Math.Atan2(dx,dz))>Around(Now)||!s.Holds(x,y,z)||Covered(x,y,z,s))continue;
+            if(flat<.9||flat>4||Math.Abs(dy)>flat*.75||Math.Abs(Math.Atan2(dx,dz))>Around(Now)||!s.Holds(x,y,z)||Covered(x,y,z,s)||Filled(x,y,z,s))continue;
             u.gx=x;u.gy=y;u.gz=z;u.place=n;u.to=s;u.turnAt=u.age;u.aimAt=u.age+Ticks(7);return;
         }
     }

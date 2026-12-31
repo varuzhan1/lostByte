@@ -62,7 +62,7 @@ public partial class Arena {
     // The middle, the health and the buttons stay clean.
     bool Free(float x,float y){
         float a=(x-480)/190,b=(y-240)/120;if(a*a+b*b<1||y<100&&(x<270||x>320&&x<640)||y<185&&x<190)return false;
-        foreach(var pad in new[]{pads.fire,pads.reload,pads.kit,pads.aim,pads.pause,pads.stick,pads.swap}){float u=x-pad.CX,v=y-pad.CY,r=pad.w*.5f+34;if(u*u+v*v<r*r)return false;}
+        foreach(var pad in new[]{pads.fire,pads.reload,pads.kit,pads.aim,pads.pause,pads.stick,pads.swap,pads.change}){float u=x-pad.CX,v=y-pad.CY,r=pad.w*.5f+34;if(u*u+v*v<r*r)return false;}
         return true;
     }
     void Drops(){

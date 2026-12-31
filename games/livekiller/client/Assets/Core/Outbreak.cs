@@ -29,7 +29,7 @@ public partial class Mission {
     // With the swatter alone every source takes longer: fewer of them, and they grow more slowly.
     int Batch { get { return Swings?Math.Min(2,P.batch[Grade3]):P.batch[Grade3]; } }
     int Many(bool focus){int n=0;foreach(Unit u in units)if(u.kind==Nest&&u.focus==focus)n++;return n;}
-    bool Fighting { get { return bossDue>=0||units.Exists(u=>u.Chief)||born.Exists(u=>u.Chief); } }
+    bool Fighting { get { return bossDue>=0||units.Exists(u=>u.kind==4)||born.Exists(u=>u.kind==4); } }
     // What the living sources hold: without them destroyed the room does not get clean.
     public double Floor { get {
         if(!Outbreak||cleanAt>=0)return 0;
@@ -40,6 +40,7 @@ public partial class Mission {
         if(P==null)return;dice=new Random(seed^0x1f3a);
         if(Outbreak){
             infection=new Infection(P,P.start[Grade3]){own=true};seeds=2+P.surges[Grade3]*Batch;ripe=2;bossBreed=quest.champion>0?quest.champion:dice.Next(2)==0?Mother:Parasite;
+            if(Shut(bossBreed))bossBreed=bossBreed==Mother?Parasite:Mother;if(Shut(bossBreed))bossBreed=0;      // a huge fly comes instead
             byStage=new Level[6];for(int i=0;i<6;i++)byStage[i]=plan.level.Sick(P,Math.Max(1,i));
             now=byStage[infection.stage];
         }else infection=new Infection(P,Usual());
@@ -82,6 +83,7 @@ public partial class Mission {
         else if(tick-cleanAt>=Ticks(CleanSeconds)){Empty();return;}
         if(tick%30==0)Tend(.25);
     }
+    bool Ending { get { return quest.last&&!crisis&&seeds==0&&ripe==0&&Sources==0; } }
     void Sicken(Infection f,double dt){
         int was=f.stage;
         foreach(Unit u in units)if(u.kind==Nest)f.Add((u.focus?P.focus:P.nest)/P.nestSeconds*dt*(Swings?.6:1)/(1+Math.Max(0,tick-Ticks(300))/(double)Ticks(100)));
@@ -89,7 +91,7 @@ public partial class Mission {
         if(tick%Ticks(1)==0){Unit old=null;foreach(Unit u in units)if(u.kind==Nest&&!u.focus&&u.age>Ticks(Swings?150:240)&&(old==null||u.age>old.age))old=u;if(old!=null){old.hp-=Math.Max(1,old.full/20);if(old.hp<=0){old.hp=0;dry.Add(old);}}}
         int sources=Sources;bool fights=Fighting;
         // Whoever puts out all of its sources at once has stopped it.
-        if(lift>0){if(ripe==0&&sources==0)lift=0;else{f.Rise(P.surgeSpeed*dt);if(f.level>=lift)lift=0;}}
+        if(lift>0){if(ripe==0&&sources==0&&!Ending)lift=0;else{f.Rise(P.surgeSpeed*(Ending?3:1)*dt);if(f.level>=lift)lift=0;}}
         // The next outbreak: after some seconds without a source, or when the last one has not been put out for long.
         if(ripe==0&&seeds>0&&!fights){
             if(sources>0)peaceAt=-1;else if(peaceAt<0)peaceAt=tick;
@@ -100,12 +102,14 @@ public partial class Mission {
         if(ripe>0&&!fights&&tick>=seedAt){
             seedAt=tick+Ticks(P.sourceSeconds[Math.Max(1,f.stage)-1]*Roll(.85,1.15)*(1+.4*mercy));Source(false);
         }else if(sources==0&&ripe>0&&!fights)seedAt=Math.Min(seedAt,tick+Ticks(3));      // no empty minutes
+        // The end of the campaign: without its sources the parasite itself comes out.
+        if(Ending&&lift==0)lift=100;
         // A hundred per cent: a last warning, then one boss, once in a game.
         if(f.level>=100&&!crisis){crisis=true;bossDue=tick+Ticks(4);f.Tell(News.Last,tick);Tell(Signal.Boss,px,py,pz,6,null);}
         if(bossDue>=0&&tick>=bossDue){
             bossDue=-1;var u=new Unit(4,rules);if(Kin(bossBreed)!=null)Become(u,bossBreed);Enter(u,Now);u.next=tick+Ticks(4);born.Add(u);spawned++;
         }
-        if(sources==0&&seeds==0&&!Fighting)f.Cut(P.calm*dt,0);
+        if(sources==0&&seeds==0&&!Fighting&&!Ending)f.Cut(P.calm*dt,0);
         now=byStage[Math.Max(1,f.stage)];
         if(f.stage>was)f.Tell(f.stage==5?News.Critical:f.stage==4?News.Mutation:News.Spread,tick);
         if(f.level<=0)Purge();
@@ -125,7 +129,7 @@ public partial class Mission {
     // One event is counted once: the unit has left the list when this is called.
     void Cure(Unit u){
         if(infection==null||!Outbreak||cleanAt>=0)return;
-        double n=u.kind==Nest?u.focus?P.endFocus:P.endNest:u.kind==4?P.endBoss:u.called?0:u.twist>0||u.breed>0&&u.kin.danger>3?P.elite:P.kill;
+        double n=u.kind==Nest?u.focus?P.endFocus:P.endNest:u.kind==4?quest.last?60:P.endBoss:u.called?0:u.twist>0||u.breed>0&&u.kin.danger>3?P.elite:P.kill;
         if(u.kind==4){saved=true;seeds=ripe=0;lift=0;}
         infection.Cut(n,Floor);
         if(u.kind==Nest)infection.Tell(u.focus?News.FocusGone:News.NestGone,tick);
@@ -246,8 +250,8 @@ public partial class Mission {
     public int twisted;
     protected override void Change(Unit u,Level l){
         if(P==null||P.twists==null||u.kind>3||u.called||quest.id=="1-1")return;
-        double chance=Outbreak?infection.stage>=3?P.mutants:0:Endless?wave>=4?P.mutantsLate:0:quest.chapter>=2?P.mutantsLate:0;
-        if(chance<=0||dice.NextDouble()>=chance||units.Exists(o=>o.twist>0)||born.Exists(o=>o.twist>0))return;
+        double chance=quest.mutants>0?quest.mutants:Outbreak?infection.stage>=3?P.mutants:0:Endless?wave>=4?P.mutantsLate:0:quest.chapter>=2?P.mutantsLate:0;
+        if(chance<=0||dice.NextDouble()>=chance||units.FindAll(o=>o.twist>0).Count+born.FindAll(o=>o.twist>0).Count>=(quest.mutants>0?2:1))return;
         int sum=0;foreach(Twist t in P.twists)sum+=t.weight;int pick=dice.Next(Math.Max(1,sum));
         for(int i=0;i<P.twists.Length;i++){pick-=P.twists[i].weight;if(pick<0){Alter(u,i+1);twisted++;return;}}
     }

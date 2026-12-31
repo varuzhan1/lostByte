@@ -45,6 +45,7 @@ public sealed class Beast : MonoBehaviour
         wings=new Fly.Joint[found.Count]; sides=new float[found.Count]; hind=new bool[found.Count];
         for(int i=0;i<found.Count;i++) { wings[i]=new Fly.Joint(found[i],body); sides[i]=(Quaternion.Inverse(body.rotation)*(found[i].position-body.position)).x<0?-1:1; hind[i]=found[i].name.EndsWith("_1"); }
         if(breed==1||breed==7||breed==8) Line(body);
+        Shoe(body);
     }
     // The bones of a long body, from the head to the tail, in the straight pose in which the model was made.
     void Line(Transform body)
@@ -62,6 +63,36 @@ public sealed class Beast : MonoBehaviour
         float first=list[0].Key, span=list[count-1].Key-first; fit=span>1?1/span:1;
         chain=new Transform[count]; along=new float[count]; turned=new Quaternion[count];
         for(int k=0;k<count;k++) { int i=list[k].Value; chain[k]=bones[i]; along[k]=(list[k].Key-first)*fit; turned[k]=Quaternion.LookRotation(places[i].GetColumn(2),places[i].GetColumn(1)); }
+    }
+    // Where the legs touch the floor in the straight pose: the number of the leg, then the place in lengths of the body, on the side of the positive x.
+    static readonly Dictionary<int,Vector4[]> Stands=new Dictionary<int,Vector4[]>
+    {
+        { 2, new[]{ new Vector4(0,0.313f,-0.166f,0.437f), new Vector4(1,0.386f,-0.166f,-0.013f), new Vector4(2,0.461f,-0.166f,-0.462f) } },
+        { 3, new[]{ new Vector4(0,0.486f,-0.477f,0.538f), new Vector4(1,0.486f,-0.477f,-0.105f), new Vector4(2,0.486f,-0.477f,-0.748f) } },
+        { 4, new[]{ new Vector4(1,0.262f,-0.355f,0.738f), new Vector4(2,0.633f,-0.355f,0.522f), new Vector4(3,0.717f,-0.355f,-0.175f), new Vector4(4,0.5f,-0.355f,-0.628f) } },
+        { 5, new[]{ new Vector4(0,0.281f,-0.37f,0.375f), new Vector4(1,0.281f,-0.37f,-0.091f), new Vector4(2,0.281f,-0.37f,-0.558f) } },
+        { 6, new[]{ new Vector4(0,0.424f,-0.143f,0.128f), new Vector4(1,0.424f,-0.143f,-0.044f), new Vector4(2,0.424f,-0.143f,-0.215f), new Vector4(3,0.424f,-0.143f,-0.386f) } },
+        { 9, new[]{ new Vector4(0,0.439f,-0.205f,0.391f), new Vector4(1,0.439f,-0.205f,-0.04f), new Vector4(2,0.439f,-0.205f,-0.45f) } },
+        { 10, new[]{ new Vector4(0,0.37f,-0.313f,0.633f), new Vector4(1,0.633f,-0.313f,0.305f), new Vector4(2,0.678f,-0.313f,-0.28f), new Vector4(3,0.512f,-0.313f,-0.617f) } },
+        { 11, new[]{ new Vector4(0,0.281f,-0.369f,0.372f), new Vector4(1,0.281f,-0.369f,-0.092f), new Vector4(2,0.281f,-0.369f,-0.559f) } },
+    };
+    Transform[] legs; Vector3[] soles;
+    void Shoe(Transform body)
+    {
+        if(!Stands.TryGetValue(breed,out var at)) return;
+        SkinnedMeshRenderer skin=null; foreach(var s in body.GetComponentsInChildren<SkinnedMeshRenderer>(true)) if(s.name=="Body") skin=s;
+        if(!skin||!skin.sharedMesh) return;
+        var bones=skin.bones; var bind=skin.sharedMesh.bindposes; var home=body.worldToLocalMatrix*skin.transform.localToWorldMatrix; var a=new List<Transform>(); var b=new List<Vector3>();
+        for(int i=0;i<bones.Length&&i<bind.Length;i++) foreach(var p in at)
+        {
+            string n=bones[i].name, k=((int)p.x).ToString(); bool leg=breed==4?n=="Leg"+k+"_L_Lower"||n=="Leg"+k+"_R_Lower":(n.StartsWith("Tibia")||n.StartsWith("Shank"))&&n.EndsWith("_"+k); if(!leg) continue;
+            var place=home*bind[i].inverse; a.Add(bones[i]); b.Add(place.inverse.MultiplyPoint(new Vector3(place.m03<0?-p.y:p.y,p.z,p.w)));
+        }
+        legs=a.ToArray(); soles=b.ToArray();
+    }
+    public int Soles(Vector3[] list)
+    {
+        if(legs==null) return 0; int n=0; for(int i=0;i<legs.Length&&n<list.Length;i++) list[n++]=legs[i].TransformPoint(soles[i]); return n;
     }
     public void Wake(float phase)
     {
@@ -203,6 +234,8 @@ public static partial class Forge
     public const int First=10;      // from here on the creatures: the kind is 9 plus the number of the species
     // Parts of the screen height below which the next of the four models is taken.
     static readonly float[] Levels={ .36f,.14f,.045f,.003f };
+    // The snake is made after a real one and has measured roughness: its skin has its own shader.
+    static bool Lifelike(int kind) => kind==First+7;
     static string Beasts(int kind) => "Beasts/SP-"+(kind-9).ToString("00");
     static readonly List<ResourceRequest> asked=new List<ResourceRequest>();
     static readonly bool[] warm=new bool[Kinds];
@@ -228,7 +261,7 @@ public static partial class Forge
         if(!source) { Debug.LogError("Creature model is missing: "+path); var empty=new GameObject("Body"); empty.transform.SetParent(root.transform,false); fly.Rig(empty.transform); beast.Rig(fly,empty.transform,kind-9); return root; }
         if(!skins[kind])
         {
-            var m=skins[kind]=new Material(Resources.Load<Shader>("OrbitInsect")); var f=films[kind]=new Material(Resources.Load<Shader>("OrbitFilm"));
+            var m=skins[kind]=new Material(Resources.Load<Shader>(Lifelike(kind)?"OrbitBeast":"OrbitInsect")); var f=films[kind]=new Material(Resources.Load<Shader>("OrbitFilm"));
             m.SetFloat("_Edge",.35f); m.SetFloat("_Cull",0); m.SetFloat("_Alive",1);
             foreach(var x in new[]{ m,f }) { x.SetTexture("_MainTex",Resources.Load<Texture2D>(path+"_BaseColor")); x.SetTexture("_BumpMap",Resources.Load<Texture2D>(path+"_Normal")); x.SetTexture("_Mask",Resources.Load<Texture2D>(path+"_Mask")); }
         }

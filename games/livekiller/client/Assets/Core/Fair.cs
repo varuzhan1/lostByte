@@ -43,18 +43,29 @@ public partial class Match {
         if(!u.Crawls&&u.stage!=Stage.Rest&&u.dig<=0){
             double back=probe(u.x,u.y,u.z,-x,-y,-z,d-.05,0,other);if(back<0)back=d-.05;back-=.04;
             double skin=back<.02?-1:probe(u.x-x*back,u.y-y*back,u.z-z*back,x,y,z,back,0,other);
-            if(skin<0)u.buried=0;else if(++u.buried>=2){u.dig=back-skin+.05+u.size*.5;u.buried=0;dug++;}
+            // Only its corner has been touched from behind: back again, not through the whole thing.
+            double past=skin<0||probe(u.x,u.y,u.z,x,y,z,.12,0,other)>=0?-1:probe(u.x+x*.08,u.y+y*.08,u.z+z*.08,-x,-y,-z,.08,0,other);
+            if(past>=0){u.buried=0;double go=.08-past+.03;u.ox=u.x+x*go;u.oy=u.y+y*go;u.oz=u.z+z*go;u.safe=true;u.backing=12;u.near=false;}
+            else if(skin<0)u.buried=0;else if(++u.buried>=2){u.dig=back-skin+.05+u.size*.5;u.buried=0;dug++;}
         }
         return false;
     }
     public int dug;
+    // A new one must not begin inside a thing: how far this place has to come towards the player to be outside, 0 when it is free. The relief has only an
+    // outer side, so a place is inside when the way from the eye is closed just before it and the way back out of it meets nothing.
+    protected double Within(double x,double y,double z){
+        double dx=x-px,dy=y-py,dz=z-pz,d=Math.Sqrt(dx*dx+dy*dy+dz*dz);if(probe==null||d<.3)return 0;dx/=d;dy/=d;dz/=d;
+        if(probe(px,py,pz,dx,dy,dz,d,0,other)<0)return 0;
+        double back=probe(x,y,z,-dx,-dy,-dz,d-.05,0,other);if(back<0)back=d-.05;back-=.04;if(back<.02)return 0;
+        double skin=probe(x-dx*back,y-dy*back,z-dz*back,dx,dy,dz,back,0,other);return skin<0?0:back-skin;
+    }
     protected bool Line(Unit u,bool picture){u.hid=!Relieved(u);return !Blocked(u)&&!(picture&&masked!=null&&masked(u.x,u.y,u.z));}
     static bool Acts(Unit u){return u.stage==Stage.Warn||u.stage==Stage.Attack;}
     // What the player could see in this step. The line of an attacker is asked thirty times a second, that of the others as often as they look themselves.
     protected void Notice(){
         foreach(Unit u in units){
             if(u.stage==Stage.Down)continue;
-            if(u.dig>0){double d=Math.Max(.05,Far(u)),go=Math.Min(u.dig,6*Step120);u.dig-=go;if(d>.5){u.x+=(px-u.x)/d*go;u.y+=(py-u.y)/d*go;u.z+=(pz-u.z)/d*go;}else u.dig=0;u.vx=u.vy=u.vz=0;u.near=u.safe=false;}
+            if(u.dig>0){double d=Math.Max(.05,Far(u)),go=Math.Min(u.dig,5*Step120);u.dig-=go;if(d>.5){u.x+=(px-u.x)/d*go;u.y+=(py-u.y)/d*go;u.z+=(pz-u.z)/d*go;}else u.dig=0;u.vx=u.vy=u.vz=0;u.near=u.safe=false;}
             bool acts=Acts(u);int every=acts?4:senseEvery*2;
             if(u.clearAt<0){u.clearAt=tick;u.line=true;}
             if((tick+u.turn)%every==0)u.line=Line(u,acts);

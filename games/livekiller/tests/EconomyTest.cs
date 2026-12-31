@@ -64,11 +64,11 @@ static class EconomyTest {
     string[] prices={"1","2","2","8","3","3","4","4"};for(int k=0;k<8;k++){var m=End("1-1",-1);m.byMood[k]=3;Check(Bill.Of(m,Fresh(),e,story.quests,1).flies==3*int.Parse(prices[k]),"the price of the mood "+k);}
     {var m=End("1-1",-1);m.byMood[0]=500;Check(Bill.Of(m,Fresh(),e,story.quests,1).Total==30,"the most for flies");m=End("1-5",-1);m.bossKills=1;Check(Bill.Of(m,Fresh(),e,story.quests,1).Total==20,"a boss");m=End("3-5",-1);m.bossKills=1;Check(Bill.Of(m,Fresh(),e,story.quests,1).Total==35,"the last boss");}
     // Chapters and the campaign: once, whichever mission is the last one.
-    p=Fresh();int chapters=0,whole=0;foreach(var q in story.quests.Reverse()){got=p.Add(End(q.id),shop,day0);chapters+=got.bill.chapter;whole+=got.bill.campaign;}Check(chapters==75*3&&whole==200,"chapters "+chapters+" "+whole);foreach(var q in story.quests){got=p.Add(End(q.id),shop,day0);Check(got.bill.Fixed==0,"a chapter twice");}
+    p=Fresh();int chapters=0,whole=0;foreach(var q in story.quests.Reverse()){got=p.Add(End(q.id),shop,day0);chapters+=got.bill.chapter;whole+=got.bill.campaign;}Check(chapters==75*6&&whole==200,"chapters "+chapters+" "+whole);foreach(var q in story.quests){got=p.Add(End(q.id),shop,day0);Check(got.bill.Fixed==0,"a chapter twice");}
     // The promise before a game is exactly what a plain victory pays: every mission, every difficulty, the first time and later, on a long day too.
     foreach(var q in story.quests)foreach(int g in new[]{0,1,2})foreach(int old in new[]{0,1,2}){
         p=Fresh();if(old>0)p.Add(End(q.id,1,g,2,20,5),shop,day0);if(old>1)p.dayCoins=e.dayMost+5;
-        var sure=Bill.Promise(q,p,e,story.quests,e.grades[g],day0);var plain=End(q.id,1,g,2,20,5);int coinsWere=p.Coins;var paid=p.Add(plain,shop,day0).bill;
+        var sure=Bill.Promise(q,p,e,story.quests,e.grades[g],day0);var plain=End(q.id,1,g,2,20,5);plain.tick=Match.Rate*(e.fastSeconds+30);int coinsWere=p.Coins;var paid=p.Add(plain,shop,day0).bill;
         Check(sure.Total==paid.Total&&sure.first==paid.first&&sure.again==paid.again&&p.Coins-coinsWere==sure.Total,"promise of "+q.id+" "+g+" "+old+": "+sure.Total+" and "+paid.Total);}
     p=Fresh();foreach(var q in story.quests){var sure=Bill.Promise(q,p,e,story.quests,1,day0);got=p.Add(End(q.id,1,1,2,20,5),shop,day0);Check(sure.chapter==got.bill.chapter&&sure.campaign==got.bill.campaign&&sure.chapter==(q.number==5?75:0),"the end of a chapter "+q.id);}
     // Endless games: waves have a price that grows slowly and a border.
@@ -96,7 +96,7 @@ static class EconomyTest {
     foreach(int version in new[]{1,2,3,4})foreach(int xp in new[]{0,89,500,1500,4000,9000}){
         var p=new Progress{version=version,xp=xp,bonus=version<4?0:120,spent=xp/3,kills=70,sick=3,pack=2,tickets=1,giftStep=4,giftDay=300};p.medals.Add(new Medal{id="1-1",stars=3,best=5});p.medals.Add(new Medal{id="1-2",stars=1,best=7});p.guns.Add("LK-W04");p.tunes.Add(new Tune{gun="LK-W04",part="recoil",level=2});p.looks.Add(new Look{gun="LK-W04",skin="sand"});p.gun="LK-W04";
         int rest=xp+p.bonus-p.spent;string file=js.Serialize(p);p=Copy(p);
-        Check(p.Coins==rest&&p.xp==xp&&p.version==5,"coins of version "+version+" with "+xp+": "+p.Coins);
+        Check(p.Coins==rest&&p.xp==xp&&p.version==Progress.Version,"coins of version "+version+" with "+xp+": "+p.Coins);
         foreach(var g in shop.gates)Check(!(xp>=g.xp)||p.guns.Contains(g.gun),"a lost weapon "+g.gun);Check(p.Has(story,3)&&p.Chosen(story)==3&&p.Level(3,"recoil")==2&&p.Skin(shop,3)=="sand"&&p.Owns(shop.Paint("sand"),8)&&!p.Owns(shop.Paint("night"),3),"a lost right");
         Check(p.pack==2&&p.tickets==1&&p.giftStep==4&&p.kills==70&&p.Of("1-2").best==7&&p.AllStars==4,"something else is lost");
         int coins=p.Coins,guns=p.guns.Count;for(int i=0;i<3;i++)p=Copy(p);Check(p.Coins==coins&&p.guns.Count==guns&&p.wallet.log.Count(x=>x.kind==Wallet.Migration)==1,"moved twice");

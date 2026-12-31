@@ -5,7 +5,7 @@ using Rift;
 [RequireComponent(typeof(Camera),typeof(AudioListener))]
 public partial class Arena:MonoBehaviour {
     public GameConfig config;
-    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Story, Zone, Reward, Gear, Store, History, Gloves, Options, Controls, Privacy, Credits, Profile, Modes, Day, Honours, Zoo, Data, Renewal, Diagnostics, Sound, Audition, Network, Lobby, Game, Pause, Result }
+    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Story, Zone, Reward, Gear, Store, History, Gloves, Options, Controls, Privacy, Credits, Profile, Modes, Day, Honours, Zoo, Alert, Found, Data, Renewal, Diagnostics, Sound, Audition, Network, Lobby, Game, Pause, Result }
     Page page;
     Camera view;
     Texture2D launchIcon;
@@ -182,33 +182,45 @@ public partial class Arena:MonoBehaviour {
     void CastShades(){
         if(!shades)shades=Shades.Make();
         var found=mission!=null?mission.room:solo.walls;shades.Begin();
-        foreach(var pair in actors){Unit u=pair.Key;if(u.breed>0){Belly(found,u);continue;}if(u.kind!=Mission.Nest&&u.Veil<.5)Cast(found,pair.Value.transform.position,(float)u.size*Mathf.Min(1,u.age/35f),u.stage==Stage.Rest?u.on:u.to);}
+        foreach(var pair in actors){Unit u=pair.Key;if(u.breed>0){Belly(found,u);Feet(found,pair.Value,u);continue;}Feet(found,pair.Value,u);if(u.kind!=Mission.Nest&&u.Veil<.5)Cast(found,pair.Value.transform.position,(float)u.size*Mathf.Min(1,u.age/35f),u.stage==Stage.Rest?u.on:u.to);}
         foreach(var fly in falling)if(!fly.Nest&&(!fly.beast||!fly.beast.Long))Cast(found,fly.transform.position,fly.transform.localScale.x*(fly.beast?.7f:1));
         shades.End();
+    }
+    // Every foot that touches something has its own small dark place: this is what holds a body on the floor. Only near ones, not on a slow phone.
+    static readonly Vector3[] soles=new Vector3[32];
+    void Feet(List<Surface> found,GameObject go,Unit u){
+        bool stands=u.breed>0&&u.Crawls?u.air==Unit.Feet&&u.lift<.35:u.stage==Stage.Rest;
+        if(effective==0||!stands||u.Veil>.5||(go.transform.position-transform.position).sqrMagnitude>7)return;
+        int n=go.GetComponent<Fly>().Soles(soles);float size=(float)u.size;
+        for(int i=0;i<n;i++)Cast(found,soles[i],size*(u.kin!=null&&u.kin.chain?.06f:.085f),u.on,.15f*size+.015f,.55f);
     }
     readonly double[] spot=new double[6];
     // A long body has a row of small shadows, a broad one a single shadow under the belly.
     void Belly(List<Surface> found,Unit u){
         float size=(float)u.size*Mathf.Min(1,u.age/35f);
-        if(u.trail!=null&&u.air==Unit.Feet)for(int i=0;i<5;i++){u.Spot(.05+.22*i,spot);Cast(found,new Vector3((float)spot[0],(float)spot[1],(float)spot[2]),size*(u.breed==Match.Snake?.11f:.26f),u.on);}
+        if(u.trail!=null&&u.air==Unit.Feet)for(int i=0,many=u.breed==Match.Snake&&effective>0?10:5;i<many;i++){u.Spot(.05+.88*i/(many-1),spot);Cast(found,new Vector3((float)spot[0],(float)spot[1],(float)spot[2]),size*(u.breed==Match.Snake?.11f:.26f),u.on);}
         else Cast(found,new Vector3((float)u.x,(float)u.y,(float)u.z),size*(u.breed==Match.Mosquito||u.breed==Match.Wasp?.6f:.85f),u.Crawls&&u.air==Unit.Feet||u.stage==Stage.Rest?u.on:null);
     }
-    void Cast(List<Surface> found,Vector3 p,float size,Surface own=null){
-        Surface best=null;double near=ShadeReach,side=0;
+    void Cast(List<Surface> found,Vector3 p,float size,Surface own=null,float reach=ShadeReach,float dark=.62f){
+        Surface best=null;double near=reach,side=0;
         // A place on the relief is in no list of the room: only its own fly knows it.
         bool patch=own!=null&&own.patch;
-        if(patch){side=own.Side(p.x,p.y,p.z);near=System.Math.Abs(side);if(near<ShadeReach)best=own;}
+        if(patch){side=own.Side(p.x,p.y,p.z);near=System.Math.Abs(side);if(near<reach)best=own;}
         else foreach(var s in found){
             if(s.guess&&feed.Spatial)continue;
             double d=s.Side(p.x,p.y,p.z),a=System.Math.Abs(d);if(a>=near||!s.Holds(p.x-s.nx*d,p.y-s.ny*d,p.z-s.nz*d))continue;
             near=a;best=s;side=d;
         }
         if(best==null)return;
-        var n=new Vector3((float)best.nx,(float)best.ny,(float)best.nz);var at=p-n*(float)side;float part=(float)near/ShadeReach,r=size*.60f+(float)near*.22f;
+        var n=new Vector3((float)best.nx,(float)best.ny,(float)best.nz);var at=p-n*(float)side;float part=(float)near/reach,r=size*.60f+(float)near*.22f;
+        // The shadow goes away from the lamp or the window of the room, and more so the higher the body is.
+        var up=side<0?n*-1:n;float over=Vector3.Dot(RoomLight.Key,up);if(over>.25f&&near>.01){var moved=at-(RoomLight.Key-up*over)*(Mathf.Min(1.2f,1/over)*(float)near*.4f);if(patch||best.Holds(moved.x,moved.y,moved.z,r*.5f))at=moved;}
         // At the edge of a table the shadow gets smaller instead of hanging in the air.
         for(int i=0;i<3&&!patch&&!best.Holds(at.x,at.y,at.z,r);i++)r*=.7f;
         if(!patch&&!best.Holds(at.x,at.y,at.z,r))return;
-        shades.Add(at,side<0?n*-1:n,r,.62f*(1-part)*(1-part)*Mathf.Clamp(lamp.g,.45f,1));
+        float deep=dark*(1-part)*(1-part)*Mathf.Clamp(lamp.g,.45f,1);shades.Add(at,up,r,deep);
+        // Close to the surface the middle is darker: there no light gets in at all.
+        if(reach==ShadeReach&&part<.35f&&size>.03f)shades.Add(p-n*(float)side,up,r*.55f,deep*.45f*(1-part/.35f));
     }
     static Vector3 Way(Unit u)=>new Vector3((float)u.vx,(float)u.vy,(float)u.vz);
     static Vector3 Flat(Vector3 v){v.y*=.35f;return v.sqrMagnitude>1e-6f?v:Vector3.forward;}
@@ -295,7 +307,7 @@ public partial class Arena:MonoBehaviour {
         if(!duel&&solo.campaign)PlayerPrefs.SetInt("level",Mathf.Max(solo.level,PlayerPrefs.GetInt("level")));
         }
         PlayerPrefs.SetInt("hits",PlayerPrefs.GetInt("hits")+hits);
-        PlayerPrefs.SetInt("shots",PlayerPrefs.GetInt("shots")+shots);PlayerPrefs.Save();
+        PlayerPrefs.SetInt("shots",PlayerPrefs.GetInt("shots")+shots);PlayerPrefs.Save();Aftermath();
     }
     void Trigger(){
         var gun=Gun;
@@ -364,6 +376,7 @@ public partial class Arena:MonoBehaviour {
     void Next(){
         if(Reloading&&duel)return;
         int next=Following(weapon);if(next==weapon)return;
+        changedAt=Time.unscaledTime;
         weapon=next;hand.Rest();chargeAt=-1;held=false;CancelInvoke(nameof(Echo));
         solo?.Choose(weapon);Tell("swap");
         sound.Prepare(weapon);sound.player.Switch(weapon);Feel(Haptic.Switch);

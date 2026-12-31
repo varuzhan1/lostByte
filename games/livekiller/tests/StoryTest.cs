@@ -55,8 +55,62 @@ class StoryTest {
     }
     return m;
  }
+ // The campaign of six chapters: every species has its own first meeting, nobody comes before it, the mission always shows it; ranks, old saves, two places for weapons.
+ public static void Protocol(){
+    var story=Read<Story>("Story");var zoo=Read<Bestiary>("Bestiary");var shop=Read<Shop>("Shop");var modes=Read<Story>("Modes");
+    Check(story.quests.Length==30&&story.chaptersRu.Length==6&&story.chaptersEn.Length==6&&story.alertsRu.Length==7&&story.alertsEn.Length==7,"six chapters");
+    for(int i=0;i<30;i++)Check(story.quests[i].id==(i/5+1)+"-"+(i%5+1),"order "+i);
+    foreach(var c in zoo.cards)Check(story.quests.Count(q=>q.Meets(c.id))==1,"one first meeting of "+c.id);
+    foreach(var q in story.quests)if(q.meets!=null){Check(q.meets.Length==1&&zoo.cards.Any(c=>c.id==q.meets[0]),"one new species in "+q.id);}
+    // As a player goes through it: the closed ones never come, the new one is there in its own mission.
+    var p=new Progress();p.Settle(story,shop);
+    for(int i=0;i<30;i++){
+        var q=story.quests[i];p.xp=Math.Max(p.xp,20000);Check(p.Open(story.quests,i)&&(i==29||!p.Open(story.quests,i+1)),"one mission after another "+q.id);
+        var shut=p.Closed(numbers,q);
+        for(int b=1;b<=12;b++){if(q.level.breeds!=null&&q.level.breeds[b-1]>0)Check(!shut[b],numbers.breeds[b-1].id+" is planned too early in "+q.id);}
+        if(q.champion>0)Check(!shut[q.champion],"a closed leader in "+q.id);
+        for(int seed=1;seed<=3;seed++){
+            var m=new Mission(q,Emitter.Arsenal(),numbers,null,seed,null,2,shut);var seen=new bool[13];var r=new Random(seed);double next=1;
+            while(!m.done&&m.tick<120*600){
+                m.Update(1/60.0);Care(m);m.hp=Math.Max(m.hp,60);foreach(var u in m.units)seen[u.breed]=true;
+                if(m.tick/120.0<next)continue;next=m.tick/120.0+.45;if(m.Ammo==0){m.Reload();continue;}
+                var a=m.units.Where(u=>u.stage!=Stage.Spawn).OrderBy(u=>u.stage==Stage.Attack?0:u.stage==Stage.Warn?1:u.kind==Mission.Nest?2:3).FirstOrDefault();if(a!=null){Look(m,a);m.Fire(r.NextDouble()<.8?a:null);}
+            }
+            Check(m.outcome==1,"not finished "+q.id+" "+m.tick/120);
+            for(int b=1;b<=12;b++){Check(!seen[b]||!shut[b],numbers.breeds[b-1].id+" comes before its time in "+q.id);if(q.Meets(numbers.breeds[b-1].id))Check(seen[b],numbers.breeds[b-1].id+" is not in its own mission "+q.id+" "+seed);}
+            if(q.last)Check(m.crisis&&m.saved&&seen[Match.Parasite],"the source of the infection does not come out");
+            if(seed==1){int cards=zoo.cards.Count(c=>p.Studied(c)>0);var got=p.Add(m,shop);Check(got.opened.Count==(q.meets==null?0:1)&&zoo.cards.Count(c=>p.Studied(c)>0)==cards+got.opened.Count,"cards after "+q.id);Check(p.Add(New(q,1),shop).opened.Count==0,"a card twice");}
+        }
+    }
+    Check(zoo.cards.All(c=>p.Studied(c)>0),"all the species are open at the end");
+    // The modes at the beginning: no closed species, also as the big one of a wave, as a helper and as the boss of a full infection.
+    var young=new Progress();young.Settle(story,shop);
+    foreach(string id in new[]{"survival","infection"})for(int seed=1;seed<=2;seed++){
+        var m=new Mission(modes.quests.First(q=>q.id==id),Emitter.Arsenal(),numbers,null,seed,null,2,young.Closed(numbers,null));bool boss=false;
+        while(m.tick<120*(id=="survival"?700:240)&&!m.done){m.Update(1/60.0);m.hp=100;if(id=="infection")m.infection.Add(.02);foreach(var u in m.units){Check(u.breed==0,"a closed species in "+id);boss|=u.kind==4;}
+            if(id=="survival"){var a=m.units.FirstOrDefault(u=>u.stage!=Stage.Spawn);if(a!=null&&m.tick%40==0){m.rounds[2]=9;m.recharge=0;Look(m,a);m.Fire(a);}}}
+        Check(boss,"no big one in "+id);
+    }
+    // The rank: enough after the plainest victories, and a real condition without them.
+    p=new Progress();p.Settle(story,shop);foreach(var q in story.quests){int i=Array.IndexOf(story.quests,q);Check(p.Open(story.quests,i),"the rank stops an honest player at "+q.id+": "+p.Rank+" of "+q.rank);var m=New(q,1);m.units.Clear();m.outcome=1;m.done=true;m.hp=10;p.Add(m,shop);}
+    p=new Progress();p.Settle(story,shop);foreach(var q in story.quests.Take(15))p.medals.Add(new Medal{id=q.id,stars=1});Check(!p.Open(story.quests,15),"a chapter without its rank");p.xp=5000;Check(p.Open(story.quests,15)&&!p.Open(story.quests,16),"a chapter with its rank");
+    // A save of version 5: all that has been won, met and bought stays; a snake that has been met stays open, a scorpion that has not is closed.
+    p=new Progress{version=5,xp=6000,gun="LK-W03",guns=new List<string>{"LK-W01","LK-W03"}};foreach(var q in story.quests.Take(15))p.medals.Add(new Medal{id=q.id,stars=3,best=900});
+    p.tally.Add(new Tally{id="met:snake",n=1});p.tally.Add(new Tally{id="foe:snake",n=7});p.wallet.Mark(Wallet.Goal,"campaign","1");p.wallet.Move(Wallet.Gift,777,"t",null,null,false,DateTime.MinValue,1);p.Settle(story,shop);
+    Check(p.version==Progress.Version&&p.Coins==777&&p.xp==6000&&p.AllStars==45&&p.Open(story.quests,15)&&p.guns.Count==2&&p.Second(story)==2&&p.Chosen(story)==2,"an old save");
+    Check(p.Opened("snake")&&p.Opened("wasp")&&!p.Opened("scorpion")&&!p.Closed(numbers,null)[Match.Snake]&&p.Closed(numbers,null)[Match.Scorpion]&&p.Studied(zoo.cards.First(c=>c.id=="snake"))>0&&p.Studied(zoo.cards.First(c=>c.id=="scorpion"))==0,"species of an old save");
+    p.version=6;p.Settle(story,shop);Check(p.Coins==777&&p.tally.Count(t=>t.id=="open:snake")==1,"moved twice");
+    // Two places: the swatter and one own weapon.
+    p=new Progress();p.Settle(story,shop);Check(p.Second(story)==-1&&p.Other(story,Emitter.Swatter)==Emitter.Swatter,"only the swatter");
+    p.guns.Add("LK-W02");p.guns.Add("LK-W07");Check(p.Second(story)==6,"the last bought one");p.Hold(story,1);Check(p.second=="LK-W02"&&p.Other(story,Emitter.Swatter)==1&&p.Other(story,1)==Emitter.Swatter&&p.Chosen(story)==1,"a choice");
+    p.Hold(story,Emitter.Swatter);Check(p.Second(story)==1&&p.Chosen(story)==Emitter.Swatter,"the swatter does not empty the second place");p.second="LK-W05";Check(p.Second(story)==6,"a weapon that is not owned");
+    // Changing them loads nothing and saves no time: cartridges, the pause after a shot, a reload that was left.
+    {var m=New(story.quests[0],1,null,null,2);m.units.Clear();m.rounds[2]=3;m.cooldown=0;Check(m.Fire(null),"a shot");int left=m.rounds[2],wait=m.cooldown;m.Choose(Emitter.Swatter);Check(m.cooldown==wait&&m.Left(2)==left,"the pause is gone");m.Choose(2);Check(m.rounds[2]==left,"free cartridges");
+     m.cooldown=0;Check(m.Reload()&&m.recharge>0,"a reload");m.Choose(Emitter.Swatter);for(int i=0;i<600;i++){m.hp=100;m.Update(1/60.0);}m.Choose(2);Check(m.rounds[2]==left&&m.recharge==0,"a reload goes on in the pocket");}
+    Console.WriteLine("protocol: "+checks+" checks");
+ }
  public static void Run(){
-    var story=Read<Story>("Story");
+    Protocol();var story=Read<Story>("Story");
     Check(story.quests.Select(q=>q.id).Distinct().Count()==story.quests.Length,"names of the missions");
     foreach(var q in story.quests){
         Check(q.en!=""&&q.ru!=""&&q.briefEn!=""&&q.briefRu!=""&&q.id==q.chapter+"-"+q.number&&q.level.bite==5&&q.level.mix.Length==4,"texts of "+q.id);

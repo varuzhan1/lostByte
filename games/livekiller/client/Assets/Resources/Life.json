@@ -16,9 +16,9 @@
   {"id": "calm", "tier": 3, "stat": "calm", "need": 1, "en": "Clean a room, infection never above 40%", "ru": "Очисти комнату, не допустив заражения выше 40%", "coins": 70, "xp": 40, "after": "1-2"}
 ],
 "trials": [
-  {"id": "w-mother", "boss": true, "stat": "hunts", "need": 1, "en": "Boss of the week: defeat the mother spider in \"Boss hunt\"", "ru": "Босс недели: победи Паука-матку в «Охоте на босса»", "coins": 100, "xp": 80, "after": "1-5", "mode": "bosshunt", "champion": 10},
+  {"id": "w-mother", "boss": true, "stat": "hunts", "need": 1, "en": "Boss of the week: defeat the mother spider in \"Boss hunt\"", "ru": "Босс недели: победи Паука-матку в «Охоте на босса»", "coins": 100, "xp": 80, "after": "5-5", "beast": "mother", "mode": "bosshunt", "champion": 10},
   {"id": "w-queen", "boss": true, "stat": "hunts", "need": 1, "en": "Boss of the week: defeat the Queen in \"Boss hunt\"", "ru": "Босс недели: победи Королеву в «Охоте на босса»", "coins": 90, "xp": 80, "after": "1-5"},
-  {"id": "w-parasite", "boss": true, "stat": "hunts", "need": 1, "en": "Boss of the week: defeat the mutant parasite in \"Boss hunt\"", "ru": "Босс недели: победи Мутанта-паразита в «Охоте на босса»", "coins": 100, "xp": 80, "after": "1-5", "mode": "bosshunt", "champion": 12},
+  {"id": "w-parasite", "boss": true, "stat": "hunts", "need": 1, "en": "Boss of the week: defeat the mutant parasite in \"Boss hunt\"", "ru": "Босс недели: победи Мутанта-паразита в «Охоте на босса»", "coins": 100, "xp": 80, "after": "6-4", "beast": "parasite", "mode": "bosshunt", "champion": 12},
   {"id": "w-series", "stat": "cured", "need": 3, "en": "A series: clean 3 rooms of the infection", "ru": "Серия: очисти от заражения 3 комнаты", "coins": 90, "xp": 60, "after": "1-2"},
   {"id": "w-sharp", "stat": "sharp", "need": 3, "en": "3 victories with 80% accuracy", "ru": "3 победы с точностью 80%", "coins": 90, "xp": 60},
   {"id": "w-last", "stat": "survive", "need": 180, "en": "Hold out for 3 minutes in \"Survival\"", "ru": "Продержись 3 минуты в «Выживании»", "coins": 80, "xp": 60, "after": "1-1", "most": true},
@@ -49,7 +49,7 @@
   {"id": "guns11", "stat": "guns", "need": 11, "en": "The whole arsenal", "ru": "Весь арсенал", "coins": 300, "noteEn": "Own all 11 weapons", "noteRu": "Собери все 11 видов оружия", "icon": "Gear"},
   {"id": "live300", "stat": "survive", "need": 300, "en": "Survivor", "ru": "Выживший", "coins": 150, "noteEn": "Hold out for 5 minutes in \"Survival\"", "noteRu": "Продержись 5 минут в «Выживании»", "icon": "Clock"},
   {"id": "gold10", "stat": "gold", "need": 10, "en": "Golden hunt", "ru": "Золотая охота", "coins": 120, "noteEn": "Destroy 10 golden flies", "noteRu": "Уничтожь 10 золотых мух", "icon": "Bug"},
-  {"id": "all15", "stat": "missions", "need": 15, "en": "Swarm Protocol", "ru": "Протокол «Рой»", "coins": 400, "noteEn": "Finish the whole campaign", "noteRu": "Пройди всю кампанию", "icon": "Star"},
+  {"id": "all15", "stat": "missions", "need": 30, "en": "Swarm Protocol", "ru": "Протокол «Рой»", "coins": 400, "noteEn": "Finish the whole campaign", "noteRu": "Пройди всю кампанию", "icon": "Star"},
   {"id": "guard3", "stat": "guards", "need": 3, "en": "Defender of the home", "ru": "Защитник дома", "noteEn": "Save the cake 3 times", "noteRu": "Спаси торт 3 раза", "icon": "Shield", "coins": 100},
   {"id": "room1", "stat": "cured", "need": 1, "en": "A clean room", "ru": "Чистая комната", "noteEn": "Clean a room of the infection", "noteRu": "Полностью очисти комнату от заражения", "icon": "Bio", "coins": 60},
   {"id": "spotless1", "stat": "spotless", "need": 1, "en": "Perfect cleaning", "ru": "Идеальная зачистка", "noteEn": "Clean a room without a bite", "noteRu": "Очисти комнату без единого укуса", "icon": "Bio", "coins": 120},

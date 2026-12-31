@@ -87,6 +87,7 @@ public class Bill {
     public static Bill Promise(Quest q,Progress p,Economy e,Quest[] campaign,double factor,DateTime now){
         var b=new Bill();b.factor=factor;b.part=p.PartOf(e,now);
         if(!p.Paid("first",q.id))b.first=e.first;else b.again=e.again;
+        if(q.goal=="infection")b.cure=e.cure;      // a won room of this kind is always a clean one
         b.Close(q,p,e,campaign);return b;
     }
 }

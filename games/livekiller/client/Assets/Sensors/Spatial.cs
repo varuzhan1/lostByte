@@ -36,6 +36,29 @@ public sealed partial class Feed {
     ARAnchorManager anchors;
     ARRaycastManager rays;
     ARMeshManager net;
+    // Pictures of the room all around, made by ARKit itself on every phone with ARKit, with or without LiDAR. Only for the light on the creatures: never saved or sent.
+    AREnvironmentProbeManager mirrors;
+    float mirrorAt;
+    public Texture Around {get;private set;}
+    public bool AroundBytes {get;private set;}
+    public float AroundTurn=>space?space.transform.eulerAngles.y:0;
+    void OpenMirrors(){
+        if(mirrors)return;
+        try{
+            mirrors=space.AddComponent<AREnvironmentProbeManager>();mirrors.automaticPlacementRequested=true;mirrors.environmentTextureHDRRequested=true;mirrors.environmentTextureFilterMode=FilterMode.Trilinear;
+        }catch(System.Exception e){Debug.LogWarning("Mirrors: "+e.GetType().Name);if(mirrors)Destroy(mirrors);mirrors=null;}
+    }
+    // The nearest picture. A slow or hot phone makes none.
+    void Mirror(Vector3 me){
+        if(!mirrors||Time.realtimeSinceStartup<mirrorAt)return;mirrorAt=Time.realtimeSinceStartup+1;
+        bool wants=Thermal<2&&!ease;if(mirrors.enabled!=wants)mirrors.enabled=wants;if(!wants){Around=null;return;}
+        Texture best=null;float near=float.MaxValue;
+        foreach(var p in mirrors.trackables){
+            if(!p||p.trackingState==TrackingState.None||!p.TryGetComponent<ReflectionProbe>(out var probe)||!probe.customBakedTexture)continue;
+            float far=(p.transform.localPosition-me).sqrMagnitude;if(far<near){near=far;best=probe.customBakedTexture;}
+        }
+        Around=best;AroundBytes=!mirrors.environmentTextureHDREnabled;
+    }
     // What has been measured stays also when the phone is hot and measures no more.
     public bool Relief=>Spatial&&net&&net.meshes.Count>0;
     void OpenRelief(){
@@ -175,7 +198,7 @@ public sealed partial class Feed {
             capture.frameReceived+=OnFrame;
             sessionObject.SetActive(true);
             capture.enabled=true;backdrop.enabled=true;
-            planes.enabled=true;anchors.enabled=true;OpenRelief();if(net){net.enabled=true;OpenDepth();if(deep)deep.enabled=net.enabled;}searchUntil=Time.realtimeSinceStartup+90;
+            planes.enabled=true;anchors.enabled=true;OpenMirrors();if(mirrors)mirrors.enabled=!ease;mirrorAt=0;OpenRelief();if(net){net.enabled=true;OpenDepth();if(deep)deep.enabled=net.enabled;}searchUntil=Time.realtimeSinceStartup+90;
             rotation=new InputAction("View",InputActionType.Value,"<HandheldARInputDevice>/deviceRotation");
             position=new InputAction("Position",InputActionType.Value,"<HandheldARInputDevice>/devicePosition");
             rotation.Enable();position.Enable();trackedAt=Time.realtimeSinceStartup;
@@ -205,6 +228,7 @@ public sealed partial class Feed {
             if(Mathf.Abs(ahead.y)>.9f)ahead=now.rotation*Vector3.up*(ahead.y<0?1:-1);      // the phone looks at the floor or at the ceiling
             ahead.y=0;start=new Pose(now.position,Quaternion.LookRotation(ahead.normalized,Vector3.up));haveBase=true;pin=start;
         }
+        Mirror(now.position);
         if(!anchoring&&!centerAnchor&&Time.frameCount%30==0)Pin(run,centerId,pin);
         // The search is stopped when the room is known: it costs battery and heat.
         if(planes.enabled&&(planes.trackables.count>=known+24||Time.realtimeSinceStartup>searchUntil||Thermal>=2)){planes.enabled=false;searchedAt=now.position;searchedTill=Time.realtimeSinceStartup;}
@@ -269,6 +293,7 @@ public sealed partial class Feed {
         rotation?.Dispose();position?.Dispose();rotation=position=null;
         capture.frameReceived-=OnFrame;
         if(planes)planes.enabled=false;
+        Around=null;if(mirrors)mirrors.enabled=false;
         CloseDepth();if(net){net.DestroyAllMeshes();net.enabled=false;}
         if(anchors)anchors.enabled=false;
         if(backdrop)backdrop.enabled=false;
@@ -279,6 +304,10 @@ public sealed partial class Feed {
         eye.ResetProjectionMatrix();eye.fieldOfView=60;eye.clearFlags=CameraClearFlags.SolidColor;
     }
 #else
+    // Without a phone the camera man gives the picture of his room.
+    public Texture Around;
+    public bool AroundBytes=>false;
+    public float AroundTurn=>0;
     public bool Masked(Vector3 at)=>false;
     public int Thermal=>0;
     public bool ease;

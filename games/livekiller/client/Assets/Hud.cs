@@ -21,8 +21,8 @@ public static class HudTheme {
 // The screen of a match. Positions are pixels of the approved picture, see TouchLayout.
 public partial class Arena {
     // ---------- buttons ----------
-    enum Key { Fire, Aim, Reload, Kit, Pause, Ammo }
-    const int Keys=6;
+    enum Key { Fire, Aim, Reload, Kit, Pause, Ammo, Change }
+    const int Keys=7;
     readonly float[] dip=new float[Keys],pushedAt=new float[Keys];
     void Push(Key key){pushedAt[(int)key]=Time.unscaledTime+.07f;}
     // How deep a button is pressed, 0..1: down in 60 ms, up in 100 ms. Only the picture moves, the place of the touch stays.
@@ -101,6 +101,17 @@ public partial class Arena {
         Pic(Around(x,y,52*k),HudTheme.Badge,new Color(1,1,1,Quiet*alpha));
         Title(new Rect(x-20,y-15,40,30),Say(solo.kits),Mathf.RoundToInt(31*k),can?white:HudTheme.Off);
         if(!Application.isMobilePlatform&&Input.touchCount==0&&Tap(pads.kit)){Push(Key.Kit);UseKit();}
+    }
+    // The other weapon: its picture turns in while the hands change.
+    float changedAt=-9;
+    void ChangeHud(){
+        int other=Following(weapon);if(other==weapon)return;
+        var r=Round(pads.change,HudTheme.Badge,Dip(Key.Change,false));float t=Calm?1:Mathf.Clamp01((Time.unscaledTime-changedAt)/.24f),s=1-(1-t)*(1-t);
+        float wide=pads.change.look*.88f,high=wide/2;      // its own picture in its own paint
+        var kept=GUI.matrix;Vector3 middle=r.center;GUI.matrix=kept*Matrix4x4.TRS(middle,Quaternion.Euler(0,0,-50*(1-s)),Vector3.one*(.6f+.4f*s))*Matrix4x4.TRS(-1*middle,Quaternion.identity,Vector3.one);
+        Thumb(new Rect(middle.x-wide/2,middle.y-high/2,wide,high),other,PaintOf(other),new Color(1,1,1,s));GUI.matrix=kept;
+        // Cartridges that wait in it; the swatter needs none.
+        if(!duel&&config.weapons[other].mode!=FireMode.Swing)Shade(new Rect(middle.x-30,middle.y+pads.change.look*.26f,60,16),Say(solo.Left(other)),11,solo.Left(other)>0?white:orange);
     }
     // The way of a reload runs around the button.
     void ReloadHud(bool empty){
@@ -185,6 +196,7 @@ public partial class Arena {
         var f=Round(pads.fire,HudTheme.Fire,Dip(Key.Fire,held));if(held)Pic(f,HudTheme.FireOn,white);
         if(gun.mode==FireMode.Hold)Shade(new Rect(pads.fire.CX-50,pads.fire.CY+pads.fire.look*.31f,100,20),T("HOLD","УДЕРЖИ"),11,white);
         if(!Melee){var a=Round(pads.aim,HudTheme.Aim,Dip(Key.Aim,false));if(aim)Pic(a,HudTheme.On,white);ReloadHud(empty);}
+        ChangeHud();
         if(Tilted){
             Round(pads.stick,HudTheme.Stick,0);
             float r=pads.stick.look*.5f,far=r*.36f;
@@ -196,6 +208,7 @@ public partial class Arena {
         if(Tap(pads.pause)){Pause();return;}
         if(!Melee&&Tap(pads.aim)){Push(Key.Aim);aim=!aim;}
         if(Tap(pads.swap)){Push(Key.Ammo);Next();}
+        if(Tap(pads.change)){Push(Key.Change);Next();}
         if(!Melee&&Tap(pads.reload)){Push(Key.Reload);Recharge();}
     }
     // A large title in the middle of the screen: the beginning of a mission, a passage between two levels, a cleared room, the way back.

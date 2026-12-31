@@ -11,18 +11,20 @@ public class Tune { public string gun,part; public int level; }
 public class Look { public string gun,skin; }
 // What a game has given, line by line, for the page of the result.
 public class Income { public int kills,rooms,bonus,goal,first,tasks,total; public bool record,fresh; public List<int> guns=new List<int>();
-    public int coins; public bool all; public Bill bill=new Bill(); public List<Duty> duties=new List<Duty>(),trials=new List<Duty>(); public List<string> found=new List<string>(); public List<Honour> honours=new List<Honour>(); public int title=-1; }
+    public int coins; public bool all; public Bill bill=new Bill(); public List<Duty> duties=new List<Duty>(),trials=new List<Duty>(); public List<string> found=new List<string>(); public List<Honour> honours=new List<Honour>(); public int title=-1; public List<string> opened=new List<string>(); }      // opened: cards of the bestiary
 // What the player has reached. It stays on the device and holds no pictures, maps or places of the flat.
 [Serializable]
 public class Progress {
     // 1: missions and experience; 2: the chosen weapon; 3: rights, improvements, paints; 4: coins, days, honours, records; 5: a wallet apart from the experience, weapons and paints for coins.
+    // 6: two places for weapons, species that open one after another.
     // An older file is read and moved over.
-    public const int Version=5;
+    public const int Version=6;
     public int version;
     public int xp;                                      // all of it, never spent
     public int spent;                                   // until version 4: points of the workshop, now only read
     public List<Medal> medals=new List<Medal>();
     public string gun;                                  // the chosen weapon, LK-W00..10
+    public string second;                               // the second place: any own weapon beside the swatter, which is always there
     public List<string> guns=new List<string>();        // weapons that belong to the player for ever
     public List<string> firsts=new List<string>();      // missions whose bonus of the first victory has been given
     public List<string> runs=new List<string>();        // the last games that have been paid
@@ -75,6 +77,8 @@ public class Progress {
             }
         }
         if(version<5)Move(story,shop);
+        // Whoever has been met in an older version stays open.
+        if(version<6){foreach(Tally t in tally.ToArray())if(t.n>0&&(t.id.StartsWith("met:",StringComparison.Ordinal)||t.id.StartsWith("foe:",StringComparison.Ordinal)))Record("open:"+t.id.Substring(4),1,true);int w=Second(story);if(w>=0)second=Story.Id(w);}
         version=Version;
         if(wallet.serial==0)wallet.Move(Wallet.Initial,0,"new",null,null,true,DateTime.MinValue,shop.economy.version);
         if(life!=null){Honours();title=Math.Max(title,Career());}
@@ -100,6 +104,19 @@ public class Progress {
     }
     // The saved choice, or the first weapon when it is still closed.
     public int Chosen(Story story){int w=Story.Gun(gun);return w>=0&&Has(story,w)?w:Story.Gun(story.first);}
+    // The weapon in the second place, -1 when the player has only the swatter. Older saves have no such line: the chosen weapon stands there, or the last one that belongs to the player.
+    public int Second(Story story){
+        int w=Story.Gun(second);if(w>=0&&w!=Emitter.Swatter&&Has(story,w))return w;
+        w=Story.Gun(gun);if(w>=0&&w!=Emitter.Swatter&&Has(story,w))return w;
+        for(int i=Emitter.Swatter-1;i>=0;i--)if(Has(story,i))return i;
+        return -1;
+    }
+    // Chosen in the arsenal: a weapon goes to the second place, the swatter leaves that place as it is.
+    public void Hold(Story story,int weapon){
+        int kept=Second(story);if(weapon!=Emitter.Swatter)second=Story.Id(weapon);else if(kept>=0)second=Story.Id(kept);gun=Story.Id(weapon);
+    }
+    // The other of the two places.
+    public int Other(Story story,int weapon){if(weapon!=Emitter.Swatter)return Emitter.Swatter;int w=Second(story);return w<0?weapon:w;}
     public Medal Of(string id){
         foreach(Medal m in medals)if(m.id==id)return m;
         return null;
@@ -107,7 +124,7 @@ public class Progress {
     public int Stars(string id){Medal m=Of(id);return m==null?0:m.stars;}
     public int AllStars { get { int n=0;foreach(Medal m in medals)n+=m.stars;return n; } }
     // The first mission is open; every next one after a victory in the one before it.
-    public bool Open(Quest[] quests,int i){return i==0||Stars(quests[i-1].id)>0||Stars(quests[i].id)>0;}
+    public bool Open(Quest[] quests,int i){return i==0||Stars(quests[i].id)>0||Stars(quests[i-1].id)>0&&Rank>=quests[i].rank;}
     // Each rank asks for 60 points more than the one before: 120, 180, 240...
     public int Rank { get { int rank=1,left=xp;while(left>=60+60*rank){left-=60+60*rank;rank++;}return rank; } }
     public double RankPart { get { int rank=1,left=xp;while(left>=60+60*rank){left-=60+60*rank;rank++;}return left/(double)(60+60*rank); } }
@@ -124,10 +141,12 @@ public class Progress {
             Mark r=Of(q.quest.mode,true);r.plays++;got.record=q.score>r.score;r.score=Math.Max(r.score,q.score);r.seconds=Math.Max(r.seconds,q.tick/Match.Rate);r.waves=Math.Max(r.waves,q.wave);
             got.rooms=q.RoomXp;got.goal=q.GoalXp;
         }else if(q!=null){
+            var hadCards=new List<string>();if(q.quest.meets!=null)foreach(string card in q.quest.meets)if(Opened(card))hadCards.Add(card);
             Medal d=Of(q.quest.id);if(d==null){d=new Medal{id=q.quest.id};medals.Add(d);}
             d.plays++;got.record=q.score>d.best;d.best=Math.Max(d.best,q.score);d.stars=Math.Max(d.stars,q.Stars);
             got.rooms=q.RoomXp;got.goal=q.GoalXp;
             if(q.outcome==1){
+                if(q.quest.meets!=null)foreach(string card in q.quest.meets)if(!hadCards.Contains(card))got.opened.Add(card);
                 if(!firsts.Contains(q.quest.id)){firsts.Add(q.quest.id);got.first=q.FirstXp;}
                 if(q.grade==q.rules.grades[q.rules.grades.Length-1])hard++;
             }
@@ -168,7 +187,20 @@ public class Progress {
     }
     public bool Met(string id){return Count("met:"+id)>0||Count("foe:"+id)>0;}
     // 0: never met, 1: met, 2: attack and weak places, 3: everything.
-    public int Studied(Card c){if(!Met(c.id))return 0;int n=Count("foe:"+c.id),s=1;foreach(int need in c.learn)if(n>=need)s++;return s;}
+    // A species is open when its mission has been won, or when an older version has already shown it.
+    public void Told(int chapter){Record("told:"+chapter,1,true);}      // its warning has been read
+    public bool Opened(string id){Quest q=Debut(id);return q==null?Met(id):Stars(q.id)>0||Count("open:"+id)>0;}
+    // The mission where it is met for the first time.
+    public Quest Debut(string id){if(campaign!=null)foreach(Quest q in campaign)if(q.Meets(id))return q;return null;}
+    // How far the way to this mission is: missions that have been won, and all of them.
+    public int Toward(Quest q,out int all){int n=0;all=0;foreach(Quest o in campaign){all++;if(Stars(o.id)>0)n++;if(o==q)break;}return n;}
+    // Which species may not come into this game, by their numbers. The mission of the first meeting shows its own one.
+    public bool[] Closed(Balance b,Quest now){
+        if(b.breeds==null)return null;var shut=new bool[b.breeds.Length+1];
+        for(int i=0;i<b.breeds.Length;i++)shut[i+1]=!Opened(b.breeds[i].id)&&(now==null||!now.Meets(b.breeds[i].id));
+        return shut;
+    }
+    public int Studied(Card c){if(!Opened(c.id))return 0;int n=Count("foe:"+c.id),s=1;foreach(int need in c.learn)if(n>=need)s++;return s;}
     // The infected species of this game that the player has never seen before.
     public List<string> News(Match m){var list=new List<string>();for(int i=1;i<m.met.Length;i++)if(m.met[i]&&m.Kin(i)!=null&&!Met(m.Kin(i).id))list.Add(m.Kin(i).id);return list;}
     int Kinds(string head){int n=0;foreach(Tally t in tally)if(t.n>0&&t.id.StartsWith(head,StringComparison.Ordinal))n++;return n;}
@@ -224,14 +256,14 @@ public class Progress {
     bool Monday(DateTime now){
         int n=Life.Week(now);if(life.trials==null||life.trials.Length==0||n<week||n==week&&trials.Count>0)return false;
         trials.Clear();week=n;var bosses=new List<Errand>();var others=new List<Errand>();foreach(Errand e in life.trials)(e.boss?bosses:others).Add(e);int turn=Math.Max(0,n);
-        Func<Errand,bool> can=e=>string.IsNullOrEmpty(e.after)||Stars(e.after)>0;
+        Func<Errand,bool> can=e=>string.IsNullOrEmpty(e.after)||Stars(e.after)>0||e.beast!=null&&e.beast!=""&&Opened(e.beast);
         if(bosses.Count>0&&can(bosses[turn%bosses.Count]))trials.Add(new Duty{id=bosses[turn%bosses.Count].id});
         for(int i=0;i<others.Count&&trials.Count<2;i++){Errand e=others[(turn+i)%others.Count];if(can(e))trials.Add(new Duty{id=e.id});}
         return true;
     }
     // The boss of the week in its mode: a copy, the mode itself stays as it is.
     public Quest Special(Quest q){
-        if(life!=null)foreach(Duty d in trials){Errand e=life.Find(d.id);if(e!=null&&e.boss&&e.champion>0&&e.mode==q.mode)return q.With(e.champion);}
+        if(life!=null)foreach(Duty d in trials){Errand e=life.Find(d.id);if(e!=null&&e.boss&&e.champion>0&&e.mode==q.mode&&(string.IsNullOrEmpty(e.beast)||Opened(e.beast)))return q.With(e.champion);}
         return q;
     }
     void Assign(Errand e,Random random,HashSet<string> used){
@@ -312,7 +344,7 @@ public class Progress {
         if(o.payDay>m.payDay||o.payDay==m.payDay&&o.dayCoins>m.dayCoins){m.payDay=o.payDay;m.dayCoins=o.dayCoins;}
         m.xp=Math.Max(m.xp,o.xp);m.bonus=Math.Max(m.bonus,o.bonus);m.spent=Math.Max(m.spent,o.spent);
         m.kills=Math.Max(m.kills,o.kills);m.sick=Math.Max(m.sick,o.sick);m.hard=Math.Max(m.hard,o.hard);m.title=Math.Max(m.title,o.title);
-        Join(m.guns,o.guns);Join(m.firsts,o.firsts);Join(m.honours,o.honours);Join(m.runs,o.runs);Join(m.grants,o.grants);Join(m.gloves,o.gloves);if(string.IsNullOrEmpty(m.glove))m.glove=o.glove;
+        Join(m.guns,o.guns);Join(m.firsts,o.firsts);Join(m.honours,o.honours);Join(m.runs,o.runs);Join(m.grants,o.grants);Join(m.gloves,o.gloves);if(string.IsNullOrEmpty(m.glove))m.glove=o.glove;if(string.IsNullOrEmpty(m.second))m.second=o.second;
         foreach(Medal d in o.medals){Medal x=m.Of(d.id);if(x==null)m.medals.Add(d);else{x.stars=Math.Max(x.stars,d.stars);x.best=Math.Max(x.best,d.best);x.plays=Math.Max(x.plays,d.plays);}}
         foreach(Tune t in o.tunes){Tune x=m.tunes.Find(y=>y.gun==t.gun&&y.part==t.part);if(x==null)m.tunes.Add(t);else x.level=Math.Max(x.level,t.level);}
         foreach(Look l in o.looks)if(!m.looks.Exists(y=>y.gun==l.gun))m.looks.Add(l);

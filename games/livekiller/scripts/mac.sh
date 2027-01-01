@@ -31,7 +31,7 @@ case "${1:-}" in
       -e 's#$(TOOLCHAIN_DIR)/usr/lib/swift#$(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift#g' "$project"
     if grep -n -- '-ld64' "$project"; then echo 'The old linker is still selected'; exit 1; fi
     find builds/ios -name '*.sh' -exec chmod +x {} +
-    xcrun --sdk iphoneos clang -x objective-c++ -std=c++17 -fobjc-arc -fmodules -arch arm64 -miphoneos-version-min=17.0 -Wall -fsyntax-only client/Assets/Plugins/iOS/Handset.mm;;
+    xcrun --sdk iphoneos clang -x objective-c++ -std=c++17 -fobjc-arc -fmodules -arch arm64 -miphoneos-version-min=17.0 -Wall -fsyntax-only client/Assets/Plugins/iOS/Handset.mm client/Assets/Plugins/iOS/Foot.mm;;
   archive)
     target=(-project builds/ios/Unity-iPhone.xcodeproj)
     test ! -d builds/ios/Unity-iPhone.xcworkspace || target=(-workspace builds/ios/Unity-iPhone.xcworkspace)

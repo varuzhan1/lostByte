@@ -25,7 +25,7 @@ public partial class Arena {
         sensitivity=Mathf.Clamp(PlayerPrefs.GetFloat("sensitivity",1),.4f,2.2f);
         quality=Mathf.Clamp(PlayerPrefs.GetInt("quality",3),0,3);
         Calm=PlayerPrefs.GetInt("calm",SystemCalm()?1:0)==1;
-        overhead=PlayerPrefs.GetInt("overhead")==1;KnowBuild();AskVersion(true);
+        overhead=PlayerPrefs.GetInt("overhead")==1;footing=PlayerPrefs.GetInt("foot",1)==1;KnowBuild();AskVersion(true);
         clips=Recorder.Able&&PlayerPrefs.GetInt("clips",0)==1;
         grade=Mathf.Clamp(PlayerPrefs.GetInt("grade",1),0,config.balance.grades.Length-1);
         host=config.endpoint??"";
@@ -42,7 +42,7 @@ public partial class Arena {
     void Save(){
         PlayerPrefs.SetInt("ru",ru?1:0);PlayerPrefs.SetInt("left",left?1:0);
         PlayerPrefs.SetInt("haptics",haptics.level);PlayerPrefs.SetInt("motion",motion?1:0);
-        PlayerPrefs.SetInt("overhead",overhead?1:0);PlayerPrefs.SetInt("contrast",contrast?1:0);PlayerPrefs.SetInt("quality",quality);
+        PlayerPrefs.SetInt("overhead",overhead?1:0);PlayerPrefs.SetInt("foot",footing?1:0);PlayerPrefs.SetInt("contrast",contrast?1:0);PlayerPrefs.SetInt("quality",quality);
         SoundSettings.Save();
         PlayerPrefs.SetFloat("opacity",opacity);PlayerPrefs.SetFloat("fx",fx);
         PlayerPrefs.SetFloat("lift",lift);PlayerPrefs.SetFloat("size",size);
@@ -189,6 +189,7 @@ public partial class Arena {
         case Page.Alert: AlertPage();break;
         case Page.Found: FoundPage();break;
         case Page.Data: DataPage();break;
+        case Page.Foot: FootPage();break;
         case Page.Renewal: RenewalPage();break;
         case Page.Diagnostics:
             Header(T("Session diagnostics","Диагностика сессии"));
@@ -219,6 +220,7 @@ public partial class Arena {
             inset=Slide(T("Side margin","Отступ по бокам"),inset,1,0,70);
             lift=Slide(T("Raise buttons","Высота кнопок"),lift,2,0,35);
             opacity=Slide(T("Opacity","Непрозрачность"),opacity,3,.5f);
+            if(Btn(new Rect(456,385,456,50),T("Kick with your foot:  ","Удар ногой:  ")+(footing?T("on","вкл."):T("off","выкл.")))){Save();page=Page.Foot;}
             if(Row(4,T("Save","Сохранить"),true)){Save();page=Page.Home;}break;
         case Page.Network: if(hunting)HuntPage();else NetworkPage();break;
         case Page.Lobby: if(hunting)HuntLobby();else LobbyPage();break;
@@ -229,7 +231,8 @@ public partial class Arena {
                 if(!duel)Calibrate(solo.campaign,true);
                 else {resuming=true;StartCalibrated();}
             }
-            if(Row(1,T("Leave match","Выйти из матча")))ExitGame();break;
+            if(Row(1,T("Leave match","Выйти из матча"))){ExitGame();break;}
+            if(!duel&&!hunting){PauseStock();Question();}break;
         case Page.Result:
             if(duel){DuelResult();break;}
             if(hunting){HuntResult();break;}

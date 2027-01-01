@@ -98,7 +98,7 @@ static class EconomyTest {
         int rest=xp+p.bonus-p.spent;string file=js.Serialize(p);p=Copy(p);
         Check(p.Coins==rest&&p.xp==xp&&p.version==Progress.Version,"coins of version "+version+" with "+xp+": "+p.Coins);
         foreach(var g in shop.gates)Check(!(xp>=g.xp)||p.guns.Contains(g.gun),"a lost weapon "+g.gun);Check(p.Has(story,3)&&p.Chosen(story)==3&&p.Level(3,"recoil")==2&&p.Skin(shop,3)=="sand"&&p.Owns(shop.Paint("sand"),8)&&!p.Owns(shop.Paint("night"),3),"a lost right");
-        Check(p.pack==2&&p.tickets==1&&p.giftStep==4&&p.kills==70&&p.Of("1-2").best==7&&p.AllStars==4,"something else is lost");
+        Check(p.pack==5&&p.kicks==3&&p.tickets==1&&p.giftStep==4&&p.kills==70&&p.Of("1-2").best==7&&p.AllStars==4,"something else is lost");
         int coins=p.Coins,guns=p.guns.Count;for(int i=0;i<3;i++)p=Copy(p);Check(p.Coins==coins&&p.guns.Count==guns&&p.wallet.log.Count(x=>x.kind==Wallet.Migration)==1,"moved twice");
         // What was won before is not paid as a first victory now.
         var got=p.Add(End("1-1"),shop,day0);Check(got.bill.first==0&&got.bill.stars==0&&got.bill.again==8,"an old victory is new");got=p.Add(End("1-2"),shop,day0);Check(got.bill.first==0&&got.bill.stars==10,"new stars of an old mission");
@@ -123,7 +123,7 @@ static class EconomyTest {
  static void Videos(){
     var p=Fresh(life);int c=p.Coins;for(int i=0;i<9;i++)p.Grant(e,"shop","s"+i,p.VideoCoins(e,"shop",0),day0);Check(p.Coins==c+60&&p.VideosLeft(e,"shop",day0)==0,"three in the shop");
     Check(p.VideoCoins(e,"match",12)==12&&p.VideoCoins(e,"match",80)==25&&p.VideoCoins(e,"match",0)==0&&p.VideoCoins(e,"gift",75)==30&&p.VideoCoins(e,"gift",5)==5,"what a video gives");
-    for(int i=0;i<9;i++){p.Grant(e,"match","m"+i,25,day0);p.Grant(e,"gift","g"+i,30,day0);p.Grant(e,"kit","k"+i,0,day0);p.Grant(e,"life","l"+i,0,day0);}Check(p.Coins==c+165&&p.pack==2&&p.videos.seen.Count==10,"the most of a day "+(p.Coins-c));
+    for(int i=0;i<9;i++){p.Grant(e,"match","m"+i,25,day0);p.Grant(e,"gift","g"+i,30,day0);p.Grant(e,"kit","k"+i,0,day0);p.Grant(e,"life","l"+i,0,day0);}Check(p.Coins==c+165&&p.pack==5&&p.videos.seen.Count==10,"the most of a day "+(p.Coins-c));
     p=Copy(p,life);Check(!p.Grant(e,"shop","new",20,day0.AddHours(9))&&!p.Grant(e,"shop","new",20,day0.AddDays(-4)),"a restart or a clock put back");Check(p.Grant(e,"shop","new",20,day0.AddDays(1))&&p.VideosLeft(e,"shop",day0.AddDays(1))==2,"the next day");Check(!p.Grant(e,"shop","s1",20,day0.AddDays(2)),"an old number");
     p=Fresh();p.pack=Progress.PackMost;Check(!p.Grant(e,"kit","full",0,day0)&&p.VideosLeft(e,"kit",day0)==2,"a full bag loses the video");
  }

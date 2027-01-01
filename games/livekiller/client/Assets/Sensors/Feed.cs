@@ -31,6 +31,10 @@ public sealed partial class Feed : MonoBehaviour
     public bool Visible { get { return Simulated ? StandVisible : Live && track.Visible(Time.realtimeSinceStartup); } }
     public bool Locked { get { return Simulated ? StandLocked : Live && track.Locked(Time.realtimeSinceStartup); } }
     public float Light { get; private set; } = .5f;
+    // What the phone says about its own picture: noise from 0 to 1 (below 0: unknown), how long the shutter is open (seconds), points of the video along its long side.
+    public float Noise { get; private set; } = -1;
+    public float Shutter { get; private set; }
+    public float VideoWide { get; private set; }
     public Color Warmth { get; private set; } = Color.white;      // the colour of the lamps in the room
     public int Opponent
     {

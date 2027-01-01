@@ -18,7 +18,7 @@ public class Breed {
     public Temper attack;
 }
 // The way a long body has gone: the body follows its own head, around every corner.
-public class Trail {
+public partial class Trail {
     const int N=64;
     readonly double[] p=new double[N*6];
     int head,count;double gap;
@@ -325,6 +325,7 @@ public partial class Match {
         if(u.air==Unit.Leap){Soar(u,l);return;}
         if(u.air==Unit.Thread){Hang(u,l);return;}
         if(!Grip(u))return;
+        if(u.shove>0){Slip(u);return;}
         if(u.stage==Stage.Spawn){if(u.age>=50)u.stage=Stage.Patrol;else return;}
         double d=Beside(u),haste=Haste(u,l);
         if(u.stage==Stage.Patrol){

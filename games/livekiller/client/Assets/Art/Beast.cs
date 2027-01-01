@@ -14,7 +14,7 @@ public sealed class Beast : MonoBehaviour
     Transform core; Vector3 coreAt;
     Transform[] chain; float[] along; Quaternion[] turned; float fit=1;
     Fly.Joint[] wings; float[] sides; bool[] hind;
-    float clock, seed, attackPart, alertPart, movePart, beat, hit, flare=1, stroke, settle, wingPhase, waited;
+    float clock, seed, attackPart, alertPart, movePart, beat, hit, flare=1, stroke, settle, wingPhase, waited, daze;
     Vector3 lean, last;
     Unit owner; Vector3 fell; float dead=-1; Quaternion side=Quaternion.identity;
     GameObject thread;
@@ -96,7 +96,7 @@ public sealed class Beast : MonoBehaviour
     }
     public void Wake(float phase)
     {
-        seed=phase; clock=phase*3.1f; dead=-1; owner=null; attackPart=alertPart=movePart=beat=hit=settle=waited=0; flare=1; lean=last=Vector3.zero; side=Quaternion.identity; wingPhase=phase;
+        seed=phase; clock=phase*3.1f; dead=-1; owner=null; attackPart=alertPart=movePart=beat=hit=settle=waited=daze=0; flare=1; lean=last=Vector3.zero; side=Quaternion.identity; wingPhase=phase;
         model.localPosition=Vector3.zero; model.localRotation=Quaternion.identity; model.localScale=Vector3.one*fit; if(thread) thread.SetActive(false);
     }
     public void Struck() { hit=1; }
@@ -105,7 +105,7 @@ public sealed class Beast : MonoBehaviour
     // Every frame of a living one. `wait` is the length of its warning in seconds.
     public void Show(Unit u,Vector3 eye,float wait,float dt)
     {
-        owner=u; clock+=dt; hit=Mathf.MoveTowards(hit,0,dt*4);
+        owner=u; clock+=dt; hit=Mathf.MoveTowards(hit,0,dt*4); daze=Mathf.MoveTowards(daze,u.stunned&&u.stage==Stage.Retreat?1:0,dt*(u.stunned?6:2));
         var place=V(u.x,u.y,u.z); var up=V(u.ux,u.uy,u.uz); var head=V(u.hx,u.hy,u.hz); float size=(float)u.size;
         bool sits=u.stage==Stage.Rest, warns=u.stage==Stage.Warn, strikes=u.stage==Stage.Attack;
         Quaternion want=transform.rotation; float quick=12;
@@ -134,6 +134,9 @@ public sealed class Beast : MonoBehaviour
         transform.position=place+(sits?up*(.28f*size*settle):Vector3.zero);
         if(!u.Crawls&&!sits) transform.position+=V(.012*System.Math.Sin(clock*6.1+seed),.02*System.Math.Sin(clock*4.7),0)*Mathf.Min(1,size*4);
         model.localRotation=Quaternion.Euler(hit*7*Mathf.Sin(clock*51),hit*5*Mathf.Sin(clock*43),hit*11*Mathf.Sin(clock*37));
+        // Stunned it reels on its legs; pushed it leans away from the shoe.
+        if(daze>0) model.localRotation*=Quaternion.Euler(daze*5*Mathf.Sin(clock*5.3f),daze*10*Mathf.Sin(clock*3.7f),daze*13*Mathf.Sin(clock*4.6f));
+        if(u.shove>0) { var away=Quaternion.Inverse(transform.rotation)*V(u.shoveX,0,u.shoveZ); model.localRotation*=Quaternion.Euler(away.z*14,0,-away.x*14); }
         Blend(u,wait,dt);
         Beam(u,place);
         // The veins answer a hit, an open weak place and the call of a parasite.
@@ -190,6 +193,7 @@ public sealed class Beast : MonoBehaviour
             var way=V(ahead[0]-behind[0],ahead[1]-behind[1],ahead[2]-behind[2]); var up=V(at[3],at[4],at[5]);
             if(way.sqrMagnitude<1e-10f) way=transform.forward; if(Vector3.Cross(way,up).sqrMagnitude<1e-12f) up=transform.up;
             var p=V(at[0],at[1],at[2]); if(hit>0) p+=Vector3.Cross(up,way).normalized*(hit*.02f*Mathf.Sin(clock*46-k*.7f)*(float)u.size);
+            if(daze>0) p+=Vector3.Cross(up,way).normalized*(daze*.022f*Mathf.Sin(clock*7-k*.55f)*(float)u.size);
             // A worm draws itself together from ring to ring, a wave runs from the tail to the head.
             if(breed==1) p+=up*((float)u.size*.022f*Mathf.Max(0,Mathf.Sin((float)u.gait*6.283f+along[k]*9))*Mathf.Clamp01((float)u.creep*8));
             chain[k].SetPositionAndRotation(p+moved,Quaternion.LookRotation(way,up)*Quaternion.Euler(0,0,roll*(1-.35f*Mathf.Sin(along[k]*7)))*turned[k]);

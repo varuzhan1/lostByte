@@ -3,7 +3,7 @@ using UnityEngine;
 // Soft shadows of the insects on the surfaces the phone has found. One mesh for all of them, no lights and no shadow maps.
 public sealed class Shades : MonoBehaviour
 {
-    public const int Most=120;
+    public const int Most=260;
     readonly Vector3[] vertices=new Vector3[4*Most];
     readonly Color32[] colors=new Color32[4*Most];
     Mesh mesh; MeshRenderer view; int used;
@@ -27,9 +27,17 @@ public sealed class Shades : MonoBehaviour
     public void Begin() { used=0; }
     public void Add(Vector3 at,Vector3 up,float radius,float dark)
     {
+        var a=Vector3.Cross(up,Mathf.Abs(up.y)<.9f?Vector3.up:Vector3.right).normalized*radius; Lay(at,up,a,Vector3.Cross(up,a),dark);
+    }
+    // A long narrow one from one point to another: the shadow of a leg.
+    public void Line(Vector3 from,Vector3 to,Vector3 up,float wide,float dark)
+    {
+        var a=(to-from)*.5f; float half=a.magnitude; if(half<1e-4f) return; a*=(half+wide)/half; Lay((from+to)*.5f,up,a,Vector3.Cross(up,a).normalized*wide,dark);
+    }
+    void Lay(Vector3 at,Vector3 up,Vector3 a,Vector3 b,float dark)
+    {
         if(used>=Most||dark<.01f) return;
-        var a=Vector3.Cross(up,Mathf.Abs(up.y)<.9f?Vector3.up:Vector3.right).normalized*radius; var b=Vector3.Cross(up,a);
-        int i=used++*4; at+=up*(.003f+used*.0002f);      // every one has its own height, so they never flicker into each other
+        int i=used++*4; at+=up*(.003f+used*.0001f);      // every one has its own height, so they never flicker into each other
         vertices[i]=at-a-b; vertices[i+1]=at+a-b; vertices[i+2]=at+a+b; vertices[i+3]=at-a+b;
         var c=new Color32(14,12,10,(byte)(255*Mathf.Clamp01(dark))); for(int j=i;j<i+4;j++) colors[j]=c;
     }

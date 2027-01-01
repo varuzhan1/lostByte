@@ -106,7 +106,7 @@ public class GameObject:Object {
 public class RangeAttribute:Attribute {public RangeAttribute(float a,float b){}}
 public class TooltipAttribute:Attribute {public TooltipAttribute(string s){}}
 public enum CameraClearFlags{SolidColor}
-public class Camera:Behaviour {public int cullingMask=-1;public float lens;public Matrix4x4 projectionMatrix=>new Matrix4x4{m11=1/Mathf.Tan((lens>0?lens:fieldOfView)*.5f*Mathf.Deg2Rad),m00=1/Mathf.Tan((lens>0?lens:fieldOfView)*.5f*Mathf.Deg2Rad)*Screen.height/Math.Max(1,Screen.width)};
+public class Camera:Behaviour {public int cullingMask=-1;public Vector3 WorldToViewportPoint(Vector3 p)=>new Vector3(.5f,.5f,2);public float lens;public Matrix4x4 projectionMatrix=>new Matrix4x4{m11=1/Mathf.Tan((lens>0?lens:fieldOfView)*.5f*Mathf.Deg2Rad),m00=1/Mathf.Tan((lens>0?lens:fieldOfView)*.5f*Mathf.Deg2Rad)*Screen.height/Math.Max(1,Screen.width)};
     public float fieldOfView=60,nearClipPlane=.3f,farClipPlane=1000;public Color backgroundColor;public CameraClearFlags clearFlags;public float aspect=>(float)Screen.width/Screen.height;public void ResetProjectionMatrix(){}
     public Ray ViewportPointToRay(Vector3 p){float h=MathF.Tan(fieldOfView*Mathf.Deg2Rad/2);return new Ray{origin=transform.position,direction=(transform.rotation*new Vector3((p.x*2-1)*h*aspect,(p.y*2-1)*h,1)).normalized};}
     public Vector3 WorldToScreenPoint(Vector3 w){var v=Quaternion.Inverse(transform.rotation)*(w-transform.position);float h=MathF.Tan(fieldOfView*Mathf.Deg2Rad/2)*v.z;return new Vector3((v.x/(h*aspect)+1)*Screen.width/2,(v.y/h+1)*Screen.height/2,v.z);}

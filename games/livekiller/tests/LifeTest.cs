@@ -149,8 +149,8 @@ class LifeTest {
     coins=a.Coins;var g3=a.Add(Won("1-2",5),shop,day0);Check(a.duties.All(d=>d.paid)&&g3.all&&a.allPaid&&a.Coins==coins+g3.coins+g3.honours.Sum(o=>o.coins)&&g3.coins==g3.bill.Total+g3.duties.Concat(g3.trials).Sum(d=>life.Find(d.id).coins)+shop.economy.allDuties,"all three tasks "+string.Join(",",a.duties.Select(d=>d.id+d.have))+" "+g3.coins+" "+g3.bill.Total+" "+(a.Coins-coins));Check(!a.Add(Won("1-2",6),shop,day0).all,"all three tasks twice");
     // Presents: one a day, a missed day breaks nothing, a clock put back gives nothing, a whole week opens a paint.
     var p7=Fresh();Check(p7.CanGift(day0),"first present");for(int i=0;i<7;i++){var now=day0.AddDays(i*3);var gift=p7.Next();Check(p7.Gift(now,shop)==gift&&p7.Gift(now.AddHours(3),shop)==null&&p7.Gift(now.AddDays(-1),shop)==null,"present "+i);}
-    Check(p7.giftStep==7&&p7.Coins==180&&p7.pack==0&&p7.tickets==0,"a week "+p7.Coins);p7.pack=3;
-    var kit=New("1-1",1,n.grades[2]);p7.Equip(kit);Check(kit.kits==1&&p7.pack==2,"a medkit from the pack");kit=New("onelife");p7.Equip(kit);Check(p7.pack==2,"no medkit for one life");kit=New("1-1");kit.kits=3;p7.Equip(kit);Check(p7.pack==2,"a full stock");
+    Check(p7.giftStep==7&&p7.Coins==180&&p7.pack==3&&p7.tickets==0,"a week "+p7.Coins);p7.pack=3;
+    var kit=New("1-1",1,n.grades[2]);p7.Equip(kit);Check(kit.kits==0&&kit.bag==3&&kit.Aid==3&&p7.pack==3,"nothing is paid at the door");kit=New("onelife");p7.Equip(kit);Check(p7.pack==3&&kit.bag==0,"no medkit for one life");kit=New("1-1");kit.kits=3;p7.Equip(kit);Check(p7.pack==3,"a full stock");
     var raw=Emitter.Arsenal();p7=Fresh();p7.tickets=1;Check(p7.Buy(story,shop,raw[10],10,"swing",0)&&p7.tickets==0&&p7.Coins==0&&!p7.Buy(story,shop,raw[10],10,"swing",1),"a free improvement");
     // Honours and titles.
     var h=Fresh();h.kills=99;var got=h.Add(Won("1-1",6),shop,day0);Check(got.honours.Any(o=>o.id=="k100")&&got.honours.Any(o=>o.id=="first")&&!h.Add(Won("1-1",7),shop,day0).honours.Any(o=>o.id=="k100"),"honours once");

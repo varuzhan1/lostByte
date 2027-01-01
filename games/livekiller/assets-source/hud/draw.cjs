@@ -48,6 +48,7 @@ function blood(){
 const FRAME=`<path fill="#0b0f0e" fill-rule="evenodd" d="M 0 0 H 96 V 96 H 0 Z M 20 3 H 76 Q 93 3 93 20 V 76 Q 93 93 76 93 H 20 Q 3 93 3 76 V 20 Q 3 3 20 3 Z"/><rect x="3" y="3" width="90" height="90" rx="17" fill="none" stroke="#4fae48" stroke-width="2.2"/>`;
 const list={
  Eye:[...sign('<path d="M -27 0 Q 0 -30 27 0 Q 0 30 -27 0 Z" fill="none" stroke="#fff" stroke-width="4.6" stroke-linejoin="round"/><circle r="8.6" fill="#fff"/>')],
+ Boot:[...sign('<path d="M -20 -25 H 0 V -7 C 4 -1 10 1 17 3 C 24 5 27 9 27 15 H -20 Z" fill="#fff"/><path d="M -20 19 H 27 V 22 Q 27 25 24 25 H 12 V 22.5 H 3 V 25 H -17 Q -20 25 -20 22 Z" fill="#fff"/><path d="M 0 -17 H -8 M 1 -8 H -7" stroke="#161816" stroke-width="3"/>')],
  Clock:[...sign('<circle r="24" fill="none" stroke="#fff" stroke-width="4.8"/><path d="M 0 -14 V 0 L 10 8" fill="none" stroke="#fff" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>')],
  Fire:[512,512,'-58 -58 116 116',disk(131,`<circle r="62.5" fill="none" stroke="#fff" stroke-width="9"/>${cross(0,87,36,9.6,14.5)}`)],
  FireOn:[512,512,'-58 -58 116 116',`<circle r="45" fill="none" stroke="#7af060" stroke-width="2.6"/>`],

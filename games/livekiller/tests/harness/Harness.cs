@@ -500,6 +500,12 @@ static class Harness {
     }
     static void Wipe(Match m){for(int i=0;i<60*400&&!m.done&&!m.Held&&Page=="Game";i++){m.hp=100;m.rounds[m.weapon]=99;var u=m.units.FirstOrDefault(q=>q.stage!=Stage.Spawn);if(u!=null&&m.cooldown==0)m.Fire(u);Stub.Frame(1/60f);}}
     static void Rooms(){
+        // The camera on the creatures: every number stays small enough that a creature is still seen, whatever a phone says about its picture.
+        foreach(float noise in new[]{-1f,0,.5f,1,9})foreach(float shutter in new[]{0,1/2000f,1/60f,1/15f})foreach(float light in new[]{-1f,0,.5f,1,3})foreach(float wide in new[]{0f,499,1280,1920,3840})foreach(float dt in new[]{0,1/60f,1/30f}){
+            var k=RoomLens.Judge(new RoomLens.Video{noise=noise,shutter=shutter,light=light,wide=wide},2556,dt);
+            Check(k.noise>=.018f&&k.noise<=.0931f&&k.black>=.03f&&k.black<=.0651f&&k.point>=1&&k.point<=3&&k.blur>=.2f&&k.blur<=1.41f&&k.open>=0&&k.open<=1,"the camera "+noise+" "+shutter+" "+light+" "+wide+" "+dt);
+        }
+        {RoomLens.Look Of(float n,float l,float s)=>RoomLens.Judge(new RoomLens.Video{noise=n,light=l,shutter=s,wide=1920},2556,1/60f);Check(Of(.8f,.5f,0).noise>Of(.1f,.5f,0).noise&&Of(-1,.05f,0).noise>Of(-1,.8f,0).noise&&Of(-1,0,0).open>Of(-1,1,0).open&&Of(0,.5f,1/30f).open==1&&Math.Abs(Of(0,.5f,1/120f).open-.5f)<.01f,"a dark room is noisy and its shutter slow");}
         Boot(real:true);var f=Get<Feed>("feed");f.stand=Walls();Run(1.4f);Click("Площадка");Click("Понятно");Click("Протокол");Click("ГЛАВА 1");Card("03");Click("ИГРАТЬ");Run(1.2f);Around();Click("Готов");
         var m=(Mission)Get<Match>("solo");var head=arena.transform;Check(m.zones.all.Count==1&&m.zones.active!=null&&m.Rooms==2,"the first room");Run(3);
         // The flies follow the light of the room, never into the dark.
@@ -811,11 +817,59 @@ static class Harness {
         }
         Console.WriteLine("hunt: pages, clock, flies, shots, pause, results in two languages");
     }
+    // The kick with the real foot on the screens: the camera looks for it only when it is of use, a hit is paid and kept, a miss is not, the stocks in the shop and in a pause.
+    static void Foot(){
+        Directory.CreateDirectory("builds/pages");
+        foreach(bool ru in new[]{true,false}){
+            string R(string en,string r)=>ru?r:en;string tag=ru?"ru-":"en-";
+            Boot(ru,real:true);var f=Get<Feed>("feed");f.stand=Walls();int asked=0;double push=0;bool there=true;
+            f.Walker=s=>{asked++;var e=arena.transform;var d=e.forward;var r=e.right;s.time=Time.time;s.x=e.position.x;s.y=e.position.y;s.z=e.position.z;s.lx=d.x;s.ly=d.y;s.lz=d.z;s.rx=r.x;s.ry=r.y;s.rz=r.z;
+                s.feet=there?1:0;s.sure=.9;s.toe[0]=e.position.x;s.toe[1]=Surface.Floor+.03;s.toe[2]=e.position.z+.2+push;return true;};
+            Run(1.4f);Click(R("Area checked","Площадка"));Click(R("Clear","Понятно"));
+            var p=Get<Progress>("progress");p.wallet.Move(Wallet.Gift,200,"test",null,"foot",false,DateTime.MinValue,1);int coins=p.Coins;Check(p.kicks==3&&p.pack==3,"the first stock "+p.kicks+p.pack);
+            Start(true);Run(.5f);var m=Get<Match>("solo");var head=arena.transform;head.rotation=Quaternion.Euler(72,0,0);
+            Unit Put(int breed,double z){m.units.Clear();var u=new Unit(0,m.rules);m.Become(u,breed);u.stage=Stage.Patrol;u.age=100;u.on=m.walls.First(w=>w.place==Place.Floor);u.ux=u.uz=0;u.uy=1;u.hx=u.hy=0;u.hz=-1;m.units.Add(u);Stay(u,z);if(u.kin.chain){u.trail=new Trail();u.trail.Lay(u.size*1.02,u.x,u.y,u.z,0,0,-1,0,1,0);}return u;}
+            void Stay(Unit u,double z){u.x=head.position.x;u.y=Surface.Floor+u.kin.rise*u.size;u.z=head.position.z+z;}
+            m.walls=Walls();
+            // Nobody near: the camera does not look for a foot. Somebody near: it does.
+            m.units.Clear();asked=0;for(int i=0;i<10;i++){m.units.Clear();Stub.Frame(1/60f);}Check(asked==0,"looked for a foot without an enemy "+asked);
+            void Move(Unit u,double z,float seconds=1.6f){double t=0;while(t<seconds){t+=1/15.0;if(m.units.Contains(u)&&u.stage==Stage.Patrol&&t<1.1)Stay(u,z);double k=t<.8?0:t<1.05?(t-.8)/.25:Math.Max(0,1-(t-1.05)/.3);push=.22*k;Stub.Frame(1/15f);}push=0;}
+            var roach=Put(Match.Roach,.52);Stub.sounds.Clear();Move(roach,.52);
+            Check(asked>5,"nobody looks for the foot");Check(!m.units.Contains(roach)&&p.kicks==2&&m.kicks==1&&m.feet==2,"a light move at a roach "+p.kicks+" "+m.kicks);Check(Stub.sounds.Any(x=>x.Contains("Kick")),"the sound of a kick");
+            var kept=System.Text.Json.JsonSerializer.Deserialize<Progress>(File.ReadAllText(Path.Combine(Application.persistentDataPath,"progress.json")),new System.Text.Json.JsonSerializerOptions{IncludeFields=true});Check(kept.kicks==2,"the save has "+kept.kicks);
+            // Beside it: nothing is taken.
+            var beetle=Put(Match.Beetle,1.3);Run(.6f,15);Move(beetle,1.3);Check(p.kicks==2&&m.kicks==1,"a miss is paid");
+            // Looking ahead, or switched off: the camera rests.
+            beetle=Put(Match.Beetle,.6);head.rotation=Quaternion.identity;asked=0;Run(.2f);Check(asked==0,"looked for a foot while looking ahead");head.rotation=Quaternion.Euler(72,0,0);Set("footing",false);Run(.2f);Check(asked==0&&!Stub.gui.Any(g=>g.image=="Hud/Boot"),"switched off");Set("footing",true);Stub.Frame(1/60f);
+            Check(Stub.gui.Any(g=>g.image=="Hud/Boot")&&!Seen("▶"),"the boot in a fight, no videos");Hud("builds/pages/"+tag+"foot-fight.png");
+            foreach(int size in new[]{0,1}){Set("tester",size==1);Stub.Frame(1/60f);if(size==1)Hud("builds/pages/"+tag+"foot-test.png");}
+            // No kick left: the boot stays, the camera rests.
+            m.feet=0;asked=0;Run(.2f);Check(asked==0,"looked for a foot without a kick");m.feet=2;
+            // A medkit is paid when it heals, one of the mission first.
+            m.kits=0;m.hp=100;Set("hp",100);Kit();Check(p.pack==3,"a medkit at full health");m.hp=30;Set("hp",30);Set("previousHp",30);Stub.Frame(1/60f);Kit();Check(m.hp>30&&p.pack==2&&m.bag==2,"a medkit of the player "+m.hp+" "+p.pack);
+            // The pause: the question, the price, nothing without a yes; videos only with a network.
+            Stub.Call(arena,"Pause");Run(.1f);Check(Page=="Pause"&&Seen("2 / 9")&&!Seen("▶"),"stocks in a pause");Hud("builds/pages/"+tag+"foot-pause.png");
+            void Buy(string price){Stub.Frame(1/60f);Stub.click=Stub.gui.First(g=>g.text!=null&&g.text.StartsWith("+1")&&g.text.Contains(price)).r.center;Stub.Frame(1/60f);Stub.click=null;Stub.Frame(1/60f);}
+            Buy("30");Check(p.Coins==coins&&Seen("30"),"the question");Hud("builds/pages/"+tag+"foot-question.png");Click(R("Cancel","Отмена"));Check(p.Coins==coins&&p.kicks==2,"cancel");
+            Buy("30");Click(R("Cancel","Отмена"),R("Buy","Купить"));Check(p.Coins==coins-30&&p.kicks==3&&m.feet==3,"a kick for 30 "+p.Coins);Buy("50");Click(R("Cancel","Отмена"),R("Buy","Купить"));Check(p.Coins==coins-80&&p.pack==3&&m.bag==3,"a medkit for 50 "+p.Coins);
+            p.wallet.Move(Wallet.Upgrade,-(p.Coins-10),"test","x:y","1",false,DateTime.MinValue,1);Buy("30");Run(.1f);Check(Page=="Pause"&&!Seen(R("Keep playing","Продолжить игру")),"a way out of the game");Hud("builds/pages/"+tag+"foot-missing.png");Click(R("Close","Закрыть"));Check(p.kicks==3&&Get<Match>("solo")==m,"on credit");
+            var ads=new Arena.TestAds();Set("ads",ads);void Video(){Stub.Frame(1/60f);var b=Stub.gui.FirstOrDefault(g=>g.text=="▶ +1");if(b==null)return;Stub.click=b.r.center;Stub.Frame(1/60f);Stub.click=null;Stub.Frame(1/60f);}
+            ads.answer=false;Video();Check(p.kicks==3&&ads.shown==1,"a refused video is paid");ads.answer=true;ads.hold=true;Video();Check(p.kicks==3,"paid before the end");ads.waiting(true);ads.waiting(true);Check(p.kicks==4&&m.feet==4,"one kick for one video "+p.kicks);ads.hold=false;Run(.1f);Hud("builds/pages/"+tag+"foot-pause-ads.png");
+            Click(R("Leave match","Выйти"));if(Page!="Home")Click("Hud/Back");
+            // The shop: the shelf of supplies, with and without a network, a full stock.
+            Click(R("Arsenal","Арсенал"));Click(R("Improve","Улучшить"));Click(R("Supplies","Запасы"));Run(.1f);Check(Seen("4 / 9")&&Seen("3 / 9"),"the shelf of supplies");Hud("builds/pages/"+tag+"foot-shop-ads.png");Set("ads",new NoShop());p.kicks=9;Run(.1f);Check(Seen("9 / 9")&&Seen(R("FULL","ПОЛНЫЙ"))&&!Seen("▶"),"a full stock");Hud("builds/pages/"+tag+"foot-shop.png");
+            p.wallet.Move(Wallet.Gift,100,"test",null,"foot2",false,DateTime.MinValue,1);Run(.1f);Click(R("BUY","КУПИТЬ"));Click(R("Cancel","Отмена"),R("Buy","Купить"));Check(p.pack==4,"a medkit in the shop "+p.pack);
+            // The page of the settings: the switch is kept.
+            Set("page",Enum.Parse(typeof(Arena).GetNestedType("Page",F),"Controls"));Run(.1f);Hud("builds/pages/"+tag+"foot-controls.png");Click(R("Kick with your foot","Удар ногой"));Check(Page=="Foot","the page "+Page);Hud("builds/pages/"+tag+"foot-page.png");
+            Click(R("Experiment","Эксперимент"));Check(!Get<bool>("footing")&&PlayerPrefs.GetInt("foot",1)==0,"off");Click(R("Experiment","Эксперимент"));Check(Get<bool>("footing"),"on");Set("tester",false);Run(.1f);Check(!Seen(R("Pictures","Снимков")),"numbers for everybody");Click(R("Close","Закрыть"));Check(Page=="Controls","back "+Page);
+        }
+        Console.WriteLine("foot: camera, hit, miss, medkit, pause, shop, videos, settings in two languages");
+    }
     static void Click2(string method)=>Call(method);
-    static void Part(string what){if(what=="levels"){Levels();Console.WriteLine(checks+" checks passed");return;}if(what=="hunt"){HuntPart();Console.WriteLine(checks+" checks passed");return;}if(what=="gate"){Gate();Console.WriteLine(checks+" checks passed");return;}if(what=="rooms"){Rooms();Console.WriteLine(checks+" checks passed");return;}if(what=="hud"){Screens();Console.WriteLine(checks+" checks passed");return;}if(what=="days"){Days();Console.WriteLine(checks+" checks passed");return;}if(what=="shop"){Workshop();Console.WriteLine(checks+" checks passed");return;}if(what=="rules")Rules();else if(what=="missions")Missions();else if(what=="space")Space();else if(what=="arms")Arms();else Rigs();Console.WriteLine(checks+" checks passed");}
+    static void Part(string what){if(what=="foot"){Foot();Console.WriteLine(checks+" checks passed");return;}if(what=="levels"){Levels();Console.WriteLine(checks+" checks passed");return;}if(what=="hunt"){HuntPart();Console.WriteLine(checks+" checks passed");return;}if(what=="gate"){Gate();Console.WriteLine(checks+" checks passed");return;}if(what=="rooms"){Rooms();Console.WriteLine(checks+" checks passed");return;}if(what=="hud"){Screens();Console.WriteLine(checks+" checks passed");return;}if(what=="days"){Days();Console.WriteLine(checks+" checks passed");return;}if(what=="shop"){Workshop();Console.WriteLine(checks+" checks passed");return;}if(what=="rules")Rules();else if(what=="missions")Missions();else if(what=="space")Space();else if(what=="arms")Arms();else Rigs();Console.WriteLine(checks+" checks passed");}
     static void Main(string[] a){
         CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
-        if(a[0]=="play")Play();else if(a[0]=="rules"||a[0]=="rigs"||a[0]=="missions"||a[0]=="space"||a[0]=="arms"||a[0]=="gate"||a[0]=="rooms"||a[0]=="days"||a[0]=="hud"||a[0]=="shop"||a[0]=="hunt"||a[0]=="levels")Part(a[0]);else if(a[0]=="balance")Balance();else if(a[0]=="duel")Duel();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
+        if(a[0]=="play")Play();else if(a[0]=="rules"||a[0]=="rigs"||a[0]=="missions"||a[0]=="space"||a[0]=="arms"||a[0]=="gate"||a[0]=="rooms"||a[0]=="days"||a[0]=="hud"||a[0]=="shop"||a[0]=="hunt"||a[0]=="levels"||a[0]=="foot")Part(a[0]);else if(a[0]=="balance")Balance();else if(a[0]=="duel")Duel();else if(a[0]=="audio")Audio(a.Length>1?a[1]:null);
         else{
             Directory.CreateDirectory(a[1]);
             for(int w=0;w<11;w++){Boot();Start(true);Set("weapon",w);Get<Match>("solo").weapon=w;Bot(3.2f,60,()=>false);Run(.7f);Export(a[1]+"/weapon"+w);}

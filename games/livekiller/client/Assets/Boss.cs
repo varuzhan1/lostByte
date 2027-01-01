@@ -42,6 +42,7 @@ public partial class Arena {
     }
     // The flies are as bright and as warm as the room, but never so dark that they are lost in it.
     Color lamp=Color.white;
+    bool filmed;       // a picture of a room stands for the camera, see Capture
     float dim=-1;      // a room of the camera man, see Capture/Shots.cs
     static readonly int Lamp=Shader.PropertyToID("_Room");
     void Lit(){
@@ -52,5 +53,19 @@ public partial class Arena {
         }
         lamp=Color.Lerp(lamp,want,1-Mathf.Exp(-3*Time.deltaTime));lamp.a=1;Shader.SetGlobalColor(Lamp,lamp);
         RoomLight.Step(effective==0||duel?null:feed.Around,feed.AroundBytes,feed.AroundTurn,Time.deltaTime);
+        // A slow or hot phone draws the creatures as before; so do the duel and the pages.
+        bool real=filmed||feed.Live&&!feed.Simulated,shown=page==Page.Game||page==Page.Calibration;
+        RoomLens.Step(view,real&&shown&&effective>0&&thermal<2&&!duel,!shown,new RoomLens.Video{noise=feed.Noise,shutter=feed.Shutter,light=dim>=0?dim:feed.Light,wide=feed.VideoWide},Covered(),Time.deltaTime);
+    }
+    // The part of the screen where creatures are, from 0 to 1.
+    Rect Covered(){
+        float x0=1,y0=1,x1=0,y1=0;var tall=view.projectionMatrix.m11*.5f;
+        void Take(Vector3 p,float size){
+            var s=view.WorldToViewportPoint(p);if(s.z<-size)return;float r=s.z<size*1.2f?2:size*tall/s.z,w=r*Screen.height/Mathf.Max(1,Screen.width);
+            x0=Mathf.Min(x0,s.x-w);x1=Mathf.Max(x1,s.x+w);y0=Mathf.Min(y0,s.y-r);y1=Mathf.Max(y1,s.y+r);
+        }
+        foreach(var pair in actors)if(pair.Value)Take(pair.Value.transform.position,(float)pair.Key.size*1.6f+.03f);
+        foreach(var fly in falling)if(fly)Take(fly.transform.position,fly.transform.localScale.x*1.6f+.03f);
+        x0=Mathf.Clamp01(x0);y0=Mathf.Clamp01(y0);x1=Mathf.Clamp01(x1);y1=Mathf.Clamp01(y1);return x1>x0&&y1>y0?new Rect(x0,y0,x1-x0,y1-y0):new Rect(0,0,0,0);
     }
 }

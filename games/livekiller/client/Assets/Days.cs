@@ -48,7 +48,7 @@ public partial class Arena {
     void Celebrate(){
         if(!solo.campaign)return;
         if(quest==null||quest.id!="1-1")solo.fest=life.Today(Now);
-        int had=progress.pack;progress.Equip(solo);if(progress.pack!=had)Keep();
+        progress.Equip(solo);
         mendSeen=0;Log("game",grade,quest!=null?quest.id:"swarm");
     }
     // ---------- the page of the modes ----------

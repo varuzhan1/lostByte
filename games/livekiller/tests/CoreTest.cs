@@ -11,8 +11,8 @@ class CoreTest {
  static Unit Ready(Match m){return m.units.Find(u=>u.stage!=Stage.Spawn);}
  static void Main(string[] args){
     // "story" and "core" run one half, for test-core.ps1; without a word both run side by side.
-    if(args.Length>0&&args[0]!="core"){if(args[0]=="economy")EconomyTest.Run();else if(args[0]=="months")EconomyTest.Report();else if(args[0]=="polish")PolishTest.Run();else if(args[0]=="sense")SenseTest.Run();else if(args[0]=="life")LifeTest.Run();else if(args[0]=="survival")SurvivalTest.Run();else StoryTest.Run();return;}
-    var story=args.Length>0?null:System.Threading.Tasks.Task.WhenAll(System.Threading.Tasks.Task.Run((System.Action)EconomyTest.Run),System.Threading.Tasks.Task.Run((System.Action)SenseTest.Run),System.Threading.Tasks.Task.Run((System.Action)LifeTest.Run),System.Threading.Tasks.Task.Run((System.Action)PolishTest.Run),System.Threading.Tasks.Task.Run((System.Action)SurvivalTest.Run),System.Threading.Tasks.Task.Run((System.Action)StoryTest.Run));
+    if(args.Length>0&&args[0]!="core"){if(args[0]=="kick")KickTest.Run();else if(args[0]=="economy")EconomyTest.Run();else if(args[0]=="months")EconomyTest.Report();else if(args[0]=="polish")PolishTest.Run();else if(args[0]=="sense")SenseTest.Run();else if(args[0]=="life")LifeTest.Run();else if(args[0]=="survival")SurvivalTest.Run();else StoryTest.Run();return;}
+    var story=args.Length>0?null:System.Threading.Tasks.Task.WhenAll(System.Threading.Tasks.Task.Run((System.Action)EconomyTest.Run),System.Threading.Tasks.Task.Run((System.Action)KickTest.Run),System.Threading.Tasks.Task.Run((System.Action)SenseTest.Run),System.Threading.Tasks.Task.Run((System.Action)LifeTest.Run),System.Threading.Tasks.Task.Run((System.Action)PolishTest.Run),System.Threading.Tasks.Task.Run((System.Action)SurvivalTest.Run),System.Threading.Tasks.Task.Run((System.Action)StoryTest.Run));
     // The numbers of the owner
     var n=Numbers();
     Check(n.levels.Select(l=>l.flies).SequenceEqual(new[]{5,8,12,16,20,25,30,35,40,50}),"flies of the levels");

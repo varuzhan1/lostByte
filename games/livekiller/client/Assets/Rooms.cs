@@ -84,7 +84,7 @@ public partial class Arena {
     float kitAt=-9;      // the second touch of a hasty thumb does not spend the next medkit
     void UseKit(){
         if(Time.unscaledTime-kitAt<.8f||!solo.Heal())return;
-        kitAt=Time.unscaledTime;
+        kitAt=Time.unscaledTime;if(progress.Charge(solo))Keep();
         hp=previousHp=solo.hp;Sfx(Fx.Heal);Feel(Haptic.Event);
     }
     // ---------- the signal of a bite: one side, one moment ----------
@@ -153,7 +153,7 @@ public partial class Arena {
             Header(T("Room cleared   ","Комната зачищена   ")+m.emptied+" / "+m.Rooms);
             Label(new Rect(50,136,420,26),T("Nobody comes back here before the end of the mission.","До конца задания сюда никто не вернётся."),16,white);
             Label(new Rect(50,170,200,24),Say(T("Health ","Здоровье "),m.hp," / "+m.rules.health),17,m.Low?orange:white);Gauge(new Rect(50,196,300,10),(float)m.hp/m.rules.health,m.Low?orange:cyan);
-            if(Btn(new Rect(50,216,300,50),m.CanHeal?Say(T("Medkit: +","Аптечка: +"),m.rules.kitHeal)+Say("     x",m.kits):m.kits==0?T("No medkits","Аптечек нет"):T("Health is full","Здоровье полное")+Say("     x",m.kits),m.CanHeal&&m.hp*2<=m.rules.health))UseKit();
+            if(Btn(new Rect(50,216,300,50),m.CanHeal?Say(T("Medkit: +","Аптечка: +"),m.rules.kitHeal)+Say("     x",m.Aid):m.Aid==0?T("No medkits","Аптечек нет"):T("Health is full","Здоровье полное")+Say("     x",m.Aid),m.CanHeal&&m.hp*2<=m.rules.health))UseKit();
             if(!m.gift.taken&&Btn(new Rect(50,272,300,46),T("Take the medkit","Забрать аптечку"),true))Fetch(m);
             Label(new Rect(520,136,390,26),T("Go on where it suits you:","Продолжай там, где удобно:"),17,cyan);
             if(Btn(new Rect(520,170,390,56),T("Stay in this room","Остаться в этой комнате"),true)){Stay(m);return;}

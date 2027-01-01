@@ -87,7 +87,7 @@ public partial class Arena {
         float x=pads.pause.CX,y=pads.Y(200);
         Shade(new Rect(x-60,y,120,20),Say(score),16,white,true);
         int many=solo.Multiplier;if(many>1)Shade(new Rect(x-60,y+18,120,18),Say("x",many),14,cyan,true);
-        if(solo.campaign){AidHud();if(solo.BonusOpen&&solo.combo>1&&Time.time-namedAt>=2)Shade(Panel(41,268,266,34),Say(T("To a medkit ","До аптечки "),Mathf.Min(solo.combo,solo.Streak),Of(solo.Streak)),12,white);}
+        if(solo.campaign){AidHud();FootHud();if(solo.BonusOpen&&solo.combo>1&&Time.time-namedAt>=2)Shade(Panel(41,268,266,34),Say(T("To a medkit ","До аптечки "),Mathf.Min(solo.combo,solo.Streak),Of(solo.Streak)),12,white);}
         if(mission!=null)return;
         if(solo.campaign){
             Gauge(new Rect(Mid-80,Under+3,160,5),(float)solo.cleared/solo.Now.flies,cyan);
@@ -99,7 +99,7 @@ public partial class Arena {
         var r=Round(pads.kit,HudTheme.Kit,Dip(Key.Kit,false),alpha);if(can&&solo.Low)Pic(r,HudTheme.On,white);
         float k=pads.kit.look/120,x=pads.kit.CX+(Tilted?38:left?40:-40)*k,y=pads.kit.CY+39*k;
         Pic(Around(x,y,52*k),HudTheme.Badge,new Color(1,1,1,Quiet*alpha));
-        Title(new Rect(x-20,y-15,40,30),Say(solo.kits),Mathf.RoundToInt(31*k),can?white:HudTheme.Off);
+        Title(new Rect(x-20,y-15,40,30),Say(solo.Aid),Mathf.RoundToInt(31*k),can?white:HudTheme.Off);
         if(!Application.isMobilePlatform&&Input.touchCount==0&&Tap(pads.kit)){Push(Key.Kit);UseKit();}
     }
     // The other weapon: its picture turns in while the hands change.

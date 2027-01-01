@@ -27,6 +27,8 @@ public class Economy {
     public int duelWin,duelDraw,duelLoss,duelDay;
     public bool duelPaid;                        // off until the server confirms the results
     public int allDuties;
+    public int kick,kit;                         // coins for one kick and for one medkit
+    public int Supply(string kind){return kind=="kick"?kick:kind=="kit"?kit:0;}
     public AdKind[] ads;
     public int adMost;                           // the most coins of a day for videos
     public int Coins(string foe){foreach(Foe f in foes)if(f.id==foe)return f.coins;return 0;}

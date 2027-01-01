@@ -5,7 +5,7 @@ using Rift;
 [RequireComponent(typeof(Camera),typeof(AudioListener))]
 public partial class Arena:MonoBehaviour {
     public GameConfig config;
-    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Story, Zone, Reward, Gear, Store, History, Gloves, Options, Controls, Privacy, Credits, Profile, Modes, Day, Honours, Zoo, Alert, Found, Data, Renewal, Diagnostics, Sound, Audition, Network, Lobby, Game, Pause, Result }
+    enum Page { Intro, Safety, Permissions, Calibration, CameraIssue, Home, Story, Zone, Reward, Gear, Store, History, Gloves, Options, Controls, Privacy, Credits, Profile, Modes, Day, Honours, Zoo, Alert, Found, Data, Foot, Renewal, Diagnostics, Sound, Audition, Network, Lobby, Game, Pause, Result }
     Page page;
     Camera view;
     Texture2D launchIcon;
@@ -192,14 +192,28 @@ public partial class Arena:MonoBehaviour {
         bool stands=u.breed>0&&u.Crawls?u.air==Unit.Feet&&u.lift<.35:u.stage==Stage.Rest;
         if(effective==0||!stands||u.Veil>.5||(go.transform.position-transform.position).sqrMagnitude>7)return;
         int n=go.GetComponent<Fly>().Soles(soles);float size=(float)u.size;
-        for(int i=0;i<n;i++)Cast(found,soles[i],size*(u.kin!=null&&u.kin.chain?.06f:.085f),u.on,.15f*size+.015f,.55f);
+        bool many=u.kin!=null&&u.kin.chain;
+        for(int i=0;i<n;i++)Cast(found,soles[i],size*(many?.06f:.085f),u.on,.15f*size+.015f,.55f);
+        // Where a leg goes up from its foot its own shadow begins, sharp at the foot, and runs under the body, away from the light.
+        if(effective<2||many||n==0||u.on==null||u.on.guess&&feed.Spatial)return;
+        var p=go.transform.position;double high=u.on.Side(p.x,p.y,p.z);var up=new Vector3((float)u.on.nx,(float)u.on.ny,(float)u.on.nz);if(high<0){up*=-1;}
+        float far=Mathf.Abs((float)high);if(far>size)return;var under=p-up*far+Aside(up,far);
+        for(int i=0;i<n;i++){
+            double off=u.on.Side(soles[i].x,soles[i].y,soles[i].z);if(System.Math.Abs(off)>.12f*size+.01f)continue;
+            var foot=soles[i]-new Vector3((float)u.on.nx,(float)u.on.ny,(float)u.on.nz)*(float)off;var end=Vector3.Lerp(foot,under,.62f);
+            if(!u.on.patch&&(!u.on.Holds(foot.x,foot.y,foot.z)||!u.on.Holds(end.x,end.y,end.z)))continue;
+            float dark=Mathf.Clamp(lamp.g,.45f,1)*(.8f+.4f*RoomLight.Sure);
+            shades.Line(foot,Vector3.Lerp(foot,end,.45f),up,size*.022f,.46f*dark);shades.Line(foot,end,up,size*.045f,.30f*dark);
+        }
     }
+    // How far a shadow goes to the side of the thing that is `high` over the surface: far from a lamp that is surely there, little in a light from everywhere.
+    static Vector3 Aside(Vector3 up,float high){float over=Vector3.Dot(RoomLight.Key,up);return over>.25f?(RoomLight.Key-up*over)*(-Mathf.Min(1.2f,1/over)*high*(.4f+.35f*RoomLight.Sure)):Vector3.zero;}
     readonly double[] spot=new double[6];
     // A long body has a row of small shadows, a broad one a single shadow under the belly.
     void Belly(List<Surface> found,Unit u){
         float size=(float)u.size*Mathf.Min(1,u.age/35f);
         if(u.trail!=null&&u.air==Unit.Feet)for(int i=0,many=u.breed==Match.Snake&&effective>0?10:5;i<many;i++){u.Spot(.05+.88*i/(many-1),spot);Cast(found,new Vector3((float)spot[0],(float)spot[1],(float)spot[2]),size*(u.breed==Match.Snake?.11f:.26f),u.on);}
-        else Cast(found,new Vector3((float)u.x,(float)u.y,(float)u.z),size*(u.breed==Match.Mosquito||u.breed==Match.Wasp?.6f:.85f),u.Crawls&&u.air==Unit.Feet||u.stage==Stage.Rest?u.on:null);
+        else Cast(found,new Vector3((float)u.x,(float)u.y,(float)u.z),size*(u.breed==Match.Mosquito||u.breed==Match.Wasp?.6f:.95f),u.Crawls&&u.air==Unit.Feet||u.stage==Stage.Rest?u.on:null,ShadeReach,u.Crawls&&u.air==Unit.Feet?.86f:.62f);
     }
     void Cast(List<Surface> found,Vector3 p,float size,Surface own=null,float reach=ShadeReach,float dark=.62f){
         Surface best=null;double near=reach,side=0;
@@ -212,13 +226,13 @@ public partial class Arena:MonoBehaviour {
             near=a;best=s;side=d;
         }
         if(best==null)return;
-        var n=new Vector3((float)best.nx,(float)best.ny,(float)best.nz);var at=p-n*(float)side;float part=(float)near/reach,r=size*.60f+(float)near*.22f;
+        var n=new Vector3((float)best.nx,(float)best.ny,(float)best.nz);var at=p-n*(float)side;float part=(float)near/reach,r=(size*.60f+(float)near*.22f)*(1.10f-.20f*RoomLight.Sure);
         // The shadow goes away from the lamp or the window of the room, and more so the higher the body is.
-        var up=side<0?n*-1:n;float over=Vector3.Dot(RoomLight.Key,up);if(over>.25f&&near>.01){var moved=at-(RoomLight.Key-up*over)*(Mathf.Min(1.2f,1/over)*(float)near*.4f);if(patch||best.Holds(moved.x,moved.y,moved.z,r*.5f))at=moved;}
+        var up=side<0?n*-1:n;if(near>.01){var moved=at+Aside(up,(float)near);if(patch||best.Holds(moved.x,moved.y,moved.z,r*.5f))at=moved;}
         // At the edge of a table the shadow gets smaller instead of hanging in the air.
         for(int i=0;i<3&&!patch&&!best.Holds(at.x,at.y,at.z,r);i++)r*=.7f;
         if(!patch&&!best.Holds(at.x,at.y,at.z,r))return;
-        float deep=dark*(1-part)*(1-part)*Mathf.Clamp(lamp.g,.45f,1);shades.Add(at,up,r,deep);
+        float deep=dark*(1-part)*(1-part)*Mathf.Clamp(lamp.g,.45f,1)*(.92f+.20f*RoomLight.Sure);shades.Add(at,up,r,deep);
         // Close to the surface the middle is darker: there no light gets in at all.
         if(reach==ShadeReach&&part<.35f&&size>.03f)shades.Add(p-n*(float)side,up,r*.55f,deep*.45f*(1-part/.35f));
     }
@@ -448,7 +462,7 @@ public partial class Arena:MonoBehaviour {
             if(mode==FireMode.Hold?held&&!fire:fire&&(!held||mode==FireMode.Auto))Trigger();
             if(!fire)chargeAt=-1;held=fire;
             if(!duel){
-                Lead();Stance();solo.Update(Time.deltaTime);bloodClock+=Time.deltaTime;if(solo.parries>slapped&&Melee){Splat();sound.Play(Fx.Slap);Feel(Haptic.Slap);rig.Contact();}slapped=solo.parries;Blows();DrawUnits();DrawSpits();DrawBeasts();DrawInfection();BiteSide();
+                Lead();Stance();solo.Update(Time.deltaTime);Kicks();bloodClock+=Time.deltaTime;if(solo.parries>slapped&&Melee){Splat();sound.Play(Fx.Slap);Feel(Haptic.Slap);rig.Contact();}slapped=solo.parries;Blows();DrawUnits();DrawSpits();DrawBeasts();DrawInfection();BiteSide();
                 buzz.Hear(solo,transform,(float)config.balance.lungeSpeed);
                 hp=solo.hp;shots=solo.shots;hits=solo.hits;ammo=solo.Ammo;score=solo.score;
                 seconds=solo.campaign?solo.tick/120f:config.balance.trainingSeconds-solo.tick/120f;

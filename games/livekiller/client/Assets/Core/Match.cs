@@ -172,10 +172,10 @@ public partial class Match {
     protected bool bonusTaken;
     public int Streak { get { return Swings?(grade.streak+1)/2:grade.streak; } }
     public bool BonusOpen { get { return campaign&&!bonusTaken&&!done; } }
-    public bool CanHeal { get { return !done&&hp>0&&hp<rules.health&&kits>0; } }
+    public bool CanHeal { get { return !done&&hp>0&&hp<rules.health&&Aid>0; } }
     public bool Heal(){
         if(!CanHeal)return false;
-        kits--;healed++;hp=Math.Min(rules.health,hp+rules.kitHeal);return true;
+        if(kits>0)kits--;else{bag--;owedKits++;}healed++;hp=Math.Min(rules.health,hp+rules.kitHeal);return true;
     }
     public void Pack(int n){if(!Fragile)Gain(n);}      // medkits that the player brings along
     protected void Gain(int n){kits=Math.Max(0,Math.Min(rules.kitMost,kits+n));}
@@ -661,15 +661,17 @@ public partial class Match {
     public int parries;public double parryX,parryY,parryZ;
     protected virtual bool Parry(bool hand){return false;}
     void Parried(){parries++;combo++;best=Math.Max(combo,best);points=rules.hitPoints*Multiplier;score+=points;}
-    void Land(Unit target){
+    void Land(Unit target){Land(target,Damage(guns[weapon],target));}
+    void Land(Unit target,int harm){
         combo++;best=Math.Max(combo,best);
         if(BonusOpen&&combo>=Streak){bonusTaken=true;bonuses++;Gain(1);}
-        int had=target.hp;if(target.shell)target.shell=false;else target.hp-=Damage(guns[weapon],target);
+        int had=target.hp;if(target.shell)target.shell=false;else target.hp-=harm;
         target.flinch=24;
         bool dead=target.hp<=0;
         points=(rules.hitPoints+(dead?rules.killPoints+Extra(target):0))*Multiplier;score+=points;
         if(campaign)Tell(target.kind==5?dead?Signal.NestGone:Signal.NestHit:dead?Signal.Killed:Signal.Hurt,target.x,target.y,target.z,target.kind==5?3.5:dead?1.4:.8,target);
         if(!dead){
+            if(stamping)return;      // a foot has its own answers, see Kick.cs
             // The wounded one leaves the attack to the others for a while.
             if(campaign&&target.kind<4&&target.hp*5<target.full*2)target.shyUntil=tick+Ticks(5);
             if(campaign&&target.breed>0)Reel(target,had-target.hp);
@@ -694,7 +696,7 @@ public partial class Match {
     void Count(Unit u){
         if(!campaign)return;
         if(u.mood==Unit.Sick)sickKills++;if(u.mood==Unit.Gold)goldKills++;if(u.mood>=Unit.Gold)rareKills++;if(u.kind==6||u.kind==4)bossKills++;
-        if(weapon<byGun.Length)byGun[weapon]++;
+        if(weapon<byGun.Length&&!stamping)byGun[weapon]++;
         if(u.called)return;
         if(u.twist>0){byTwist[u.twist]++;turned.Add(u.breed*10+u.twist);twistCoins+=TwistOf(u).coins;}
         if(u.breed>0)byBreed[u.breed]++;

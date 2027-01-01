@@ -5,7 +5,7 @@ using Cue=EquipmentSound.Cue;
 
 public enum Bus { Master, Player, Opponent, Environment, Interface, Fly, Notice, Victory, Defeat }
 public enum Chamber { Neutral, SmallRoom, LargeRoom, OpenSpace }
-public enum Fx { Click, Tick, Go, Hit, Hurt, Slap, Bite, Level, Warn, RoundWon, RoundLost, Draw, Victory, Defeat, Joined, Bed, Unlock, Heal, Thud, Husk, Burst, Coin, Shell, Hiss, Snap, Ram, Pulse, Grow, Wither, Clean, Beat }
+public enum Fx { Click, Tick, Go, Hit, Hurt, Slap, Bite, Level, Warn, RoundWon, RoundLost, Draw, Victory, Defeat, Joined, Bed, Unlock, Heal, Thud, Husk, Burst, Coin, Shell, Hiss, Snap, Ram, Pulse, Grow, Wither, Clean, Beat, Kick }
 
 // Volumes of the categories. The microphone is never used: the room is chosen by the player.
 public static class SoundSettings {
@@ -223,7 +223,7 @@ public sealed class GameAudioManager:MonoBehaviour {
         if(!rival)Emit(profile.Get(Cue.Mechanical),bus,.16f,1,null,false,1,.03f,Cue.Mechanical,true);
         if(environment.Echo>0)Emit(clip,bus,gain*environment.Echo,1,at,true,pitch*.99f,environment.Delay,cue,true);
     }
-    static Bus Of(Fx fx)=>fx==Fx.Click?Bus.Interface:fx==Fx.Bite||fx==Fx.Hiss||fx==Fx.Snap||fx==Fx.Ram||fx==Fx.Pulse?Bus.Fly:fx==Fx.Slap||fx==Fx.Thud||fx==Fx.Husk||fx==Fx.Burst||fx==Fx.Shell?Bus.Player:fx==Fx.Unlock||fx==Fx.Level||fx==Fx.Victory||fx==Fx.RoundWon?Bus.Victory:fx==Fx.Defeat||fx==Fx.RoundLost?Bus.Defeat:Bus.Notice;
+    static Bus Of(Fx fx)=>fx==Fx.Click?Bus.Interface:fx==Fx.Bite||fx==Fx.Hiss||fx==Fx.Snap||fx==Fx.Ram||fx==Fx.Pulse?Bus.Fly:fx==Fx.Slap||fx==Fx.Kick||fx==Fx.Thud||fx==Fx.Husk||fx==Fx.Burst||fx==Fx.Shell?Bus.Player:fx==Fx.Unlock||fx==Fx.Level||fx==Fx.Victory||fx==Fx.RoundWon?Bus.Victory:fx==Fx.Defeat||fx==Fx.RoundLost?Bus.Defeat:Bus.Notice;
     public void Play(Fx fx,Vector3? at=null){
         var takes=effects[(int)fx];int k=0;float pitch=1;
         if(takes.Length>1){k=played[(int)fx]=(played[(int)fx]+1+random.Next(takes.Length-1))%takes.Length;pitch=.93f+.14f*(float)random.NextDouble();}
@@ -263,7 +263,7 @@ public static class EffectSound {
         {Fx.Victory,new[]{new[]{0,523,.22f,.7f},new[]{.13f,659,.22f,.7f},new[]{.26f,784,.24f,.75f},new[]{.40f,1047,.75f,.9f},new[]{.40f,784,.70f,.4f}}},
         {Fx.Defeat,new[]{new[]{0,392,.30f,.8f},new[]{.22f,330,.32f,.75f},new[]{.46f,262,.75f,.8f}}}};
     // How many different takes a sound has: what is heard again and again must not repeat itself.
-    public static int Takes(Fx fx)=>fx==Fx.Slap||fx==Fx.Husk||fx==Fx.Burst?4:fx>=Fx.Shell&&fx<=Fx.Wither?3:1;
+    public static int Takes(Fx fx)=>fx==Fx.Slap||fx==Fx.Husk||fx==Fx.Burst?4:fx>=Fx.Shell&&fx<=Fx.Wither||fx==Fx.Kick?3:1;
     // The creatures: a hard shell, a hiss, joints and jaws, a horn against a wall, something soft that beats. Noise and short resonances, own synthesis.
     static float[] Creature(Fx fx,System.Random random){
         const int rate=EquipmentSound.Rate;double Any(double a,double b)=>a+(b-a)*random.NextDouble();
@@ -360,6 +360,13 @@ public static class EffectSound {
         }else if(fx==Fx.Beat){
             // Two soft dull knocks, not sharp: it is heard under a fight and does not frighten.
             data=new float[(int)(.42f*rate)];foreach(double c in new[]{0,.17}){double phase=0;for(int i=(int)(c*rate);i<data.Length;i++){double t=(double)i/rate-c;phase+=2*Math.PI*(74-60*Math.Min(.4,t))/rate;data[i]+=(float)((Math.Sin(phase)+.45*Math.Sin(2*phase)+.25*Math.Sin(3.02*phase))*Math.Min(1,t/.008)*Math.Exp(-t/.055)*(c>0?.7:1));}}
+        }else if(fx==Fx.Kick){
+            // The sole of a shoe: a soft low push, rubber that rubs over the floor for a moment, no crack of a weapon.
+            data=new float[(int)(.26f*rate)];double low=0,rub=0,phase=0,f=88+random.NextDouble()*22;
+            for(int i=0;i<data.Length;i++){
+                double s=(double)i/rate,n=random.NextDouble()*2-1;low+=(n-low)*.10;rub+=(n-rub)*.28;phase+=2*Math.PI*(f+70*Math.Exp(-s*60))/rate;
+                data[i]=(float)Math.Tanh((Math.Sin(phase)*Math.Exp(-s*30)*1.1+low*2.4*Math.Exp(-s*42)+(rub-low)*.55*Math.Exp(-Math.Pow((s-.045)/.05,2)))*Math.Min(1,s/.002)*1.2);
+            }
         }else if(fx==Fx.Slap||fx==Fx.Husk||fx==Fx.Burst){
             data=Insect(fx,random);
         }else if(fx>=Fx.Shell){

@@ -9,8 +9,8 @@
     "grades": [0.8, 1.0, 1.3],
     "dayMost": 300, "dayLess": 0.25,
     "duelWin": 15, "duelDraw": 7, "duelLoss": 3, "duelDay": 10, "duelPaid": false,
-    "allDuties": 20,
-    "ads": [{"id": "shop", "coins": 20, "most": 3}, {"id": "match", "coins": 25, "most": 3}, {"id": "gift", "coins": 30, "most": 1}, {"id": "kit", "coins": 0, "most": 2}, {"id": "life", "coins": 0, "most": 1}],
+    "allDuties": 20, "kick": 30, "kit": 50,
+    "ads": [{"id": "shop", "coins": 20, "most": 3}, {"id": "match", "coins": 25, "most": 3}, {"id": "gift", "coins": 30, "most": 1}, {"id": "kit", "coins": 0, "most": 2}, {"id": "kick", "coins": 0, "most": 2}, {"id": "life", "coins": 0, "most": 1}],
     "adMost": 165
   },
   "guns": [

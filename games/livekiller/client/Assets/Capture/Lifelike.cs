@@ -7,6 +7,24 @@ using System.Linq;
 using UnityEngine;
 using Rift;
 public partial class Arena {
+    // The same creatures over one still picture of a real floor, without and with the camera of the phone on them; the third time in a quick turn.
+    // -lens FILE [-only 4,9] [-points 499 (of the video along the screen)]
+    IEnumerator Lensed(string file){
+        var args=Environment.GetCommandLineArgs();int o=Array.IndexOf(args,"-only"),w=Array.IndexOf(args,"-points");var only=o>=0?args[o+1].Split(',').Select(int.Parse).ToArray():new[]{0,4,9};
+        var t=new Texture2D(2,2);t.LoadImage(System.IO.File.ReadAllBytes(file));
+        OwnAll();quest=modes.quests.First(q=>q.id=="infection");weapon=Emitter.Swatter;StartSolo(true);yield return new WaitForSeconds(2.6f);
+        solo=new Mission(quest,tuned,config.balance,null,7,Hard,0);ClearUnits();var floor=new Surface(Place.Floor,new[]{0,-1.35,0},new[]{6.0,0,0},new[]{0,0,6.0});feed.stand=new System.Collections.Generic.List<Surface>{floor};mission.Refit(feed.stand);
+        var buffer=new UnityEngine.Rendering.CommandBuffer();buffer.Blit(t,UnityEngine.Rendering.BuiltinRenderTextureType.CameraTarget);view.AddCommandBuffer(UnityEngine.Rendering.CameraEvent.BeforeForwardOpaque,buffer);
+        transform.position=Vector3.zero;Empty();bare=Photo=true;levelAt=-99;dim=.5f;rig.gameObject.SetActive(false);
+        typeof(Feed).GetProperty("VideoWide").SetValue(feed,w>=0?float.Parse(args[w+1]):t.width);
+        foreach(int b in only)for(int k=0;k<3;k++){
+            Empty();filmed=k>0;var at=new Vector3(-.12f,-1.35f,1.75f);Unit u;
+            if(b==0){u=new Unit(0,solo.rules){age=300,stage=Stage.Rest,on=floor,x=at.x,y=at.y+.03,z=at.z,hz=1};solo.units.Add(u);}else u=Stand(b,at,215,floor);
+            view.fieldOfView=34;for(float s=0;s<1.6f;s+=Time.deltaTime){if(effective<2)ApplyQuality(2);Aim(37,k==2?-2+s*70-112:-2);Lit();DrawUnits();DrawBeasts();if(b>0)u.age++;yield return null;if(k==2&&s>1.58f)break;}
+            enabled=false;rig.gameObject.SetActive(false);yield return Picture("n"+b.ToString("00")+new[]{"-before","-after","-turn"}[k]);enabled=true;
+        }
+        Debug.Log("LENS shown "+RoomLens.Shown);filmed=false;Empty();view.RemoveCommandBuffer(UnityEngine.Rendering.CameraEvent.BeforeForwardOpaque,buffer);bare=Photo=false;rig.gameObject.SetActive(true);ExitGame();
+    }
     IEnumerator Lifelike(){
         var args=Environment.GetCommandLineArgs();int o=Array.IndexOf(args,"-only");var only=o>=0?args[o+1].Split(',').Select(int.Parse).ToArray():new[]{0,2,4,6,8,9,11,12};
         OwnAll();quest=modes.quests.First(q=>q.id=="infection");weapon=Emitter.Swatter;StartSolo(true);yield return new WaitForSeconds(2.6f);

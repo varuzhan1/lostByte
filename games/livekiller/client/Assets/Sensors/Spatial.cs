@@ -217,6 +217,9 @@ public sealed partial class Feed {
             var c=Mathf.CorrelatedColorTemperatureToRGB(Mathf.Clamp(frame.lightEstimation.averageColorTemperature.Value,2500,9000));
             Warmth=Color.Lerp(Warmth,c/Mathf.Max(.01f,c.maxColorComponent),.1f);
         }
+        if(frame.exposureDuration.HasValue)Shutter=(float)frame.exposureDuration.Value;
+        if(frame.cameraGrainTexture)Noise=Mathf.Clamp01(frame.noiseIntensity);
+        if(VideoWide<=0&&Time.frameCount%15==0){var form=capture.currentConfiguration;if(form.HasValue)VideoWide=Mathf.Max(form.Value.width,form.Value.height);}
         if(!HasIntrinsics&&capture.TryGetIntrinsics(out var lens)){Intrinsics=lens;HasIntrinsics=true;}
         Tracking=rotation!=null&&ARSession.state==ARSessionState.SessionTracking;
         if(Tracking)trackedAt=Time.realtimeSinceStartup;

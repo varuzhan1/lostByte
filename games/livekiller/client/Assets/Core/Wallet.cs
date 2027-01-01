@@ -9,6 +9,7 @@ public class Entry {
     public string at;                            // UTC, yyyy-MM-ddTHH:mm:ssZ
     public int n,before,after,economy;           // n is negative for a purchase
     public bool Purchase { get { return kind.EndsWith("_PURCHASE"); } }
+    public bool Passing { get { return !Purchase||kind==Wallet.Supply; } }      // medkits and kicks are bought again and again: only the last ones are kept
 }
 // What one phone has ever put in and taken out. Only that phone changes it, so two saves are joined without a guess.
 [Serializable]
@@ -21,7 +22,7 @@ public class Once { public string key,phone; public int n; }
 [Serializable]
 public class Wallet {
     public const string Initial="INITIAL_BALANCE",Migration="MIGRATION",Enemy="ENEMY_REWARD",Goal="MISSION_REWARD",Boss="BOSS_REWARD",Task="DAILY_TASK",
-        Gift="DAILY_GIFT",Honour="ACHIEVEMENT",Ad="REWARDED_AD",Duel="DUEL_REWARD",Weapon="WEAPON_PURCHASE",Skin="SKIN_PURCHASE",Upgrade="UPGRADE_PURCHASE",Glove="GLOVE_PURCHASE";
+        Gift="DAILY_GIFT",Honour="ACHIEVEMENT",Ad="REWARDED_AD",Duel="DUEL_REWARD",Weapon="WEAPON_PURCHASE",Skin="SKIN_PURCHASE",Upgrade="UPGRADE_PURCHASE",Glove="GLOVE_PURCHASE",Supply="SUPPLY_PURCHASE";
     public const int Kept=80;                    // ordinary operations in the history
     public string phone;
     public List<Purse> purses=new List<Purse>();
@@ -57,8 +58,8 @@ public class Wallet {
     // Something that was paid before there was a wallet: it is only remembered.
     public void Mark(string kind,string item,string link){Purse p=Mine;string key=kind+":"+item+":"+link;if(!Done(key))once.Add(new Once{key=key,phone=p.phone});}
     void Trim(){
-        int n=0;foreach(Entry e in log)if(!e.Purchase)n++;
-        for(int i=0;i<log.Count&&n>Kept;)if(!log[i].Purchase&&log[i].kind!=Migration){log.RemoveAt(i);n--;}else i++;
+        int n=0;foreach(Entry e in log)if(e.Passing)n++;
+        for(int i=0;i<log.Count&&n>Kept;)if(log[i].Passing&&log[i].kind!=Migration){log.RemoveAt(i);n--;}else i++;
     }
     public List<Entry> Purchases(){var l=new List<Entry>();foreach(Entry e in log)if(e.Purchase)l.Add(e);l.Reverse();return l;}
     public bool Sound { get {

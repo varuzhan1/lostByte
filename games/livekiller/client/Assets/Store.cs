@@ -6,7 +6,7 @@ using Rift;
 // The shop, the arsenal, the question before a purchase, videos on request, the history of the coins.
 // Prices, the wallet and the rights live in Core (Shop, Wallet, Progress): the pages only ask them.
 public partial class Arena {
-    enum Shelf { Guns, Skins, Parts, Coins }
+    enum Shelf { Guns, Skins, Parts, Supply, Coins }
     Shelf shelf;
     Page shopBack;
     int look;                             // the paint that is tried on
@@ -63,9 +63,9 @@ public partial class Arena {
         }else{
             Line(2,T("Missing","Не хватает"),-left,HudTheme.Highlight);
             Gauge(At(500,598,672,12),have/(float)o.price,HudTheme.Fill);
-            bool video=Offers("shop");
-            if(Tile(At(480,628,video?216:340,96),T("Close","Закрыть"),30))order=null;
-            else if(Tile(At(video?712:852,628,video?256:340,96),T("Play on","Продолжить игру"),32,!video)){order=null;viewing=weapon;page=Page.Story;}
+            bool video=Offers("shop"),waits=page==Page.Pause;      // a game that waits is not left from here
+            if(Tile(At(480,628,video?216:waits?712:340,96),T("Close","Закрыть"),30))order=null;
+            else if(!waits&&Tile(At(video?712:852,628,video?256:340,96),T("Play on","Продолжить игру"),32,!video)){order=null;viewing=weapon;page=Page.Story;}
             else if(video&&Tile(At(984,628,208,96),"▶ "+Plus(shop.economy.Ad("shop").coins),34,true))Watch("shop",0,Guid.NewGuid().ToString("N"),null);
         }
         onQuestion=false;
@@ -84,18 +84,19 @@ public partial class Arena {
         });
     }
     // ---------- the shop ----------
-    static readonly string[] shelves={"Rapid","Brush","Speed","Play"};
-    string Named(Shelf s)=>s==Shelf.Guns?T("Weapons","Оружие"):s==Shelf.Skins?T("Skins","Скины"):s==Shelf.Parts?T("Upgrades","Улучшения"):T("Get coins","Получить монеты");
+    static readonly string[] shelves={"Rapid","Brush","Speed","Shield","Play"};
+    string Named(Shelf s)=>s==Shelf.Guns?T("Weapons","Оружие"):s==Shelf.Skins?T("Skins","Скины"):s==Shelf.Parts?T("Upgrades","Улучшения"):s==Shelf.Supply?T("Supplies","Запасы"):T("Get coins","Получить монеты");
     void StorePage(){
-        if(shelf==Shelf.Coins)Box(Whole,night);
+        if(shelf>=Shelf.Supply)Box(Whole,night);
         Top();stageAt=At(55,240,1090,490);
-        for(int i=0;i<(ads.Ready?4:3);i++){
+        for(int i=0;i<(ads.Ready?5:4);i++){
             var p=At(55+i*262,165,250,66);var r=Deep(p);bool on=i==(int)shelf;Nine(r,on?plateHot:plate,1);
             float s=r.height*.62f;Pic(new Rect(r.x+r.height*.22f,r.center.y-s/2,s,s),MenuArt.Sign(shelves[i]),on?night:white);
             Say(new Rect(r.x+r.height*.92f,r.y,r.width-r.height*1.1f,r.height),Named((Shelf)i),28,on?night:white,false);
             if(Press(p)&&!on){int was=viewing;OpenStore((Shelf)i,shopBack);if((Shelf)i!=Shelf.Guns&&Owns(was))viewing=was;look=PaintOf(viewing);return;}
         }
         if(shelf==Shelf.Coins){Videos();return;}
+        if(shelf==Shelf.Supply){Supplies();return;}
         Say(At(60,250,620,60),shelf==Shelf.Skins?T(shop.skins[look].en,shop.skins[look].ru):Called(viewing),52,white,false,true);
         Say(At(60,312,620,34),shelf==Shelf.Guns?Facts(config.weapons[viewing]).Replace("     ","   "):shelf==Shelf.Skins?Called(viewing)+"   ·   "+Rare(shop.skins[look].rare):T("Improvements ","Улучшений ")+Upgrades(viewing,out int all)+" / "+all,24,HudTheme.Second,false);
         if(shelf!=Shelf.Guns){
@@ -192,7 +193,7 @@ public partial class Arena {
         return part=="power"?"+"+(b.power-a.power):part=="magazine"?"+"+(b.magazine-a.magazine):part=="recoil"?Less(a.kick,b.kick):part=="reload"?Less(a.reload,b.reload):Less(a.cooldown,b.cooldown);
     }
     void Videos(){
-        var e=shop.economy;string[] kinds={"shop","kit"};
+        var e=shop.economy;string[] kinds={"shop"};
         for(int i=0;i<kinds.Length;i++){
             string kind=kinds[i];var r=At(300,300+i*190,1072,166);Card(r);int left=progress.VideosLeft(e,kind,Now);bool kit=kind=="kit",full=kit&&progress.pack>=Progress.PackMost;
             Sign(Inside(r,.02f,.14f,.14f,.72f),kit?"Shield":"Play",white);
@@ -279,6 +280,7 @@ public partial class Arena {
     string Title(Entry e){
         string item=e.item??"";
         if(e.kind==Wallet.Weapon)return Called(Mathf.Max(0,Story.Gun(item)));
+        if(e.kind==Wallet.Supply)return Named(item);
         if(e.kind==Wallet.Glove){var g=shop.Hand(item);return T("Gloves: ","Перчатки: ")+(g==null?item:T(g.en,g.ru));}
         if(e.kind==Wallet.Skin||e.kind==Wallet.Upgrade){
             int at=item.IndexOf(':');string gun=at>0?Called(Mathf.Max(0,Story.Gun(item.Substring(0,at)))):"",id=item.Substring(at+1);

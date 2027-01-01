@@ -27,6 +27,7 @@ Shader "Orbit/Insect"
         #include "Lighting.cginc"
         #include "RoomDepth.cginc"
         #include "RoomLight.cginc"
+        #include "RoomLens.cginc"
         half4 _Tint; float _Veil; float4 _Cut;
         half4 _Room;      // brightness and colour of the real room, set by the game every frame
         float _Size, _Dull, _Alive, _Flare;
@@ -64,7 +65,8 @@ Shader "Orbit/Insect"
         ENDCG
         Pass
         {
-            Cull Front ZWrite Off
+            // Before a real camera a drawn outline is wrong: it goes, or stays as a faint one round a small fly.
+            Cull Front ZWrite Off Blend SrcAlpha OneMinusSrcAlpha, Zero One
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -82,7 +84,7 @@ Shader "Orbit/Insect"
                 clip.xy+=d*float2(_ScreenParams.y/_ScreenParams.x,1)*_Edge*wide*clip.w/460;
                 Rim o; o.clip=clip; o.screen=ComputeScreenPos(clip); o.side=dot(_Cut,float4(mul(unity_ObjectToWorld,v.vertex).xyz,1)); return o;
             }
-            half4 frag(Rim s):SV_Target { clip(s.side); Fade(s.clip,max(_Veil*.97,RoomHides(s.screen))); return half4(.02,.02,.022,1); }
+            half4 frag(Rim s):SV_Target { clip(s.side); Fade(s.clip,max(_Veil*.97,RoomHides(s.screen))); return half4(.02,.02,.022,1-.6*_Lens.x); }
             ENDCG
         }
         Pass
@@ -119,11 +121,11 @@ Shader "Orbit/Insect"
             {
                 Fade(s.clip,max(_Veil*.88,RoomHides(s.screen)));
                 clip(dot(_Cut,float4(s.at,1)));
-                half4 m=tex2D(_Mask,s.uv);
-                half3 relief=UnpackNormal(tex2D(_BumpMap,s.uv));
+                half4 m=LensPicture(_Mask,s.uv);
+                half3 relief=UnpackNormal(LensPicture(_BumpMap,s.uv));
                 half3 n=normalize(s.t*relief.x+s.b*relief.y+s.n*relief.z)*(face<0?-1:1);
                 half3 v=normalize(_WorldSpaceCameraPos-s.at);
-                half3 paint=tex2D(_MainTex,s.uv).rgb;
+                half3 paint=LensPicture(_MainTex,s.uv).rgb;
                 #ifdef UNITY_COLORSPACE_GAMMA
                 paint=GammaToLinearSpace(paint);
                 #endif
@@ -169,10 +171,11 @@ Shader "Orbit/Insect"
                 lit+=_Alive*m.b*m.b*_Flare*paint*(.42+.5*nv);
                 lit+=shine;
                 lit=lit/(1+max(0,max(lit.r,max(lit.g,lit.b))-.75)*.8);
+                lit=LensSees(lit);
                 #ifdef UNITY_COLORSPACE_GAMMA
                 lit=LinearToGammaSpace(lit);
                 #endif
-                return half4(lit,1);
+                return half4(lit,LensMark());
             }
             ENDCG
         }

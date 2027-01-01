@@ -82,7 +82,7 @@ public partial class Arena {
         rig.closed=page==Page.Reward&&Time.unscaledTime-rewardFrom<OpenAt;
         Hands.Wear(page==Page.Gloves?fitting:progress.Glove(shop));
         rig.middle=page==Page.Reward;if(!rig.middle)rig.lit=0;
-        rig.stage=page==Page.Gear||page==Page.Store&&shelf!=Shelf.Coins;
+        rig.stage=page==Page.Gear||page==Page.Store&&shelf<Shelf.Supply;
         if(rig.stage){
             // The weapon stands on the podium of the laboratory, in the arsenal beside the list.
             var r=page==Page.Gear?At(520,175,1040,380):shelf==Shelf.Parts?At(300,250,820,440):At(420,245,830,440);

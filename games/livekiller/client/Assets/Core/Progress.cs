@@ -37,7 +37,8 @@ public class Progress {
     public AdDay videos=new AdDay();
     public int payDay,dayCoins;                         // ordinary coins of that day
     public bool allPaid;                                // the reward for all the tasks of today
-    public int pack,tickets;                            // medkits for the next games; free improvements
+    public int pack,tickets;                            // medkits of the player; free improvements
+    public int kicks,moved;                             // kicks of the player; how often the two stocks have changed
     public List<Tally> tally=new List<Tally>();         // sums and best values of a whole career, see Facts
     public List<string> honours=new List<string>();     // honours that have been paid
     public List<Mark> marks=new List<Mark>();           // records of the modes
@@ -80,6 +81,7 @@ public class Progress {
         // Whoever has been met in an older version stays open.
         if(version<6){foreach(Tally t in tally.ToArray())if(t.n>0&&(t.id.StartsWith("met:",StringComparison.Ordinal)||t.id.StartsWith("foe:",StringComparison.Ordinal)))Record("open:"+t.id.Substring(4),1,true);int w=Second(story);if(w>=0)second=Story.Id(w);}
         version=Version;
+        Begin();
         if(wallet.serial==0)wallet.Move(Wallet.Initial,0,"new",null,null,true,DateTime.MinValue,shop.economy.version);
         if(life!=null){Honours();title=Math.Max(title,Career());}
     }
@@ -291,10 +293,27 @@ public class Progress {
         if(!CanGift(now))return null;
         Present p=Next();giftDay=Life.Day(now);giftStep++;
         if(p.coins>0)wallet.Move(Wallet.Gift,p.coins,"day "+giftDay,"present",giftStep.ToString(),true,now,shop.economy.version);
-        xp+=p.xp;pack=Math.Min(PackMost,pack+p.kits);tickets+=p.tickets;Honours();title=Math.Max(title,Career());return p;
+        xp+=p.xp;if(p.kits>0){pack=Math.Max(pack,Math.Min(PackMost,pack+p.kits));moved++;}tickets+=p.tickets;Honours();title=Math.Max(title,Career());return p;
     }
-    // Medkits of the pack go into a game at its beginning, one at a time.
-    public void Equip(Match m){if(pack<=0||!m.campaign||m.kits>=m.rules.kitMost)return;int had=m.kits;m.Pack(1);if(m.kits>had)pack--;}
+    // ---------- kicks and medkits ----------
+    // The first stock of an account, once in its life, on top of what an old player has. The mark lives in the wallet, so neither a new version nor a joined save gives it again.
+    public const int Start=3;
+    void Begin(){
+        if(wallet.Done(Wallet.Gift+":stock:1"))return;wallet.Mark(Wallet.Gift,"stock","1");
+        pack=Math.Max(pack,Math.Min(PackMost,pack+Start));kicks=Math.Max(kicks,Math.Min(PackMost,kicks+Start));moved++;
+    }
+    public int Stock(string kind){return kind=="kick"?kicks:kind=="kit"?pack:0;}
+    void Put(string kind){if(kind=="kick")kicks++;else pack++;moved++;}
+    public bool Supply(Shop shop,string kind){
+        int cost=shop.economy.Supply(kind);if(cost<=0||Stock(kind)>=PackMost||cost>Coins||!wallet.Move(Wallet.Supply,-cost,"shop",kind,null,false,DateTime.MinValue,shop.economy.version))return false;
+        Put(kind);return true;
+    }
+    // A game sees both stocks and takes nothing at its beginning. What it has really used is paid by Charge at once.
+    public void Equip(Match m){if(m.campaign){Charge(m);m.Bring(pack,kicks);}}
+    public bool Charge(Match m){
+        if(m==null||m.owedFeet==0&&m.owedKits==0)return false;
+        pack=Math.Max(0,pack-m.owedKits);kicks=Math.Max(0,kicks-m.owedFeet);m.owedFeet=m.owedKits=0;moved++;return true;
+    }
     // ---------- videos and purchases (Core/Deals.cs) ----------
     public const int PackMost=9;
     // How many times a video may still be watched today. A clock that was put back opens no new day.
@@ -309,13 +328,13 @@ public class Progress {
     // The same token is paid once, whatever the network of the advertiser reports again.
     public bool Grant(Economy e,string kind,string token,int coins,DateTime now){
         AdKind a=e.Ad(kind);if(a==null||string.IsNullOrEmpty(token)||grants.Contains(token)||coins<0||coins>a.coins||a.coins>0&&coins==0||VideosLeft(e,kind,now)<=0)return false;
-        if(kind=="kit"&&pack>=PackMost)return false;
+        bool supply=kind=="kit"||kind=="kick";if(supply&&Stock(kind)>=PackMost)return false;
         int day=Life.Day(now);if(day>videos.day){videos.day=day;videos.coins=0;videos.seen.Clear();}
         if(videos.coins+coins>e.adMost)return false;
         grants.Add(token);while(grants.Count>60)grants.RemoveAt(0);
         videos.seen.Add(kind);videos.coins+=coins;
         if(coins>0)wallet.Move(Wallet.Ad,coins,kind,null,token,false,now,e.version);
-        if(kind=="kit")pack++;
+        if(supply)Put(kind);
         return true;
     }
     // A duel is paid only when it is switched on and the server itself has named the result.
@@ -338,7 +357,7 @@ public class Progress {
     // Nothing that has been earned or bought gets lost, and nothing is counted twice: the larger number wins, lists are joined.
     // a is the save of this phone: its purse goes on to be the one that is used here.
     public static Progress Merge(Progress a,Progress b){
-        bool first=a.xp!=b.xp?a.xp>b.xp:a.kills>=b.kills;Progress m=first?a:b,o=first?b:a;string phone=a.wallet.phone;
+        bool first=a.xp!=b.xp?a.xp>b.xp:a.kills>=b.kills;a.Begin();b.Begin();Progress m=first?a:b,o=first?b:a;string phone=a.wallet.phone;
         m.wallet.Join(o.wallet);if(!string.IsNullOrEmpty(phone))m.wallet.phone=phone;Join(m.skins,o.skins);
         if(o.videos.day>m.videos.day)m.videos=o.videos;else if(o.videos.day==m.videos.day&&o.videos.seen.Count>m.videos.seen.Count)m.videos=o.videos;
         if(o.payDay>m.payDay||o.payDay==m.payDay&&o.dayCoins>m.dayCoins){m.payDay=o.payDay;m.dayCoins=o.dayCoins;}
@@ -353,7 +372,9 @@ public class Progress {
         foreach(Deal d in o.deals){Deal x=m.deals.Find(y=>y.id==d.id);if(x==null)m.deals.Add(d);else x.refunded|=d.refunded;}
         if(o.today>m.today){m.today=o.today;m.duties=o.duties;m.allPaid=o.allPaid;}else if(o.today==m.today)m.allPaid|=o.allPaid;
         if(o.week>m.week){m.week=o.week;m.trials=o.trials;}else if(o.week==m.week)foreach(Duty d in o.trials){Duty x=m.trials.Find(y=>y.id==d.id);if(x!=null){x.have=Math.Max(x.have,d.have);x.paid|=d.paid;}}
-        if(o.giftStep>m.giftStep){m.giftStep=o.giftStep;m.pack=o.pack;m.tickets=o.tickets;}
+        // The stocks of the save in which they have changed more often: what has been used does not come back.
+        if(o.moved>m.moved||o.moved==m.moved&&o.giftStep>m.giftStep){m.pack=o.pack;m.kicks=o.kicks;m.moved=o.moved;}
+        if(o.giftStep>m.giftStep){m.giftStep=o.giftStep;m.tickets=o.tickets;}
         m.giftDay=Math.Max(m.giftDay,o.giftDay);return m;
     }
     static void Join(List<string> to,List<string> from){foreach(string s in from)if(!to.Contains(s))to.Add(s);}
@@ -411,7 +432,7 @@ public class Progress {
 
     // ---------- the file ----------
     public bool Sound { get {
-        if(version<1||xp<0||spent<0||bonus<0||pack<0||tickets<0||giftStep<0||medals==null)return false;
+        if(version<1||xp<0||spent<0||bonus<0||pack<0||kicks<0||tickets<0||giftStep<0||medals==null)return false;
         foreach(Medal d in medals)if(d==null||string.IsNullOrEmpty(d.id)||d.stars<0||d.stars>3||d.best<0)return false;
         if(guns==null)guns=new List<string>();if(firsts==null)firsts=new List<string>();if(runs==null)runs=new List<string>();
         if(tunes==null)tunes=new List<Tune>();if(looks==null)looks=new List<Look>();

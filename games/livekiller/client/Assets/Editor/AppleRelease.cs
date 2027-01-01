@@ -91,7 +91,7 @@ internal class AppleRelease {
         if(!File.ReadAllText(pbx).Contains("libUnityARKit.a"))throw new BuildFailedException("ARKit library is not in the Xcode project");
         string app=project.GetUnityMainTargetGuid();
         string framework=project.GetUnityFrameworkTargetGuid();
-        project.AddFrameworkToProject(framework,"CoreHaptics.framework",false);
+        foreach(string f in new[]{"CoreHaptics","Vision","CoreVideo","ARKit"})project.AddFrameworkToProject(framework,f+".framework",false);
         foreach(string t in new[]{app,framework}){
             project.SetBuildProperty(t,"IPHONEOS_DEPLOYMENT_TARGET",c.minimumIOS);
             project.SetBuildProperty(t,"TARGETED_DEVICE_FAMILY","1");
